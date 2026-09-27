@@ -46,9 +46,12 @@ Thumbs.db
 *.mkv
 *.zip
 WhatsApp Image*.jpeg
+implementation_plan.md
+stitch_screen*.md
 
 # SSH & SSL Keys
 *.pem
 *.key
 *.crt
 *.cert
+
