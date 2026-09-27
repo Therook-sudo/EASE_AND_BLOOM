@@ -1,0 +1,40 @@
+name: Continuous Deployment (CD) to AWS EC2
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy-to-ec2:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to AWS EC2 via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          script_stop: true
+          script: |
+            echo "🌿 [Ease & Bloom Deploy] Navigating to repository directory..."
+            cd /home/ubuntu/EASE_AND_BLOOM || exit 1
+
+            echo "📥 [Ease & Bloom Deploy] Fetching latest changes from main..."
+            git reset --hard
+            git pull origin main
+
+            echo "🐳 [Ease & Bloom Deploy] Building Docker images..."
+            docker compose -f docker-compose.prod.yml build --pull
+
+            echo "🚀 [Ease & Bloom Deploy] Starting application containers..."
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+            echo "🗄️ [Ease & Bloom Deploy] Applying database migrations..."
+            docker compose -f docker-compose.prod.yml exec -T api npx prisma migrate deploy
+
+            echo "🧹 [Ease & Bloom Deploy] Pruning dangling images..."
+            docker image prune -f
+
+            echo "✅ [Ease & Bloom Deploy] Deployment completed successfully!"

@@ -47,3 +47,8 @@ Thumbs.db
 *.zip
 WhatsApp Image*.jpeg
 
+# SSH & SSL Keys
+*.pem
+*.key
+*.crt
+*.cert
