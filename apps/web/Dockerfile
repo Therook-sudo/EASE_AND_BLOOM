@@ -10,7 +10,7 @@ FROM base AS deps
 COPY package.json package-lock.json* ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/api/package.json ./apps/api/
-RUN npm ci
+RUN npm ci --prefer-offline --no-audit --no-fund
 
 # Stage 2: Build Next.js application
 FROM base AS builder

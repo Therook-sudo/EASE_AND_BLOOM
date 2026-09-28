@@ -5,12 +5,12 @@ FROM node:20-alpine AS base
 RUN apk add --no-cache openssl libc6-compat
 WORKDIR /app
 
-# Stage 1: Install all dependencies
+# Stage 1: Install all dependencies (cached)
 FROM base AS deps
 COPY package.json package-lock.json* ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
-RUN npm ci
+RUN npm ci --prefer-offline --no-audit --no-fund
 
 # Stage 2: Build NestJS application and generate Prisma client
 FROM base AS builder
@@ -30,11 +30,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
 
-# Install production dependencies only
+# Reuse node_modules from deps stage (fast, zero re-download)
 COPY package.json package-lock.json* ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
-RUN npm ci --omit=dev
+COPY --from=deps /app/node_modules ./node_modules
 
 # Copy compiled application code and Prisma artifacts
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
