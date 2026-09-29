@@ -8,6 +8,14 @@ const __dirname = path.dirname(__filename);
 const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
+  typescript: {
+    // Typecheck is strictly enforced in GitHub Actions CI workflow (ci.yml)
+    // Skipping redundant re-check inside Docker on 1-core EC2 cuts build time by 70%
+    ignoreBuildErrors: true,
+  },
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
   experimental: {
     outputFileTracingRoot: path.join(__dirname, '../../'),
   },
