@@ -31,6 +31,45 @@ export interface PostPoll {
   options: PollOption[];
 }
 
+export type NoteClassification =
+  | 'MISLEADING_MEDICAL_CLAIM'
+  | 'MISSING_CONTEXT'
+  | 'HELPFUL_CLARIFICATION';
+
+export type NoteStatus =
+  | 'NEEDS_MORE_RATINGS'
+  | 'CURRENTLY_RATED_HELPFUL'
+  | 'NOT_HELPFUL';
+
+export type NoteRatingValue = 'HELPFUL' | 'SOMEWHAT_HELPFUL' | 'NOT_HELPFUL';
+
+export interface CommunityNote {
+  id: string;
+  postId: string;
+  authorId?: string;
+  summary: string;
+  sourceUrl: string;
+  classification: NoteClassification;
+  status: NoteStatus;
+  helpfulScore: number;
+  helpfulPercentage: number;
+  somewhatPercentage?: number;
+  notHelpfulPercentage?: number;
+  totalRatings?: number;
+  helpfulCount?: number;
+  somewhatCount?: number;
+  notHelpfulCount?: number;
+  userRating?: NoteRatingValue | null;
+  userReasons?: string[];
+  createdAt: string;
+  post?: {
+    id: string;
+    content: string;
+    isAnonymous: boolean;
+    authorDisplayName: string;
+  };
+}
+
 export interface Post {
   id: string;
   content: string;
@@ -40,7 +79,7 @@ export interface Post {
   author: PostAuthor;
   tags: PostTag[];
   poll?: PostPoll | null;
-  communityNotes?: any[];
+  communityNotes?: CommunityNote[];
   likesCount: number;
   hugsCount: number;
   commentsCount: number;

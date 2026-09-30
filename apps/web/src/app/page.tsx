@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Compass, Shield, MessageCircle, User, Plus, CheckCircle2, Sparkles, Filter, ShieldAlert } from 'lucide-react';
+import { Compass, Shield, MessageCircle, User, Plus, CheckCircle2, Sparkles, Filter, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../lib/auth-store';
-import { Post } from '../lib/types';
+import { Post, CommunityNote } from '../lib/types';
 import { apiRequest } from '../lib/api';
 import AuthModal from '../components/auth/AuthModal';
 import SoftGateQuizModal from '../components/auth/SoftGateQuizModal';
@@ -11,6 +11,9 @@ import ProfileModal from '../components/auth/ProfileModal';
 import CreatePostModal from '../components/feed/CreatePostModal';
 import PostCard from '../components/feed/PostCard';
 import AdminModHubModal from '../components/moderation/AdminModHubModal';
+import ProposeNoteModal from '../components/notes/ProposeNoteModal';
+import NoteRatingModal from '../components/notes/NoteRatingModal';
+import ReviewQueueModal from '../components/notes/ReviewQueueModal';
 
 export default function HomeFeed() {
   const { user, isAuthenticated, openAuthModal, openQuizModal, openProfileModal, initialize } = useAuthStore();
@@ -18,6 +21,9 @@ export default function HomeFeed() {
   const [activeTab, setActiveTab] = useState('all');
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [isModHubOpen, setIsModHubOpen] = useState(false);
+  const [proposePost, setProposePost] = useState<Post | null>(null);
+  const [rateNote, setRateNote] = useState<CommunityNote | null>(null);
+  const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -58,7 +64,22 @@ export default function HomeFeed() {
       communityNotes: [
         {
           id: 'note-1',
-          summary: 'PCOS affects 1 in 10 women globally. Lifestyle changes, gentle movement, and medical guidance can significantly support hormonal balance.',
+          postId: 'post-seed-1',
+          summary: 'PCOS affects 1 in 10 women globally. Lifestyle modifications, gentle movement, and personalized medical guidance can significantly support hormonal balance.',
+          sourceUrl: 'https://www.who.int/news-room/fact-sheets/detail/polycystic-ovary-syndrome',
+          classification: 'HELPFUL_CLARIFICATION',
+          status: 'CURRENTLY_RATED_HELPFUL',
+          helpfulScore: 96,
+          helpfulPercentage: 96,
+          somewhatPercentage: 4,
+          notHelpfulPercentage: 0,
+          totalRatings: 25,
+          helpfulCount: 24,
+          somewhatCount: 1,
+          notHelpfulCount: 0,
+          userRating: null,
+          userReasons: [],
+          createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
         },
       ],
       likesCount: 38,
@@ -68,6 +89,55 @@ export default function HomeFeed() {
       hasLiked: false,
       hasSentHug: false,
       createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
+    },
+    {
+      id: 'post-seed-4',
+      content: "Gentle herbal teas for endo flares? Looking for comforting blends that don't upset sensitive digestion. Chamomile with ginger has been okay, but open to your rituals! 🍵\n\nAlso someone in our chat claimed taking high-dose magnesium completely cures PCOS ovarian cysts in 3 weeks and balances hormones permanently. Is this true?",
+      isAnonymous: false,
+      author: {
+        displayName: 'Amina',
+        username: 'aminawellness',
+        avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&h=150&fit=crop&crop=face',
+        isAnonymous: false,
+        quizVerified: true,
+        role: 'Certified Herbalist',
+      },
+      tags: [
+        { id: 't7', name: 'AskTheCommunity', slug: 'askthecommunity' },
+        { id: 't8', name: 'PCOS-Fertility', slug: 'pcos-fertility' },
+        { id: 't9', name: 'SelfCare', slug: 'selfcare' },
+      ],
+      mediaUrls: [
+        'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=800&auto=format&fit=crop&q=80',
+      ],
+      communityNotes: [
+        {
+          id: 'note-amina-1',
+          postId: 'post-seed-4',
+          summary: 'Magnesium gently supports restorative sleep, muscle tension, and cellular insulin sensitivity, but comprehensive clinical evidence confirms it does not cure PCOS or dissolve ovarian cysts. Established medical guidelines emphasize multifaceted endocrine care, balanced nutrition, and lifestyle medicine. Always chat with your endocrinologist or primary care physician before introducing high-dose supplementation (>350mg elemental daily).',
+          sourceUrl: 'https://www.mayoclinic.org/diseases-conditions/pcos/symptoms-causes/syc-20353439',
+          classification: 'MISLEADING_MEDICAL_CLAIM',
+          status: 'CURRENTLY_RATED_HELPFUL',
+          helpfulScore: 94,
+          helpfulPercentage: 94,
+          somewhatPercentage: 6,
+          notHelpfulPercentage: 0,
+          totalRatings: 48,
+          helpfulCount: 45,
+          somewhatCount: 3,
+          notHelpfulCount: 0,
+          userRating: 'HELPFUL',
+          userReasons: ['Cites credible sources', 'Clear & gentle tone'],
+          createdAt: new Date(Date.now() - 3600000 * 3).toISOString(),
+        },
+      ],
+      likesCount: 45,
+      hugsCount: 62,
+      commentsCount: 32,
+      bookmarksCount: 19,
+      hasLiked: false,
+      hasSentHug: false,
+      createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
     },
     {
       id: 'post-seed-2',
@@ -172,6 +242,36 @@ export default function HomeFeed() {
     setPosts([newPost, ...posts]);
   };
 
+  const handleNoteProposed = (newNote: CommunityNote) => {
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.id === newNote.postId) {
+          return {
+            ...p,
+            communityNotes: [...(p.communityNotes || []), newNote],
+          };
+        }
+        return p;
+      })
+    );
+  };
+
+  const handleRatingSubmitted = (updatedNote: CommunityNote) => {
+    setPosts((prev) =>
+      prev.map((p) => {
+        if (p.communityNotes && p.communityNotes.some((n) => n.id === updatedNote.id)) {
+          return {
+            ...p,
+            communityNotes: p.communityNotes.map((n) =>
+              n.id === updatedNote.id ? updatedNote : n
+            ),
+          };
+        }
+        return p;
+      })
+    );
+  };
+
   return (
     <div className="flex justify-center min-h-screen pb-20 md:pb-0">
       {/* Modals */}
@@ -186,6 +286,23 @@ export default function HomeFeed() {
       <AdminModHubModal
         isOpen={isModHubOpen}
         onClose={() => setIsModHubOpen(false)}
+      />
+      <ProposeNoteModal
+        isOpen={Boolean(proposePost)}
+        onClose={() => setProposePost(null)}
+        post={proposePost}
+        onNoteProposed={handleNoteProposed}
+      />
+      <NoteRatingModal
+        isOpen={Boolean(rateNote)}
+        onClose={() => setRateNote(null)}
+        note={rateNote}
+        onRatingSubmitted={handleRatingSubmitted}
+      />
+      <ReviewQueueModal
+        isOpen={isReviewQueueOpen}
+        onClose={() => setIsReviewQueueOpen(false)}
+        onOpenRating={(n) => setRateNote(n)}
       />
 
       {/* Main Container */}
@@ -204,6 +321,16 @@ export default function HomeFeed() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Sisterhood Strawpoll Queue Button */}
+            <button
+              onClick={() => setIsReviewQueueOpen(true)}
+              title="Sisterhood Strawpoll Fact-Checking Queue"
+              className="p-2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-stone-200 dark:border-stone-700 flex items-center gap-1 text-xs font-semibold"
+            >
+              <ShieldCheck className="w-4 h-4 text-bloom-terracotta" />
+              <span className="hidden sm:inline">Strawpolls</span>
+            </button>
+
             {/* Moderator / Crisis Hub Trigger Button */}
             <button
               onClick={() => setIsModHubOpen(true)}
@@ -310,6 +437,8 @@ export default function HomeFeed() {
                 onPostUpdated={(updated) => {
                   setPosts(posts.map((p) => (p.id === updated.id ? updated : p)));
                 }}
+                onOpenProposeNote={(p) => setProposePost(p)}
+                onOpenRateNote={(n) => setRateNote(n)}
               />
             ))
           )}

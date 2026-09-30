@@ -1,17 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Heart, Sparkles, MessageCircle, Bookmark, Eye, EyeOff, ShieldAlert, Info, Check, Share2 } from 'lucide-react';
-import { Post } from '../../lib/types';
+import { Heart, Sparkles, MessageCircle, Bookmark, Eye, EyeOff, ShieldAlert, Info, Check, Share2, ShieldCheck } from 'lucide-react';
+import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
+import CommunityNoteCard from '../notes/CommunityNoteCard';
 
 interface Props {
   post: Post;
   onPostUpdated?: (updated: Post) => void;
+  onOpenProposeNote?: (post: Post) => void;
+  onOpenRateNote?: (note: CommunityNote) => void;
 }
 
-export default function PostCard({ post, onPostUpdated }: Props) {
+export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpenRateNote }: Props) {
   const { user, isAuthenticated, openAuthModal, openQuizModal } = useAuthStore();
 
   const [isCwRevealed, setIsCwRevealed] = useState(!post.contentWarning);
@@ -233,20 +236,16 @@ export default function PostCard({ post, onPostUpdated }: Props) {
             </div>
           )}
 
-          {/* Community Notes Callout (X-Style) */}
+          {/* Community Notes Callout (X-Style Fact-Checking) */}
           {post.communityNotes && post.communityNotes.length > 0 && (
-            <div className="mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40 text-xs">
-              <div className="flex items-center gap-1.5 text-amber-900 dark:text-amber-300 font-semibold mb-1">
-                <Info className="w-3.5 h-3.5" /> Community Context
-              </div>
-              <p className="text-amber-800 dark:text-amber-200/90 leading-normal">
-                {post.communityNotes[0].summary}
-              </p>
-            </div>
+            <CommunityNoteCard
+              note={post.communityNotes[0]}
+              onOpenRating={onOpenRateNote}
+            />
           )}
 
           {/* Action Bar */}
-          <div className="flex items-center justify-between mt-4 pt-1 text-bloom-muted text-xs max-w-sm">
+          <div className="flex items-center justify-between mt-4 pt-1 text-bloom-muted text-xs max-w-md">
             {/* Like / Heart */}
             <button
               onClick={handleLike}
@@ -273,6 +272,16 @@ export default function PostCard({ post, onPostUpdated }: Props) {
             <button className="flex items-center gap-1 hover:text-bloom-wine transition-colors">
               <MessageCircle className="w-4 h-4" />
               <span>{post.commentsCount}</span>
+            </button>
+
+            {/* Add Context (Community Notes trigger) */}
+            <button
+              onClick={() => requireAuth(() => onOpenProposeNote?.(post))}
+              title="Propose Community Context note for this post"
+              className="flex items-center gap-1 hover:text-bloom-terracotta transition-colors text-bloom-muted text-[11px]"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span className="hidden sm:inline">Add Context</span>
             </button>
 
             {/* Bookmark */}

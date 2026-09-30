@@ -81,6 +81,7 @@ export class PostsService {
         },
         communityNotes: {
           where: { status: 'CURRENTLY_RATED_HELPFUL' },
+          include: { ratings: true },
         },
       },
     });
@@ -141,6 +142,7 @@ export class PostsService {
         },
         communityNotes: {
           where: { status: 'CURRENTLY_RATED_HELPFUL' },
+          include: { ratings: true },
         },
         reactions: currentUserId
           ? {
@@ -188,6 +190,7 @@ export class PostsService {
         },
         communityNotes: {
           where: { status: 'CURRENTLY_RATED_HELPFUL' },
+          include: { ratings: true },
         },
         reactions: currentUserId
           ? {
@@ -351,7 +354,37 @@ export class PostsService {
             })),
           }
         : null,
-      communityNotes: post.communityNotes || [],
+      communityNotes: (post.communityNotes || []).map((note: any) => {
+        const ratings = note.ratings || [];
+        const helpfulCount = ratings.filter((r: any) => r.rating === 'HELPFUL').length;
+        const somewhatCount = ratings.filter((r: any) => r.rating === 'SOMEWHAT_HELPFUL').length;
+        const notHelpfulCount = ratings.filter((r: any) => r.rating === 'NOT_HELPFUL').length;
+        const totalRatings = ratings.length;
+        const userRatingRecord = currentUserId
+          ? ratings.find((r: any) => r.raterId === currentUserId)
+          : null;
+        const score = totalRatings > 0 ? Math.round((helpfulCount / totalRatings) * 100) : Math.round(note.helpfulScore * 100);
+
+        return {
+          id: note.id,
+          postId: note.postId,
+          summary: note.summary,
+          sourceUrl: note.sourceUrl,
+          classification: note.classification,
+          status: note.status,
+          helpfulScore: score,
+          helpfulPercentage: score,
+          somewhatPercentage: totalRatings > 0 ? Math.round((somewhatCount / totalRatings) * 100) : 0,
+          notHelpfulPercentage: totalRatings > 0 ? Math.round((notHelpfulCount / totalRatings) * 100) : 0,
+          totalRatings,
+          helpfulCount,
+          somewhatCount,
+          notHelpfulCount,
+          userRating: userRatingRecord ? userRatingRecord.rating : null,
+          userReasons: userRatingRecord ? userRatingRecord.reasons : [],
+          createdAt: note.createdAt,
+        };
+      }),
       likesCount: post.likesCount,
       hugsCount: post.hugsCount,
       commentsCount: post.commentsCount,
