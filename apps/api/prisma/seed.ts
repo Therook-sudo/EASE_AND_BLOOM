@@ -15,7 +15,7 @@ async function main() {
     create: {
       email: 'ndidi@easeandbloom.org',
       passwordHash: defaultPassword,
-      role: Role.FOUNDER,
+      role: Role.SUPER_ADMIN,
       quizVerified: true,
       quizCompletedAt: new Date(),
       profile: {
@@ -24,7 +24,6 @@ async function main() {
           username: 'ndidiezeliora',
           bio: 'Founder of Ease & Bloom. Holding space for mindful women.',
           avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&h=150&fit=crop&crop=face',
-          isAnonymous: false,
         },
       },
     },
@@ -46,7 +45,6 @@ async function main() {
           username: 'aminawellness',
           bio: 'Certified Herbalist & holistic nutritionist.',
           avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&h=150&fit=crop&crop=face',
-          isAnonymous: false,
         },
       },
     },
@@ -68,7 +66,6 @@ async function main() {
           username: 'sarah_j',
           bio: 'PCOS advocate and wellness seeker.',
           avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&h=150&fit=crop&crop=face',
-          isAnonymous: false,
         },
       },
     },
@@ -86,7 +83,7 @@ async function main() {
 
   const createdTags: Record<string, string> = {};
   for (const t of tagList) {
-    const tagRecord = await prisma.topicTag.upsert({
+    const tagRecord = await prisma.tag.upsert({
       where: { slug: t.slug },
       update: {},
       create: { name: t.name, slug: t.slug },
@@ -119,7 +116,7 @@ async function main() {
   });
 
   // 6. Community Note on Amina's post
-  const aminaNote = await prisma.communityNote.create({
+  await prisma.communityNote.create({
     data: {
       postId: aminaPost.id,
       authorId: founder.id,
