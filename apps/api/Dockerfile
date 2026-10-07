@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.4
 # Multi-stage optimized Dockerfile for NestJS API
 FROM node:20-alpine AS base
 
@@ -5,12 +6,13 @@ FROM node:20-alpine AS base
 RUN apk add --no-cache openssl libc6-compat
 WORKDIR /app
 
-# Stage 1: Install all dependencies (cached)
+# Stage 1: Install all dependencies (cached via BuildKit)
 FROM base AS deps
 COPY package.json package-lock.json* ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
-RUN npm ci --prefer-offline --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --prefer-offline --no-audit --no-fund
 
 # Stage 2: Build NestJS application and generate Prisma client
 FROM base AS builder
