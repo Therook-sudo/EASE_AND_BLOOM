@@ -1,44 +1,116 @@
-name: Continuous Deployment (CD) to AWS EC2
+name: Continuous Deployment (CD) via GHCR to AWS EC2
 
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
-  deploy-to-ec2:
+  # 1. Build & Push API Image on GitHub 4-vCPU Runner
+  build-api:
+    name: Build & Push API (GHCR)
     runs-on: ubuntu-latest
-
     steps:
-      - name: Deploy to AWS EC2 via SSH
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./apps/api/Dockerfile
+          push: true
+          tags: ghcr.io/therook-sudo/ease_and_bloom/api:latest
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+  # 2. Build & Push Web Image on GitHub 4-vCPU Runner (Runs in parallel with API)
+  build-web:
+    name: Build & Push Web PWA (GHCR)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Web image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./apps/web/Dockerfile
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://easeandbloom.org/api
+          tags: ghcr.io/therook-sudo/ease_and_bloom/web:latest
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  # 3. Pull Pre-built Images & Restart Containers on AWS EC2 (~20s)
+  deploy-to-ec2:
+    name: Pull & Deploy on AWS EC2
+    needs: [build-api, build-web]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy pre-built GHCR images to AWS EC2 via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: 22
-          command_timeout: 30m
+          command_timeout: 10m
           timeout: 60s
           script_stop: true
           script: |
             echo "🌿 [Ease & Bloom Deploy] Navigating to repository directory..."
             cd /home/ubuntu/EASE_AND_BLOOM || exit 1
 
-            echo "📥 [Ease & Bloom Deploy] Fetching latest changes from main..."
+            echo "📥 [Ease & Bloom Deploy] Syncing configuration files from main..."
             git reset --hard
             git pull origin main
 
-            echo "🐳 [Ease & Bloom Deploy] Building Docker images with BuildKit parallel caching..."
-            export DOCKER_BUILDKIT=1
-            export COMPOSE_DOCKER_CLI_BUILD=1
-            docker compose -f docker-compose.prod.yml build --parallel
+            echo "🔐 [Ease & Bloom Deploy] Authenticating with GitHub Container Registry..."
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-            echo "🚀 [Ease & Bloom Deploy] Starting application containers..."
+            echo "⚡ [Ease & Bloom Deploy] Pulling pre-built images from GHCR..."
+            docker compose -f docker-compose.prod.yml pull api web
+
+            echo "🚀 [Ease & Bloom Deploy] Starting updated application containers..."
             docker compose -f docker-compose.prod.yml up -d --remove-orphans
 
             echo "🗄️ [Ease & Bloom Deploy] Applying database migrations..."
             docker compose -f docker-compose.prod.yml exec -T api sh -c "npx prisma migrate deploy --schema=apps/api/prisma/schema.prisma 2>/dev/null || npx prisma db push --schema=apps/api/prisma/schema.prisma --accept-data-loss"
 
-            echo "🧹 [Ease & Bloom Deploy] Pruning dangling images..."
+            echo "🧹 [Ease & Bloom Deploy] Pruning old dangling images..."
             docker image prune -f
 
-            echo "✅ [Ease & Bloom Deploy] Deployment completed successfully!"
+            echo "✅ [Ease & Bloom Deploy] Fast GHCR deployment completed!"

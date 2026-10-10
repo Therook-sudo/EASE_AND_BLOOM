@@ -1,6 +1,7 @@
 services:
   # 1. NestJS Backend API
   api:
+    image: ghcr.io/therook-sudo/ease_and_bloom/api:latest
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -23,6 +24,7 @@ services:
 
   # 2. Next.js Frontend Web Application (PWA)
   web:
+    image: ghcr.io/therook-sudo/ease_and_bloom/web:latest
     build:
       context: .
       dockerfile: apps/web/Dockerfile
