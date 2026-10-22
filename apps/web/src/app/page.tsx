@@ -16,6 +16,8 @@ import NoteRatingModal from '../components/notes/NoteRatingModal';
 import ReviewQueueModal from '../components/notes/ReviewQueueModal';
 import { DiscussionThreadModal } from '../components/feed/DiscussionThreadModal';
 import { DirectMessagesModal } from '../components/dms/DirectMessagesModal';
+import { ReportContentModal, BlockSisterModal } from '../components/modals/SafetyModals';
+import Link from 'next/link';
 
 export default function HomeFeed() {
   const { user, isAuthenticated, openAuthModal, openQuizModal, openProfileModal, initialize } = useAuthStore();
@@ -29,6 +31,8 @@ export default function HomeFeed() {
   const [activeThreadPost, setActiveThreadPost] = useState<Post | null>(null);
   const [isDMsOpen, setIsDMsOpen] = useState(false);
   const [dmRecipientId, setDmRecipientId] = useState<string | null>(null);
+  const [reportPost, setReportPost] = useState<Post | null>(null);
+  const [blockSister, setBlockSister] = useState<{ id: string; name: string } | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -340,6 +344,23 @@ export default function HomeFeed() {
         }}
         initialRecipientId={dmRecipientId}
       />
+      <ReportContentModal
+        isOpen={Boolean(reportPost)}
+        onClose={() => setReportPost(null)}
+        postId={reportPost?.id}
+        authorDisplayName={reportPost?.author.displayName}
+      />
+      <BlockSisterModal
+        isOpen={Boolean(blockSister)}
+        onClose={() => setBlockSister(null)}
+        targetUserId={blockSister?.id}
+        targetDisplayName={blockSister?.name}
+        onBlocked={() => {
+          if (blockSister) {
+            setPosts((prev) => prev.filter((p) => p.author.id !== blockSister.id));
+          }
+        }}
+      />
       
       {/* Main Container */}
       <main className="w-full max-w-2xl border-x border-stone-200 dark:border-bloom-darkBorder min-h-screen bg-bloom-bg dark:bg-bloom-dark">
@@ -443,7 +464,7 @@ export default function HomeFeed() {
               onClick={() => setActiveTab(t.id)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
                 activeTab === t.id
-                  ? 'bg-bloom-wine text-white shadow-sm'
+                  ? 'bg-[#5B103F] text-white shadow-sm'
                   : 'bg-bloom-blush dark:bg-bloom-darkCard text-stone-700 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-800'
               }`}
             >
@@ -487,16 +508,36 @@ export default function HomeFeed() {
                 onOpenRateNote={(n) => setRateNote(n)}
                 onOpenThread={(p) => setActiveThreadPost(p)}
                 onOpenDirectMessage={(rId) => handleOpenDMs(rId)}
+                onOpenReport={(p) => setReportPost(p)}
               />
             ))
           )}
         </div>
+        {/* Sanctuary Community Footer */}
+        <footer className="p-6 border-t border-[#EBE5DF] bg-stone-50/70 text-center space-y-3">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-stone-500">
+            <Link href="/guidelines" className="hover:text-[#5B103F] hover:underline font-medium">
+              Community Guidelines
+            </Link>
+            <span>·</span>
+            <Link href="/terms" className="hover:text-[#5B103F] hover:underline font-medium">
+              Terms of Service
+            </Link>
+            <span>·</span>
+            <Link href="/privacy" className="hover:text-[#5B103F] hover:underline font-medium">
+              Privacy Policy & 60-Day Pruning
+            </Link>
+          </div>
+          <p className="text-[11px] text-stone-400">
+            🌸 Ease & Bloom Sanctuary · A mindful, low-noise community for women.
+          </p>
+        </footer>
       </main>
 
       {/* Floating Compose Button */}
       <button
         onClick={handleComposeClick}
-        className="fixed bottom-6 right-6 md:bottom-8 md:right-8 w-14 h-14 rounded-full bg-bloom-terracotta text-white flex items-center justify-center shadow-lg hover:bg-bloom-wine transition-all active:scale-95 z-40"
+        className="fixed bottom-6 right-6 md:bottom-8 md:right-8 w-14 h-14 rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#E02885] text-white flex items-center justify-center shadow-lg shadow-rose-300/40 hover:opacity-95 transition-all active:scale-95 z-40"
       >
         <Plus className="w-6 h-6" />
       </button>

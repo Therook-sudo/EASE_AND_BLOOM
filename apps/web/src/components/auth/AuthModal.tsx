@@ -64,10 +64,10 @@ export default function AuthModal() {
 
         {/* Header Branding */}
         <div className="text-center mb-6">
-          <div className="w-12 h-12 mx-auto rounded-full bg-bloom-terracotta flex items-center justify-center text-2xl shadow-md mb-2">
+          <div className="w-12 h-12 mx-auto rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#E02885] flex items-center justify-center text-2xl shadow-md mb-2">
             🌸
           </div>
-          <h2 className="text-xl font-bold text-bloom-wine dark:text-bloom-blush tracking-tight">
+          <h2 className="text-xl font-serif font-bold text-[#5B103F] dark:text-bloom-blush tracking-tight">
             {tab === 'register' ? 'Join Ease & Bloom' : 'Welcome Back'}
           </h2>
           <p className="text-xs text-bloom-muted mt-1">
@@ -187,7 +187,7 @@ export default function AuthModal() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full mt-4 py-2.5 rounded-xl bg-bloom-terracotta hover:bg-bloom-wine text-white text-xs font-semibold shadow-md transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-1.5"
+            className="w-full mt-4 py-3 rounded-2xl bg-[#FE6CC5] hover:bg-[#E02885] text-white text-xs font-semibold shadow-md shadow-rose-200/50 transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-1.5"
           >
             {loading ? (
               <span>Connecting to sanctuary...</span>

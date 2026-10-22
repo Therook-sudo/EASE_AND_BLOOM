@@ -13,6 +13,7 @@ import {
   UserPlus,
   UserCheck,
   Send,
+  Flag,
 } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
@@ -26,6 +27,8 @@ interface Props {
   onOpenRateNote?: (note: CommunityNote) => void;
   onOpenThread?: (post: Post) => void;
   onOpenDirectMessage?: (recipientId: string) => void;
+  onOpenReport?: (post: Post) => void;
+  onOpenBlock?: (userId: string, displayName: string) => void;
 }
 
 export default function PostCard({
@@ -35,6 +38,8 @@ export default function PostCard({
   onOpenRateNote,
   onOpenThread,
   onOpenDirectMessage,
+  onOpenReport,
+  onOpenBlock,
 }: Props) {
   const { user, isAuthenticated, openAuthModal, openQuizModal } = useAuthStore();
 
@@ -255,7 +260,17 @@ export default function PostCard({
                 </button>
               )}
 
-              {post.isAnonymous && (
+              {/* Report button */}
+              {onOpenReport && (
+                <button
+                  type="button"
+                  onClick={() => onOpenReport(post)}
+                  title="Report content or sister"
+                  className="p-1 rounded-full text-stone-300 hover:text-stone-600 hover:bg-stone-100 transition-colors"
+                >
+                  <Flag className="w-3 h-3" />
+                </button>
+              )}
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300">
                   Anonymous
                 </span>
