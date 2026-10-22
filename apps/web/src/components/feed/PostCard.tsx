@@ -1,7 +1,19 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Heart, Sparkles, MessageCircle, Bookmark, Eye, EyeOff, ShieldAlert, Info, Check, Share2, ShieldCheck } from 'lucide-react';
+import {
+  Heart,
+  Sparkles,
+  MessageCircle,
+  Bookmark,
+  Eye,
+  ShieldAlert,
+  Check,
+  ShieldCheck,
+  UserPlus,
+  UserCheck,
+  Send,
+} from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
@@ -12,9 +24,18 @@ interface Props {
   onPostUpdated?: (updated: Post) => void;
   onOpenProposeNote?: (post: Post) => void;
   onOpenRateNote?: (note: CommunityNote) => void;
+  onOpenThread?: (post: Post) => void;
+  onOpenDirectMessage?: (recipientId: string) => void;
 }
 
-export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpenRateNote }: Props) {
+export default function PostCard({
+  post,
+  onPostUpdated,
+  onOpenProposeNote,
+  onOpenRateNote,
+  onOpenThread,
+  onOpenDirectMessage,
+}: Props) {
   const { user, isAuthenticated, openAuthModal, openQuizModal } = useAuthStore();
 
   const [isCwRevealed, setIsCwRevealed] = useState(!post.contentWarning);
@@ -25,6 +46,8 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
   const [hasBookmarked, setHasBookmarked] = useState(post.hasBookmarked || false);
   const [poll, setPoll] = useState(post.poll);
   const [voting, setVoting] = useState(false);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [followLoading, setFollowLoading] = useState(false);
 
   const requireAuth = (callback: () => void) => {
     if (!isAuthenticated) {
@@ -39,16 +62,84 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
   };
 
   const handleLike = () => {
-    requireAuth(() => {
-      setHasLiked((prev) => !prev);
-      setLikesCount((prev) => (hasLiked ? prev - 1 : prev + 1));
+    requireAuth(async () => {
+      const nextLiked = !hasLiked;
+      const nextCount = nextLiked ? likesCount + 1 : Math.max(0, likesCount - 1);
+      setHasLiked(nextLiked);
+      setLikesCount(nextCount);
+
+      try {
+        const res = await apiRequest<any>(`/posts/${post.id}/reactions`, {
+          method: 'POST',
+          body: JSON.stringify({ reactionType: 'like' }),
+        });
+        setLikesCount(res.likesCount);
+        setHasLiked(res.hasLiked);
+        if (onPostUpdated) {
+          onPostUpdated({ ...post, likesCount: res.likesCount, hasLiked: res.hasLiked });
+        }
+      } catch (err) {
+        setHasLiked(!nextLiked);
+        setLikesCount(likesCount);
+      }
     });
   };
 
   const handleSendHug = () => {
-    requireAuth(() => {
-      setHasSentHug((prev) => !prev);
-      setHugsCount((prev) => (hasSentHug ? prev - 1 : prev + 1));
+    requireAuth(async () => {
+      const nextHugged = !hasSentHug;
+      const nextCount = nextHugged ? hugsCount + 1 : Math.max(0, hugsCount - 1);
+      setHasSentHug(nextHugged);
+      setHugsCount(nextCount);
+
+      try {
+        const res = await apiRequest<any>(`/posts/${post.id}/reactions`, {
+          method: 'POST',
+          body: JSON.stringify({ reactionType: 'hug_support' }),
+        });
+        setHugsCount(res.hugsCount);
+        setHasSentHug(res.hasSentHug);
+        if (onPostUpdated) {
+          onPostUpdated({ ...post, hugsCount: res.hugsCount, hasSentHug: res.hasSentHug });
+        }
+      } catch (err) {
+        setHasSentHug(!nextHugged);
+        setHugsCount(hugsCount);
+      }
+    });
+  };
+
+  const handleBookmark = () => {
+    requireAuth(async () => {
+      const nextBookmarked = !hasBookmarked;
+      setHasBookmarked(nextBookmarked);
+
+      try {
+        const res = await apiRequest<any>(`/posts/${post.id}/reactions`, {
+          method: 'POST',
+          body: JSON.stringify({ reactionType: 'bookmark' }),
+        });
+        setHasBookmarked(res.hasBookmarked);
+      } catch (err) {
+        setHasBookmarked(!nextBookmarked);
+      }
+    });
+  };
+
+  const handleToggleFollow = () => {
+    if (!post.author.id) return;
+    requireAuth(async () => {
+      setFollowLoading(true);
+      try {
+        const res = await apiRequest<any>(`/users/${post.author.id}/follow`, {
+          method: 'POST',
+        });
+        setIsFollowing(res.isFollowing);
+      } catch (err) {
+        console.error('Follow error:', err);
+      } finally {
+        setFollowLoading(false);
+      }
     });
   };
 
@@ -57,7 +148,6 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
       if (!poll || poll.userVotedOptionId || poll.hasEnded || voting) return;
       setVoting(true);
 
-      // Optimistic vote update
       const total = poll.totalVotes + 1;
       const updatedOptions = poll.options.map((opt) => {
         const count = opt.id === optionId ? opt.votesCount + 1 : opt.votesCount;
@@ -81,25 +171,39 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
           body: JSON.stringify({ optionId }),
         });
       } catch (err) {
-        // Vote registered locally
+        // Vote kept locally
       } finally {
         setVoting(false);
       }
     });
   };
 
+  const isOwnPost = user?.id && post.author.id && user.id === post.author.id;
+
   return (
     <article className="p-4 md:p-5 hover:bg-stone-50/40 dark:hover:bg-bloom-darkCard/20 transition-colors border-b border-stone-200/80 dark:border-bloom-darkBorder">
       <div className="flex items-start gap-3">
-        
         {/* Author Avatar */}
-        <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 shadow-sm ${
-          post.isAnonymous
-            ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
-            : 'bg-bloom-blush text-bloom-wine dark:bg-stone-800 dark:text-bloom-blush'
-        }`}>
-          {post.isAnonymous ? '🎭' : post.author.avatarUrl ? (
-            <img src={post.author.avatarUrl} alt={post.author.displayName} className="w-full h-full rounded-full object-cover" />
+        <div
+          onClick={() => {
+            if (!post.isAnonymous && post.author.id && onOpenDirectMessage && !isOwnPost) {
+              onOpenDirectMessage(post.author.id);
+            }
+          }}
+          className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 shadow-sm cursor-pointer ${
+            post.isAnonymous
+              ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
+              : 'bg-bloom-blush text-bloom-wine dark:bg-stone-800 dark:text-bloom-blush'
+          }`}
+        >
+          {post.isAnonymous ? (
+            '🎭'
+          ) : post.author.avatarUrl ? (
+            <img
+              src={post.author.avatarUrl}
+              alt={post.author.displayName}
+              className="w-full h-full rounded-full object-cover"
+            />
           ) : (
             post.author.displayName.charAt(0).toUpperCase()
           )}
@@ -107,11 +211,13 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
 
         {/* Post Body */}
         <div className="flex-1 min-w-0">
-          
           {/* Author Meta */}
           <div className="flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 truncate">
-              <span className="font-semibold text-sm text-stone-900 dark:text-stone-100 truncate">
+              <span
+                onClick={() => onOpenThread?.(post)}
+                className="font-semibold text-sm text-stone-900 dark:text-stone-100 truncate cursor-pointer hover:underline"
+              >
                 {post.author.displayName}
               </span>
               <span className="text-xs text-bloom-muted truncate">
@@ -119,8 +225,36 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
               </span>
             </div>
 
-            {/* Badges */}
-            <div className="flex items-center gap-1">
+            {/* Badges & Actions */}
+            <div className="flex items-center gap-1.5">
+              {/* Follow button */}
+              {!post.isAnonymous && !isOwnPost && isAuthenticated && post.author.id && (
+                <button
+                  type="button"
+                  onClick={handleToggleFollow}
+                  disabled={followLoading}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
+                    isFollowing
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-stone-100 hover:bg-stone-200 text-stone-600'
+                  }`}
+                >
+                  {isFollowing ? 'Following' : '+ Follow'}
+                </button>
+              )}
+
+              {/* Direct Message button */}
+              {!post.isAnonymous && !isOwnPost && isAuthenticated && post.author.id && onOpenDirectMessage && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDirectMessage(post.author.id!)}
+                  title="Direct Message this sister"
+                  className="p-1 rounded-full text-stone-400 hover:text-[#C87D65] hover:bg-stone-100 transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               {post.isAnonymous && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300">
                   Anonymous
@@ -151,13 +285,19 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
           ) : (
             <>
               {/* Post Content */}
-              <p className="mt-2 text-sm text-stone-800 dark:text-stone-200 leading-relaxed whitespace-pre-line">
+              <p
+                onClick={() => onOpenThread?.(post)}
+                className="mt-2 text-sm text-stone-800 dark:text-stone-200 leading-relaxed whitespace-pre-line cursor-pointer"
+              >
                 {post.content}
               </p>
 
               {/* Photo Embed */}
               {post.mediaUrls && post.mediaUrls.length > 0 && (
-                <div className="mt-3 rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-800 max-h-80">
+                <div
+                  onClick={() => onOpenThread?.(post)}
+                  className="mt-3 rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-800 max-h-80 cursor-pointer"
+                >
                   <img
                     src={post.mediaUrls[0]}
                     alt="Post attachment"
@@ -170,7 +310,9 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
               {poll && (
                 <div className="mt-3.5 p-3.5 rounded-2xl bg-bloom-blush/40 dark:bg-stone-900/80 border border-stone-200/80 dark:border-stone-800">
                   <div className="flex items-center justify-between text-xs text-bloom-muted mb-2.5">
-                    <span className="font-semibold text-stone-800 dark:text-stone-200">{poll.question}</span>
+                    <span className="font-semibold text-stone-800 dark:text-stone-200">
+                      {poll.question}
+                    </span>
                     <span className="text-[11px]">{poll.totalVotes} votes</span>
                   </div>
 
@@ -190,7 +332,6 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
                               : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-bloom-terracotta'
                           }`}
                         >
-                          {/* Percentage fill bar */}
                           {showResults && (
                             <div
                               className={`absolute inset-y-0 left-0 transition-all duration-500 rounded-xl ${
@@ -203,9 +344,15 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
                           )}
 
                           <div className="relative flex items-center justify-between z-10">
-                            <span className={`flex items-center gap-1.5 font-medium ${isUserVote ? 'text-bloom-wine dark:text-bloom-blush font-bold' : ''}`}>
+                            <span
+                              className={`flex items-center gap-1.5 font-medium ${
+                                isUserVote ? 'text-bloom-wine dark:text-bloom-blush font-bold' : ''
+                              }`}
+                            >
                               {opt.optionText}
-                              {isUserVote && <Check className="w-3.5 h-3.5 text-bloom-terracotta" />}
+                              {isUserVote && (
+                                <Check className="w-3.5 h-3.5 text-bloom-terracotta" />
+                              )}
                             </span>
                             {showResults && (
                               <span className="text-xs font-mono text-bloom-muted font-semibold ml-2">
@@ -236,7 +383,7 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
             </div>
           )}
 
-          {/* Community Notes Callout (X-Style Fact-Checking) */}
+          {/* Community Notes Callout (strictly NO green horizontal line) */}
           {post.communityNotes && post.communityNotes.length > 0 && (
             <CommunityNoteCard
               note={post.communityNotes[0]}
@@ -246,7 +393,7 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
 
           {/* Action Bar */}
           <div className="flex items-center justify-between mt-4 pt-1 text-bloom-muted text-xs max-w-md">
-            {/* Like / Heart */}
+            {/* Like / Love */}
             <button
               onClick={handleLike}
               className={`flex items-center gap-1 transition-colors ${
@@ -268,8 +415,11 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
               <span>{hugsCount} Hugs</span>
             </button>
 
-            {/* Comment */}
-            <button className="flex items-center gap-1 hover:text-bloom-wine transition-colors">
+            {/* Discussion Thread / Comment */}
+            <button
+              onClick={() => onOpenThread?.(post)}
+              className="flex items-center gap-1 hover:text-bloom-wine transition-colors"
+            >
               <MessageCircle className="w-4 h-4" />
               <span>{post.commentsCount}</span>
             </button>
@@ -286,9 +436,11 @@ export default function PostCard({ post, onPostUpdated, onOpenProposeNote, onOpe
 
             {/* Bookmark */}
             <button
-              onClick={() => requireAuth(() => setHasBookmarked(!hasBookmarked))}
+              onClick={handleBookmark}
               className={`transition-colors ${
-                hasBookmarked ? 'text-stone-900 dark:text-white' : 'hover:text-stone-900 dark:hover:text-white'
+                hasBookmarked
+                  ? 'text-stone-900 dark:text-white'
+                  : 'hover:text-stone-900 dark:hover:text-white'
               }`}
             >
               <Bookmark className={`w-4 h-4 ${hasBookmarked ? 'fill-current' : ''}`} />

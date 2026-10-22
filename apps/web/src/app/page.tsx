@@ -14,6 +14,8 @@ import AdminModHubModal from '../components/moderation/AdminModHubModal';
 import ProposeNoteModal from '../components/notes/ProposeNoteModal';
 import NoteRatingModal from '../components/notes/NoteRatingModal';
 import ReviewQueueModal from '../components/notes/ReviewQueueModal';
+import { DiscussionThreadModal } from '../components/feed/DiscussionThreadModal';
+import { DirectMessagesModal } from '../components/dms/DirectMessagesModal';
 
 export default function HomeFeed() {
   const { user, isAuthenticated, openAuthModal, openQuizModal, openProfileModal, initialize } = useAuthStore();
@@ -24,6 +26,9 @@ export default function HomeFeed() {
   const [proposePost, setProposePost] = useState<Post | null>(null);
   const [rateNote, setRateNote] = useState<CommunityNote | null>(null);
   const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
+  const [activeThreadPost, setActiveThreadPost] = useState<Post | null>(null);
+  const [isDMsOpen, setIsDMsOpen] = useState(false);
+  const [dmRecipientId, setDmRecipientId] = useState<string | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -226,6 +231,19 @@ export default function HomeFeed() {
     }
   };
 
+  const handleOpenDMs = (recipientId?: string) => {
+    if (!isAuthenticated) {
+      openAuthModal('register');
+      return;
+    }
+    if (!user?.quizVerified) {
+      openQuizModal();
+      return;
+    }
+    setDmRecipientId(recipientId || null);
+    setIsDMsOpen(true);
+  };
+
   const handleComposeClick = () => {
     if (!isAuthenticated) {
       openAuthModal('register');
@@ -304,7 +322,25 @@ export default function HomeFeed() {
         onClose={() => setIsReviewQueueOpen(false)}
         onOpenRating={(n) => setRateNote(n)}
       />
-
+      <DiscussionThreadModal
+        post={activeThreadPost}
+        isOpen={Boolean(activeThreadPost)}
+        onClose={() => setActiveThreadPost(null)}
+        onPostUpdated={(updated) => {
+          setActiveThreadPost(updated);
+          setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        }}
+        onOpenNotesQueue={() => setIsReviewQueueOpen(true)}
+      />
+      <DirectMessagesModal
+        isOpen={isDMsOpen}
+        onClose={() => {
+          setIsDMsOpen(false);
+          setDmRecipientId(null);
+        }}
+        initialRecipientId={dmRecipientId}
+      />
+      
       {/* Main Container */}
       <main className="w-full max-w-2xl border-x border-stone-200 dark:border-bloom-darkBorder min-h-screen bg-bloom-bg dark:bg-bloom-dark">
         
@@ -321,6 +357,16 @@ export default function HomeFeed() {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Direct Messages Button */}
+            <button
+              onClick={() => handleOpenDMs()}
+              title="1-on-1 Sanctuary Direct Messages"
+              className="p-2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-stone-200 dark:border-stone-700 flex items-center gap-1 text-xs font-semibold"
+            >
+              <MessageCircle className="w-4 h-4 text-bloom-terracotta" />
+              <span className="hidden sm:inline">Messages</span>
+            </button>
+
             {/* Sisterhood Strawpoll Queue Button */}
             <button
               onClick={() => setIsReviewQueueOpen(true)}
@@ -439,6 +485,8 @@ export default function HomeFeed() {
                 }}
                 onOpenProposeNote={(p) => setProposePost(p)}
                 onOpenRateNote={(n) => setRateNote(n)}
+                onOpenThread={(p) => setActiveThreadPost(p)}
+                onOpenDirectMessage={(rId) => handleOpenDMs(rId)}
               />
             ))
           )}
@@ -466,7 +514,10 @@ export default function HomeFeed() {
           <Shield className="w-5 h-5" />
           <span className="text-[10px] font-medium">Safety Hub</span>
         </button>
-        <button className="flex flex-col items-center gap-0.5 text-bloom-muted hover:text-bloom-wine dark:hover:text-bloom-blush transition-colors">
+        <button
+          onClick={() => handleOpenDMs()}
+          className="flex flex-col items-center gap-0.5 text-bloom-muted hover:text-bloom-wine dark:hover:text-bloom-blush transition-colors"
+        >
           <MessageCircle className="w-5 h-5" />
           <span className="text-[10px] font-medium">Messages</span>
         </button>

@@ -1,4 +1,6 @@
-import { Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { CreateCommentDto } from './dto/create-comment.dto';
+import { ReactPostDto } from './dto/react-post.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ModerationService, ModerationTier } from '../moderation/moderation.service';
 import { CreatePostDto } from './dto/create-post.dto';
@@ -296,6 +298,224 @@ export class PostsService {
         posts: { _count: 'desc' },
       },
     });
+  }
+
+  async toggleReaction(postId: string, userId: string, reactionType: 'like' | 'hug_support' | 'bookmark') {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+    });
+
+    if (!post || post.status === 'deleted') {
+      throw new NotFoundException('Post not found.');
+    }
+
+    const existing = await this.prisma.reaction.findUnique({
+      where: {
+        userId_postId_reactionType: {
+          userId,
+          postId,
+          reactionType,
+        },
+      },
+    });
+
+    let status: 'added' | 'removed';
+    if (existing) {
+      await this.prisma.reaction.delete({
+        where: { id: existing.id },
+      });
+      if (reactionType === 'like') {
+        await this.prisma.post.update({ where: { id: postId }, data: { likesCount: { decrement: 1 } } });
+      } else if (reactionType === 'hug_support') {
+        await this.prisma.post.update({ where: { id: postId }, data: { hugsCount: { decrement: 1 } } });
+      } else if (reactionType === 'bookmark') {
+        await this.prisma.post.update({ where: { id: postId }, data: { bookmarksCount: { decrement: 1 } } });
+      }
+      status = 'removed';
+    } else {
+      await this.prisma.reaction.create({
+        data: {
+          userId,
+          postId,
+          reactionType,
+        },
+      });
+      if (reactionType === 'like') {
+        await this.prisma.post.update({ where: { id: postId }, data: { likesCount: { increment: 1 } } });
+      } else if (reactionType === 'hug_support') {
+        await this.prisma.post.update({ where: { id: postId }, data: { hugsCount: { increment: 1 } } });
+      } else if (reactionType === 'bookmark') {
+        await this.prisma.post.update({ where: { id: postId }, data: { bookmarksCount: { increment: 1 } } });
+      }
+      status = 'added';
+    }
+
+    const userReactions = await this.prisma.reaction.findMany({
+      where: { userId, postId },
+      select: { reactionType: true },
+    });
+    const updatedPost = await this.prisma.post.findUnique({
+      where: { id: postId },
+      select: { likesCount: true, hugsCount: true, bookmarksCount: true },
+    });
+
+    const reactionTypes = userReactions.map((r) => r.reactionType);
+
+    return {
+      status,
+      reactionType,
+      likesCount: updatedPost?.likesCount ?? 0,
+      hugsCount: updatedPost?.hugsCount ?? 0,
+      bookmarksCount: updatedPost?.bookmarksCount ?? 0,
+      userReactions: reactionTypes,
+      hasLiked: reactionTypes.includes('like'),
+      hasSentHug: reactionTypes.includes('hug_support'),
+      hasBookmarked: reactionTypes.includes('bookmark'),
+    };
+  }
+
+  async createComment(postId: string, userId: string, dto: CreateCommentDto) {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+    });
+
+    if (!post || post.status === 'deleted') {
+      throw new NotFoundException('Post not found.');
+    }
+
+    if (dto.parentCommentId) {
+      const parent = await this.prisma.comment.findUnique({
+        where: { id: dto.parentCommentId },
+      });
+      if (!parent || parent.postId !== postId) {
+        throw new NotFoundException('Parent comment not found on this post.');
+      }
+    }
+
+    const comment = await this.prisma.comment.create({
+      data: {
+        postId,
+        authorId: userId,
+        parentCommentId: dto.parentCommentId || null,
+        isAnonymous: dto.isAnonymous ?? false,
+        content: dto.content,
+      },
+      include: {
+        author: {
+          select: {
+            id: true,
+            quizVerified: true,
+            profile: true,
+          },
+        },
+      },
+    });
+
+    await this.prisma.post.update({
+      where: { id: postId },
+      data: { commentsCount: { increment: 1 } },
+    });
+
+    return this.formatComment(comment);
+  }
+
+  async getComments(postId: string, currentUserId?: string) {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+    });
+
+    if (!post || post.status === 'deleted') {
+      throw new NotFoundException('Post not found.');
+    }
+
+    const rawComments = await this.prisma.comment.findMany({
+      where: {
+        postId,
+        status: 'visible',
+      },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        author: {
+          select: {
+            id: true,
+            quizVerified: true,
+            profile: true,
+          },
+        },
+      },
+    });
+
+    const formatted = rawComments.map((c) => this.formatComment(c));
+
+    const topLevel: any[] = [];
+    const repliesByParent: Record<string, any[]> = {};
+
+    for (const c of formatted) {
+      if (c.parentCommentId) {
+        if (!repliesByParent[c.parentCommentId]) {
+          repliesByParent[c.parentCommentId] = [];
+        }
+        repliesByParent[c.parentCommentId].push(c);
+      } else {
+        topLevel.push(c);
+      }
+    }
+
+    return topLevel.map((c) => ({
+      ...c,
+      replies: repliesByParent[c.id] || [],
+    }));
+  }
+
+  async toggleCommentLike(commentId: string, userId: string) {
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+    });
+
+    if (!comment) {
+      throw new NotFoundException('Comment not found.');
+    }
+
+    const updated = await this.prisma.comment.update({
+      where: { id: commentId },
+      data: { likesCount: { increment: 1 } },
+    });
+
+    return {
+      commentId,
+      likesCount: updated.likesCount,
+    };
+  }
+
+  private formatComment(comment: any) {
+    const isAnonymous = comment.isAnonymous;
+    const author = isAnonymous
+      ? {
+          displayName: 'Anonymous Sister',
+          username: 'anonymous',
+          avatarUrl: null,
+          isAnonymous: true,
+          quizVerified: true,
+        }
+      : {
+          id: comment.author?.id,
+          displayName: comment.author?.profile?.displayName || 'Sister',
+          username: comment.author?.profile?.username || 'sister',
+          avatarUrl: comment.author?.profile?.avatarUrl,
+          isAnonymous: false,
+          quizVerified: comment.author?.quizVerified ?? false,
+        };
+
+    return {
+      id: comment.id,
+      postId: comment.postId,
+      parentCommentId: comment.parentCommentId,
+      content: comment.content,
+      isAnonymous,
+      author,
+      likesCount: comment.likesCount,
+      createdAt: comment.createdAt,
+    };
   }
 
   private formatPostForClient(post: any, currentUserId?: string) {

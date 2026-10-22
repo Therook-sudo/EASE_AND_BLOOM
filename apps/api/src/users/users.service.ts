@@ -90,6 +90,145 @@ export class UsersService {
     };
   }
 
+  async toggleFollow(followerId: string, targetUserId: string) {
+    if (followerId === targetUserId) {
+      throw new ConflictException('You cannot follow yourself.');
+    }
+
+    const targetUser = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      include: { profile: true },
+    });
+
+    if (!targetUser) {
+      throw new NotFoundException('Sister not found.');
+    }
+
+    const existingFollow = await this.prisma.follow.findUnique({
+      where: {
+        followerId_followingId: {
+          followerId,
+          followingId: targetUserId,
+        },
+      },
+    });
+
+    let isFollowing: boolean;
+    if (existingFollow) {
+      await this.prisma.follow.delete({
+        where: {
+          followerId_followingId: {
+            followerId,
+            followingId: targetUserId,
+          },
+        },
+      });
+      isFollowing = false;
+    } else {
+      await this.prisma.follow.create({
+        data: {
+          followerId,
+          followingId: targetUserId,
+        },
+      });
+      isFollowing = true;
+    }
+
+    const isFollowedBy = await this.prisma.follow.findUnique({
+      where: {
+        followerId_followingId: {
+          followerId: targetUserId,
+          followingId: followerId,
+        },
+      },
+    });
+
+    return {
+      isFollowing,
+      isFollowedBy: !!isFollowedBy,
+      isMutual: isFollowing && !!isFollowedBy,
+      targetUserId,
+      targetUsername: targetUser.profile?.username,
+      targetDisplayName: targetUser.profile?.displayName,
+    };
+  }
+
+  async getFollowStatus(currentUserId: string, targetUserId: string) {
+    if (currentUserId === targetUserId) {
+      return {
+        isFollowing: false,
+        isFollowedBy: false,
+        isMutual: false,
+        isSelf: true,
+      };
+    }
+
+    const [followRecord, followedByRecord] = await Promise.all([
+      this.prisma.follow.findUnique({
+        where: {
+          followerId_followingId: {
+            followerId: currentUserId,
+            followingId: targetUserId,
+          },
+        },
+      }),
+      this.prisma.follow.findUnique({
+        where: {
+          followerId_followingId: {
+            followerId: targetUserId,
+            followingId: currentUserId,
+          },
+        },
+      }),
+    ]);
+
+    const isFollowing = !!followRecord;
+    const isFollowedBy = !!followedByRecord;
+
+    return {
+      isFollowing,
+      isFollowedBy,
+      isMutual: isFollowing && isFollowedBy,
+      isSelf: false,
+    };
+  }
+
+  async getMutuals(userId: string) {
+    const following = await this.prisma.follow.findMany({
+      where: { followerId: userId },
+      select: { followingId: true },
+    });
+
+    const followingIds = following.map((f) => f.followingId);
+
+    if (followingIds.length === 0) {
+      return [];
+    }
+
+    const mutualFollows = await this.prisma.follow.findMany({
+      where: {
+        followerId: { in: followingIds },
+        followingId: userId,
+      },
+      include: {
+        follower: {
+          include: {
+            profile: true,
+          },
+        },
+      },
+    });
+
+    return mutualFollows.map((mf) => ({
+      userId: mf.follower.id,
+      username: mf.follower.profile?.username || 'sister',
+      displayName: mf.follower.profile?.displayName || 'Sister',
+      avatarUrl: mf.follower.profile?.avatarUrl,
+      bio: mf.follower.profile?.bio,
+      dmPrivacy: mf.follower.profile?.dmPrivacy,
+    }));
+  }
+
   async checkUsernameAvailable(username: string) {
     const cleanUsername = username.toLowerCase().trim();
     const existing = await this.prisma.profile.findUnique({

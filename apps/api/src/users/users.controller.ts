@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Patch, Post, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -30,6 +30,30 @@ export class UsersController {
   @ApiOperation({ summary: 'Check if a username handle is available' })
   async checkUsername(@Query('username') username: string) {
     return this.usersService.checkUsernameAvailable(username);
+  }
+
+  @Post(':id/follow')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Follow or unfollow a sister' })
+  async toggleFollow(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.usersService.toggleFollow(user.id, id);
+  }
+
+  @Get(':id/follow-status')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Check mutual follow relationship status with a sister' })
+  async getFollowStatus(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.usersService.getFollowStatus(user.id, id);
+  }
+
+  @Get('connections/mutuals')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get list of mutual sisters for direct messaging' })
+  async getMutuals(@CurrentUser() user: any) {
+    return this.usersService.getMutuals(user.id);
   }
 
   @Get(':username')

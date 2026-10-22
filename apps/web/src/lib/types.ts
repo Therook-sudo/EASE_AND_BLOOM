@@ -89,3 +89,62 @@ export interface Post {
   hasBookmarked?: boolean;
   createdAt: string;
 }
+
+export interface Comment {
+  id: string;
+  postId: string;
+  parentCommentId?: string | null;
+  content: string;
+  isAnonymous: boolean;
+  author: PostAuthor;
+  likesCount: number;
+  createdAt: string;
+  replies?: Comment[];
+}
+
+export interface ConversationParticipantInfo {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  isMutual: boolean;
+}
+
+export interface DirectMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  mediaUrl?: string | null;
+  isMine: boolean;
+  sender?: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarUrl?: string | null;
+  };
+  createdAt: string;
+}
+
+export interface Conversation {
+  id: string;
+  lastMessageAt: string;
+  unreadCount: number;
+  otherParticipant: ConversationParticipantInfo | null;
+  lastMessage?: {
+    id: string;
+    content: string;
+    senderId: string;
+    isMine: boolean;
+    createdAt: string;
+  } | null;
+}
+
+export interface MutualSister {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  bio?: string | null;
+  dmPrivacy?: string;
+}

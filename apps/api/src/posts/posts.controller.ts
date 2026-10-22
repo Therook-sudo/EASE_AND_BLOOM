@@ -4,6 +4,8 @@ import { PostsService } from './posts.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { VotePollDto } from './dto/vote-poll.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
+import { ReactPostDto } from './dto/react-post.dto';
+import { CreateCommentDto } from './dto/create-comment.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { QuizVerifiedGuard } from '../auth/guards/quiz-verified.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -48,6 +50,45 @@ export class PostsController {
   @ApiOperation({ summary: 'Vote on an interactive poll' })
   async votePoll(@Param('id') id: string, @CurrentUser() user: any, @Body() dto: VotePollDto) {
     return this.postsService.votePoll(id, dto.optionId, user.id);
+  }
+
+  @Post(':id/reactions')
+  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Toggle supportive reaction (like, hug_support, bookmark)' })
+  async toggleReaction(
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+    @Body() dto: ReactPostDto,
+  ) {
+    return this.postsService.toggleReaction(id, user.id, dto.reactionType);
+  }
+
+  @Post(':id/comments')
+  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Add a supportive comment or nested reply to a post' })
+  async createComment(
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+    @Body() dto: CreateCommentDto,
+  ) {
+    return this.postsService.createComment(id, user.id, dto);
+  }
+
+  @Get(':id/comments')
+  @ApiOperation({ summary: 'Get threaded comments for a post' })
+  async getComments(@Param('id') id: string, @Req() req: any) {
+    const currentUserId = req.user?.id;
+    return this.postsService.getComments(id, currentUserId);
+  }
+
+  @Post('comments/:commentId/like')
+  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Send love to a comment' })
+  async likeComment(@Param('commentId') commentId: string, @CurrentUser() user: any) {
+    return this.postsService.toggleCommentLike(commentId, user.id);
   }
 
   @Delete(':id')
