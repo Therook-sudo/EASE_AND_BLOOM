@@ -37,22 +37,22 @@ export default function CrisisHelplineModal({ isOpen, onClose }: Props) {
 
         {/* Header */}
         <div className="text-center mb-6">
-          <div className="w-12 h-12 mx-auto rounded-full bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 flex items-center justify-center text-xl shadow-sm mb-2">
+          <div className="w-12 h-12 mx-auto rounded-full bg-rose-50 text-[#FE6CC5] flex items-center justify-center text-xl shadow-sm mb-2">
             🌸
           </div>
-          <h2 className="text-xl font-bold text-stone-900 dark:text-stone-100">You Are Not Alone</h2>
+          <h2 className="font-serif text-xl font-bold text-[#5B103F] dark:text-stone-100">You Are Not Alone</h2>
           <p className="text-xs text-bloom-muted mt-1 max-w-sm mx-auto">
             Ease & Bloom is a supportive sisterhood. If you are experiencing acute distress, free confidential human support is available 24/7.
           </p>
         </div>
 
         {/* Grounding Breath Widget */}
-        <div className="p-4 mb-5 rounded-2xl bg-bloom-blush dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 text-center">
-          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-bloom-wine dark:text-bloom-blush mb-2">
+        <div className="p-4 mb-5 rounded-2xl bg-rose-50/50 dark:bg-stone-900 border border-[#EBE5DF] text-center">
+          <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#5B103F] dark:text-bloom-blush mb-2">
             <Wind className="w-3.5 h-3.5" /> Gentle Grounding Box Breathing
           </div>
-          <div className="w-20 h-20 mx-auto rounded-full border-4 border-bloom-terracotta/40 flex items-center justify-center my-2 transition-all duration-1000 scale-105">
-            <span className="text-xs font-bold text-bloom-wine dark:text-bloom-blush">{breathState}</span>
+          <div className="w-20 h-20 mx-auto rounded-full border-4 border-[#FE6CC5]/40 flex items-center justify-center my-2 transition-all duration-1000 scale-105">
+            <span className="text-xs font-bold text-[#5B103F] dark:text-bloom-blush">{breathState}</span>
           </div>
           <p className="text-[11px] text-bloom-muted">Inhale 4s · Hold 4s · Exhale 4s</p>
         </div>
@@ -68,7 +68,7 @@ export default function CrisisHelplineModal({ isOpen, onClose }: Props) {
             </div>
             <a
               href="tel:988"
-              className="px-3 py-1.5 rounded-lg bg-bloom-terracotta text-white text-xs font-semibold hover:bg-bloom-wine transition-colors flex items-center gap-1"
+              className="px-3 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#E02885] transition-colors flex items-center gap-1 shadow-sm shadow-rose-200/50"
             >
               <Phone className="w-3 h-3" /> Call 988
             </a>
@@ -81,7 +81,7 @@ export default function CrisisHelplineModal({ isOpen, onClose }: Props) {
             </div>
             <a
               href="tel:116123"
-              className="px-3 py-1.5 rounded-lg bg-bloom-terracotta text-white text-xs font-semibold hover:bg-bloom-wine transition-colors flex items-center gap-1"
+              className="px-3 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#E02885] transition-colors flex items-center gap-1 shadow-sm shadow-rose-200/50"
             >
               <Phone className="w-3 h-3" /> Call 116 123
             </a>
@@ -107,7 +107,7 @@ export default function CrisisHelplineModal({ isOpen, onClose }: Props) {
             </div>
             <a
               href="tel:18009444773"
-              className="px-3 py-1.5 rounded-lg bg-bloom-sage text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
+              className="px-3 py-1.5 rounded-full bg-[#5B103F] text-white text-xs font-semibold hover:bg-[#480c32] transition-colors"
             >
               Call Helpline
             </a>

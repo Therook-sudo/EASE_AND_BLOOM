@@ -214,13 +214,13 @@ export default function AdminModHubModal({ isOpen, onClose }: Props) {
         {/* Header */}
         <div className="p-5 border-b border-stone-200 dark:border-bloom-darkBorder flex items-center justify-between bg-bloom-blush/40 dark:bg-bloom-darkCard/40">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-bloom-terracotta text-white flex items-center justify-center font-bold text-sm shadow-sm">
+            <div className="w-9 h-9 rounded-xl bg-[#5B103F] text-white flex items-center justify-center font-bold text-sm shadow-sm">
               🛡️
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-stone-900 dark:text-stone-100">Moderator & Crisis Care Hub</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-bloom-sage/20 text-bloom-wine dark:text-bloom-sage">
+                <h2 className="font-serif text-base font-bold text-[#5B103F] dark:text-stone-100">Moderator & Crisis Care Hub</h2>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-[#5B103F] border border-rose-100">
                   Founder Control
                 </span>
               </div>
@@ -253,7 +253,7 @@ export default function AdminModHubModal({ isOpen, onClose }: Props) {
             onClick={() => setActiveTab('queue')}
             className={`pb-2.5 border-b-2 flex items-center gap-1.5 transition-colors ${
               activeTab === 'queue'
-                ? 'border-bloom-terracotta text-bloom-terracotta'
+                ? 'border-[#5B103F] text-[#5B103F]'
                 : 'border-transparent text-bloom-muted hover:text-stone-900'
             }`}
           >
@@ -535,7 +535,7 @@ export default function AdminModHubModal({ isOpen, onClose }: Props) {
                 type="button"
                 onClick={handleSendOutreachDm}
                 disabled={sendingDm}
-                className="px-5 py-2.5 rounded-xl bg-bloom-terracotta hover:bg-bloom-wine text-white text-xs font-semibold shadow-md flex items-center gap-1.5 transition-all"
+                className="px-5 py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white text-xs font-semibold shadow-md shadow-rose-200/50 flex items-center gap-1.5 transition-all"
               >
                 {sendingDm ? 'Sending...' : sentSuccess ? (
                   <>

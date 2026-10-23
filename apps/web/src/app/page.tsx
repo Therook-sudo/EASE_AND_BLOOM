@@ -366,13 +366,13 @@ export default function HomeFeed() {
       <main className="w-full max-w-2xl border-x border-stone-200 dark:border-bloom-darkBorder min-h-screen bg-bloom-bg dark:bg-bloom-dark">
         
         {/* Sticky Header */}
-        <header className="sticky top-0 z-30 backdrop-blur-md bg-bloom-bg/90 dark:bg-bloom-dark/90 border-b border-stone-200 dark:border-bloom-darkBorder px-4 py-3 flex items-center justify-between">
+        <header className="sticky top-0 z-30 backdrop-blur-md bg-bloom-bg/90 dark:bg-bloom-dark/90 border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-bloom-terracotta flex items-center justify-center text-white font-bold text-sm shadow-sm">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#5B103F] flex items-center justify-center text-white font-bold text-sm shadow-sm">
               🌸
             </div>
             <div>
-              <h1 className="font-semibold text-lg leading-tight tracking-tight text-bloom-wine dark:text-bloom-blush">Ease & Bloom</h1>
+              <h1 className="font-serif font-bold text-lg leading-tight tracking-tight text-[#5B103F] dark:text-bloom-blush">Ease & Bloom</h1>
               <p className="text-xs text-bloom-muted">Women's Wellness Sanctuary</p>
             </div>
           </div>
@@ -382,9 +382,9 @@ export default function HomeFeed() {
             <button
               onClick={() => handleOpenDMs()}
               title="1-on-1 Sanctuary Direct Messages"
-              className="p-2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-stone-200 dark:border-stone-700 flex items-center gap-1 text-xs font-semibold"
+              className="p-2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-[#EBE5DF] flex items-center gap-1 text-xs font-semibold"
             >
-              <MessageCircle className="w-4 h-4 text-bloom-terracotta" />
+              <MessageCircle className="w-4 h-4 text-[#FE6CC5]" />
               <span className="hidden sm:inline">Messages</span>
             </button>
 
@@ -392,9 +392,9 @@ export default function HomeFeed() {
             <button
               onClick={() => setIsReviewQueueOpen(true)}
               title="Sisterhood Strawpoll Fact-Checking Queue"
-              className="p-2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-stone-200 dark:border-stone-700 flex items-center gap-1 text-xs font-semibold"
+              className="p-2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-[#EBE5DF] flex items-center gap-1 text-xs font-semibold"
             >
-              <ShieldCheck className="w-4 h-4 text-bloom-terracotta" />
+              <ShieldCheck className="w-4 h-4 text-[#5B103F]" />
               <span className="hidden sm:inline">Strawpolls</span>
             </button>
 
@@ -411,27 +411,27 @@ export default function HomeFeed() {
             {isAuthenticated && user ? (
               <button
                 onClick={openProfileModal}
-                className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-bloom-blush dark:bg-bloom-darkCard border border-stone-200 dark:border-stone-800 hover:border-bloom-terracotta transition-all"
+                className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-bloom-blush dark:bg-bloom-darkCard border border-[#EBE5DF] hover:border-[#FE6CC5] transition-all"
               >
-                <div className="w-6 h-6 rounded-full bg-bloom-terracotta text-white flex items-center justify-center text-xs font-bold">
+                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#5B103F] text-white flex items-center justify-center text-xs font-bold">
                   {user.profile.displayName ? user.profile.displayName.charAt(0).toUpperCase() : '🌸'}
                 </div>
                 <span className="text-xs font-medium text-stone-800 dark:text-stone-200 max-w-[100px] truncate">
                   {user.profile.displayName}
                 </span>
-                {user.quizVerified && <CheckCircle2 className="w-3.5 h-3.5 text-bloom-sage" />}
+                {user.quizVerified && <CheckCircle2 className="w-3.5 h-3.5 text-[#FE6CC5]" />}
               </button>
             ) : (
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => openAuthModal('login')}
-                  className="px-3 py-1.5 rounded-full text-xs font-semibold text-bloom-wine dark:text-bloom-blush hover:bg-bloom-blush dark:hover:bg-bloom-darkCard transition-colors"
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold text-[#5B103F] dark:text-bloom-blush hover:bg-stone-100 dark:hover:bg-bloom-darkCard transition-colors"
                 >
                   Sign In
                 </button>
                 <button
                   onClick={() => openAuthModal('register')}
-                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-bloom-terracotta hover:bg-bloom-wine text-white shadow-sm transition-all"
+                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#FE6CC5] hover:bg-[#E02885] text-white shadow-sm shadow-rose-200/50 transition-all"
                 >
                   Join Sanctuary
                 </button>
@@ -442,14 +442,14 @@ export default function HomeFeed() {
 
         {/* Soft-Gate Alert Banner (if unverified) */}
         {isAuthenticated && user && !user.quizVerified && (
-          <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200">
+          <div className="p-3 bg-rose-50/70 border-b border-rose-100 flex items-center justify-between text-xs text-[#5B103F]">
             <div className="flex items-center gap-2">
               <span className="text-base">🌸</span>
               <span>Take the 1-minute welcome quiz to unlock full sanctuary posting!</span>
             </div>
             <button
               onClick={openQuizModal}
-              className="px-3 py-1 rounded-full bg-amber-600 text-white font-semibold text-[11px] shadow-sm hover:bg-amber-700 transition-colors whitespace-nowrap ml-2"
+              className="px-3 py-1 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white font-semibold text-[11px] shadow-sm transition-colors whitespace-nowrap ml-2"
             >
               Take Quiz
             </button>

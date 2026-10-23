@@ -41,11 +41,11 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
         {/* Header */}
         <div className="px-5 py-4 border-b border-stone-200/80 dark:border-stone-800 flex items-center justify-between bg-white/60 dark:bg-stone-900/50">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-bloom-terracotta/10 text-bloom-terracotta flex items-center justify-center font-bold text-sm">
+            <div className="w-8 h-8 rounded-full bg-rose-50 text-[#FE6CC5] flex items-center justify-center font-bold text-sm shadow-sm">
               🌸
             </div>
             <div>
-              <h2 className="font-semibold text-stone-900 dark:text-stone-100 text-base leading-tight">
+              <h2 className="font-serif font-bold text-[#5B103F] dark:text-stone-100 text-base leading-tight">
                 Sisterhood Strawpoll Queue
               </h2>
               <p className="text-[11px] text-bloom-muted">
@@ -121,7 +121,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
                     href={note.sourceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-bloom-terracotta hover:underline text-xs"
+                    className="inline-flex items-center gap-1 text-[#5B103F] hover:underline text-xs"
                   >
                     <span>View Clinical Source</span>
                     <ExternalLink className="w-3 h-3" />
@@ -133,7 +133,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
                       onOpenRating(note);
                       onClose();
                     }}
-                    className="px-3.5 py-1.5 rounded-full bg-bloom-wine hover:bg-bloom-terracotta text-white text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5"
+                    className="px-3.5 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white text-xs font-semibold shadow-sm shadow-rose-200/50 transition-all flex items-center gap-1.5"
                   >
                     <ThumbsUp className="w-3.5 h-3.5" />
                     <span>Evaluate Note</span>

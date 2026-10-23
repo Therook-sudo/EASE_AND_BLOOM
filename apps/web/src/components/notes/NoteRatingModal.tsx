@@ -89,11 +89,11 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
         {/* Header */}
         <div className="px-5 py-4 border-b border-stone-200/80 dark:border-stone-800 flex items-center justify-between bg-white/60 dark:bg-stone-900/50">
           <div>
-            <div className="flex items-center gap-1.5 text-bloom-terracotta text-[11px] font-semibold">
-              <span className="w-2 h-2 rounded-full bg-bloom-terracotta animate-pulse"></span>
+            <div className="flex items-center gap-1.5 text-[#FE6CC5] text-[11px] font-semibold">
+              <span className="w-2 h-2 rounded-full bg-[#FE6CC5] animate-pulse"></span>
               <span>Sisterhood Strawpoll</span>
             </div>
-            <h2 className="font-semibold text-stone-900 dark:text-stone-100 text-base leading-tight mt-0.5">
+            <h2 className="font-serif font-bold text-[#5B103F] dark:text-stone-100 text-base leading-tight mt-0.5">
               Is this proposed note helpful & gentle?
             </h2>
           </div>
@@ -124,7 +124,7 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
                 href={note.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-bloom-terracotta hover:underline inline-flex items-center gap-0.5"
+                className="text-[#5B103F] hover:underline inline-flex items-center gap-0.5"
               >
                 <span>View Source</span>
                 <ExternalLink className="w-3 h-3" />
@@ -147,11 +147,11 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
                 onClick={() => handleRatingChange('HELPFUL')}
                 className={`flex flex-col items-center justify-center p-3 rounded-2xl border transition-all transform active:scale-95 ${
                   selectedRating === 'HELPFUL'
-                    ? 'border-bloom-terracotta bg-bloom-terracotta/10 text-bloom-wine dark:text-bloom-blush shadow-sm font-semibold'
+                    ? 'border-[#FE6CC5] bg-rose-50/50 text-[#5B103F] dark:text-bloom-blush shadow-sm font-semibold'
                     : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-300 hover:bg-stone-50'
                 }`}
               >
-                <ThumbsUp className={`w-5 h-5 mb-1 ${selectedRating === 'HELPFUL' ? 'text-bloom-terracotta' : 'text-stone-400'}`} />
+                <ThumbsUp className={`w-5 h-5 mb-1 ${selectedRating === 'HELPFUL' ? 'text-[#FE6CC5]' : 'text-stone-400'}`} />
                 <span className="text-xs font-semibold">Helpful</span>
                 <span className="text-[10px] text-bloom-muted mt-0.5">
                   {note.helpfulPercentage || 82}%
@@ -228,10 +228,10 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
           <div className="p-3.5 rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-stone-800 dark:text-stone-200 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-bloom-terracotta" />
+                <ShieldCheck className="w-4 h-4 text-[#5B103F]" />
                 Sisterhood consensus progress
               </span>
-              <span className="font-mono font-bold text-bloom-terracotta">
+              <span className="font-mono font-bold text-[#5B103F]">
                 {consensusPercentage}%
               </span>
             </div>
@@ -239,7 +239,7 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
             {/* Track */}
             <div className="w-full h-2.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
               <div
-                className="h-full rounded-full bg-bloom-terracotta transition-all duration-700"
+                className="h-full rounded-full bg-gradient-to-r from-[#FE6CC5] to-[#5B103F] transition-all duration-700"
                 style={{ width: `${Math.min(100, Math.max(10, consensusPercentage))}%` }}
               />
             </div>
@@ -256,7 +256,7 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
 
           {/* Micro Reassurance Footer */}
           <div className="p-3 rounded-2xl bg-bloom-blush/60 dark:bg-stone-800/40 flex items-center gap-2 text-[11px] text-bloom-muted">
-            <HeartHandshake className="w-4 h-4 text-bloom-terracotta shrink-0" />
+            <HeartHandshake className="w-4 h-4 text-[#FE6CC5] shrink-0" />
             <span>
               Your evaluation is confidential and non-punitive. Ease & Bloom nurtures clarity over blame.
             </span>
@@ -268,7 +268,7 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
               type="button"
               onClick={handleSubmit}
               disabled={submitting}
-              className="w-full py-3 px-5 rounded-full bg-bloom-wine hover:bg-bloom-terracotta text-white font-semibold text-xs shadow-md transition-all active:scale-[0.98] disabled:opacity-50"
+              className="w-full py-3 px-5 rounded-full bg-gradient-to-r from-[#FE6CC5] to-[#E02885] hover:opacity-95 text-white font-semibold text-xs shadow-md shadow-rose-200/50 transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {submitting ? 'Recording your strawpoll evaluation...' : 'Confirm Sisterhood Evaluation 🌸'}
             </button>

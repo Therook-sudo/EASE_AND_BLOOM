@@ -51,8 +51,8 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-serif text-base font-bold text-[#2C2623] flex items-center space-x-2">
-              <Shield className="w-4 h-4 text-[#6B8E78]" />
+            <h2 className="font-serif text-base font-bold text-[#5B103F] flex items-center space-x-2">
+              <Shield className="w-4 h-4 text-[#5B103F]" />
               <span>3. Mutual-Follow Direct Message Gate</span>
             </h2>
             <p>
@@ -61,8 +61,8 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-serif text-base font-bold text-[#2C2623] flex items-center space-x-2">
-              <Clock className="w-4 h-4 text-[#C87D65]" />
+            <h2 className="font-serif text-base font-bold text-[#5B103F] flex items-center space-x-2">
+              <Clock className="w-4 h-4 text-[#FE6CC5]" />
               <span>4. Quiet Hours & Notification Rest</span>
             </h2>
             <p>

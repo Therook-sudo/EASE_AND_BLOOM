@@ -201,12 +201,12 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
           {/* Composer Header */}
           <div className="flex items-center gap-3 mb-4">
             <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold shadow-sm ${
-              isAnonymous ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300' : 'bg-bloom-terracotta text-white'
+              isAnonymous ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300' : 'bg-gradient-to-br from-[#FE6CC5] to-[#5B103F] text-white'
             }`}>
               {isAnonymous ? '🎭' : user?.profile?.displayName ? user.profile.displayName.charAt(0).toUpperCase() : '🌸'}
             </div>
             <div>
-              <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+              <h2 className="text-sm font-bold text-[#5B103F] dark:text-stone-100">
                 {isAnonymous ? 'Posting as Anonymous Sister' : user?.profile?.displayName || 'Share with Sanctuary'}
               </h2>
               <p className="text-[11px] text-bloom-muted">
@@ -216,13 +216,13 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
           </div>
 
           {/* Mode Switcher */}
-          <div className="flex rounded-full bg-bloom-blush dark:bg-bloom-darkCard p-1 mb-4">
+          <div className="flex rounded-full bg-stone-100 dark:bg-bloom-darkCard p-1 mb-4">
             <button
               type="button"
               onClick={() => setMode('text')}
               className={`flex-1 py-1 text-xs font-semibold rounded-full transition-all ${
                 mode === 'text'
-                  ? 'bg-white dark:bg-stone-800 text-bloom-wine dark:text-bloom-blush shadow-sm'
+                  ? 'bg-white dark:bg-stone-800 text-[#5B103F] dark:text-bloom-blush shadow-sm'
                   : 'text-bloom-muted hover:text-stone-900'
               }`}
             >
@@ -233,7 +233,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
               onClick={() => setMode('poll')}
               className={`flex-1 py-1 text-xs font-semibold rounded-full transition-all flex items-center justify-center gap-1 ${
                 mode === 'poll'
-                  ? 'bg-white dark:bg-stone-800 text-bloom-wine dark:text-bloom-blush shadow-sm'
+                  ? 'bg-white dark:bg-stone-800 text-[#5B103F] dark:text-bloom-blush shadow-sm'
                   : 'text-bloom-muted hover:text-stone-900'
               }`}
             >
@@ -454,7 +454,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
               <button
                 type="submit"
                 disabled={submitting || !content.trim()}
-                className="px-6 py-2.5 rounded-xl bg-bloom-terracotta hover:bg-bloom-wine text-white text-xs font-semibold shadow-md transition-all active:scale-[0.98] disabled:opacity-40 flex items-center gap-1.5"
+                className="px-6 py-2.5 rounded-full bg-gradient-to-r from-[#FE6CC5] to-[#E02885] hover:opacity-95 text-white text-xs font-semibold shadow-md shadow-rose-200/50 transition-all active:scale-[0.98] disabled:opacity-40 flex items-center gap-1.5"
               >
                 {submitting ? 'Sharing...' : 'Publish to Sanctuary'}
                 <Sparkles className="w-3.5 h-3.5" />

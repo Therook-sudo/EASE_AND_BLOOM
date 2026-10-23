@@ -124,16 +124,16 @@ export default function SoftGateQuizModal() {
         {isCompleted ? (
           /* Celebration State */
           <div className="text-center py-6 animate-in zoom-in-95 duration-300">
-            <div className="w-16 h-16 mx-auto rounded-full bg-bloom-sage/20 text-bloom-wine dark:text-bloom-sage flex items-center justify-center text-3xl shadow-sm mb-3">
+            <div className="w-16 h-16 mx-auto rounded-full bg-rose-50 text-[#FE6CC5] flex items-center justify-center text-3xl shadow-sm mb-3">
               🌸
             </div>
-            <h3 className="text-xl font-bold text-bloom-wine dark:text-bloom-blush">
+            <h3 className="font-serif text-xl font-bold text-[#5B103F] dark:text-bloom-blush">
               Welcome Home, Sister!
             </h3>
             <p className="text-xs text-bloom-muted mt-2 max-w-xs mx-auto">
               Your soft-gate verification is complete. You now have full sanctuary access to post, discuss, and support others.
             </p>
-            <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-bloom-sage font-medium">
+            <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-[#FE6CC5] font-semibold">
               <CheckCircle2 className="w-4 h-4" /> Unlocking your sanctuary feed...
             </div>
           </div>
@@ -143,14 +143,14 @@ export default function SoftGateQuizModal() {
             {/* Header / Progress */}
             <div className="mb-6">
               <div className="flex items-center justify-between text-xs text-bloom-muted mb-2">
-                <span className="font-semibold text-bloom-terracotta uppercase tracking-wider text-[10px]">
+                <span className="font-semibold text-[#FE6CC5] uppercase tracking-wider text-[10px]">
                   Sisterhood Gatekeeper
                 </span>
                 <span>Question {currentStep + 1} of {questions.length || 3}</span>
               </div>
               <div className="w-full bg-stone-200 dark:bg-stone-800 h-1.5 rounded-full overflow-hidden">
                 <div
-                  className="bg-bloom-terracotta h-full transition-all duration-300 rounded-full"
+                  className="bg-gradient-to-r from-[#FE6CC5] to-[#5B103F] h-full transition-all duration-300 rounded-full"
                   style={{ width: `${((currentStep + 1) / (questions.length || 3)) * 100}%` }}
                 />
               </div>
@@ -162,7 +162,7 @@ export default function SoftGateQuizModal() {
               </div>
             ) : currentQ ? (
               <div>
-                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-bloom-blush dark:bg-bloom-darkCard text-bloom-wine dark:text-bloom-blush mb-2">
+                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-[#5B103F] border border-rose-100 mb-2">
                   {currentQ.category}
                 </span>
 
@@ -181,8 +181,8 @@ export default function SoftGateQuizModal() {
                         onClick={() => handleSelectOption(opt.id)}
                         className={`w-full text-left p-3.5 rounded-2xl text-xs leading-relaxed border transition-all ${
                           isSelected
-                            ? 'bg-bloom-wine text-white border-bloom-wine shadow-sm scale-[1.01]'
-                            : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200 hover:border-bloom-terracotta hover:bg-stone-50/80 dark:hover:bg-stone-800/60'
+                            ? 'bg-[#5B103F] text-white border-[#5B103F] shadow-sm scale-[1.01]'
+                            : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-stone-800 dark:text-stone-200 hover:border-[#FE6CC5] hover:bg-stone-50/80 dark:hover:bg-stone-800/60'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -217,7 +217,7 @@ export default function SoftGateQuizModal() {
                       type="button"
                       disabled={!selectedAnswers[currentStep]}
                       onClick={() => setCurrentStep((prev) => prev + 1)}
-                      className="px-4 py-2 rounded-xl bg-bloom-terracotta text-white text-xs font-semibold hover:bg-bloom-wine disabled:opacity-40 transition-all flex items-center gap-1"
+                      className="px-4 py-2 rounded-xl bg-[#5B103F] hover:bg-[#480c32] text-white text-xs font-semibold disabled:opacity-40 transition-all flex items-center gap-1"
                     >
                       Next Scenario <ArrowRight className="w-3.5 h-3.5" />
                     </button>
@@ -226,7 +226,7 @@ export default function SoftGateQuizModal() {
                       type="button"
                       disabled={submitting || !selectedAnswers[currentStep]}
                       onClick={handleFinalSubmit}
-                      className="px-5 py-2 rounded-xl bg-bloom-terracotta text-white text-xs font-semibold hover:bg-bloom-wine disabled:opacity-40 shadow-sm transition-all flex items-center gap-1.5"
+                      className="px-5 py-2.5 rounded-full bg-gradient-to-r from-[#FE6CC5] to-[#E02885] text-white text-xs font-semibold disabled:opacity-40 shadow-md shadow-rose-200/50 hover:opacity-95 transition-all flex items-center gap-1.5"
                     >
                       {submitting ? 'Verifying...' : 'Complete & Enter Sanctuary'}
                       <Sparkles className="w-3.5 h-3.5" />

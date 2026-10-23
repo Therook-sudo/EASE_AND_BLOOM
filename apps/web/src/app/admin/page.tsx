@@ -290,8 +290,8 @@ export default function AdminDashboardPage() {
             onClick={() => setActiveTab('crisis')}
             className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
               activeTab === 'crisis'
-                ? 'bg-[#C86D51] text-white shadow-sm'
-                : 'bg-white text-[#78716C] hover:bg-[#F5ECE9]'
+                ? 'bg-[#5B103F] text-white shadow-sm'
+                : 'bg-white text-[#78716C] hover:bg-stone-100'
             }`}
           >
             <ShieldAlert className="w-4 h-4" />
@@ -307,8 +307,8 @@ export default function AdminDashboardPage() {
             onClick={() => setActiveTab('queue')}
             className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
               activeTab === 'queue'
-                ? 'bg-[#C86D51] text-white shadow-sm'
-                : 'bg-white text-[#78716C] hover:bg-[#F5ECE9]'
+                ? 'bg-[#5B103F] text-white shadow-sm'
+                : 'bg-white text-[#78716C] hover:bg-stone-100'
             }`}
           >
             <AlertTriangle className="w-4 h-4" />
@@ -322,8 +322,8 @@ export default function AdminDashboardPage() {
             onClick={() => setActiveTab('notes')}
             className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
               activeTab === 'notes'
-                ? 'bg-[#C86D51] text-white shadow-sm'
-                : 'bg-white text-[#78716C] hover:bg-[#F5ECE9]'
+                ? 'bg-[#5B103F] text-white shadow-sm'
+                : 'bg-white text-[#78716C] hover:bg-stone-100'
             }`}
           >
             <FileText className="w-4 h-4" />
@@ -334,8 +334,8 @@ export default function AdminDashboardPage() {
             onClick={() => setActiveTab('members')}
             className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
               activeTab === 'members'
-                ? 'bg-[#C86D51] text-white shadow-sm'
-                : 'bg-white text-[#78716C] hover:bg-[#F5ECE9]'
+                ? 'bg-[#5B103F] text-white shadow-sm'
+                : 'bg-white text-[#78716C] hover:bg-stone-100'
             }`}
           >
             <Users className="w-4 h-4" />
@@ -346,8 +346,8 @@ export default function AdminDashboardPage() {
             onClick={() => setActiveTab('simulator')}
             className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
               activeTab === 'simulator'
-                ? 'bg-[#C86D51] text-white shadow-sm'
-                : 'bg-white text-[#78716C] hover:bg-[#F5ECE9]'
+                ? 'bg-[#5B103F] text-white shadow-sm'
+                : 'bg-white text-[#78716C] hover:bg-stone-100'
             }`}
           >
             <Sparkles className="w-4 h-4" />
@@ -477,13 +477,13 @@ export default function AdminDashboardPage() {
                   <strong>Classifier Reason:</strong> {item.reviewerNotes}
                 </p>
                 <div className="flex items-center space-x-3">
-                  <button className="px-4 py-2 rounded-full bg-[#8BA888] text-white text-xs font-semibold hover:bg-[#728f6f]">
+                  <button className="px-4 py-2 rounded-full bg-stone-700 text-white text-xs font-semibold hover:bg-stone-800">
                     Dismiss / Approve
                   </button>
-                  <button className="px-4 py-2 rounded-full bg-[#D9A441] text-white text-xs font-semibold hover:bg-[#c29135]">
+                  <button className="px-4 py-2 rounded-full bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700">
                     Apply Content Warning Gate
                   </button>
-                  <button className="px-4 py-2 rounded-full bg-[#804646] text-white text-xs font-semibold hover:bg-[#683737]">
+                  <button className="px-4 py-2 rounded-full bg-[#5B103F] text-white text-xs font-semibold hover:bg-[#480c32]">
                     Hide Content
                   </button>
                 </div>

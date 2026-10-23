@@ -207,7 +207,7 @@ export function DirectMessagesModal({
               <div className="flex items-center space-x-2">
                 <button
                   onClick={() => setActiveView('new_chat')}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#C87D65] hover:bg-[#B56A52] text-white rounded-full text-xs font-semibold shadow-sm transition-all"
+                  className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#FE6CC5] hover:bg-[#E02885] text-white rounded-full text-xs font-semibold shadow-sm shadow-rose-200/50 transition-all"
                   title="New Chat"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -228,7 +228,7 @@ export function DirectMessagesModal({
                 onClick={() => setFilter('all')}
                 className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
                   filter === 'all'
-                    ? 'bg-[#2C2623] text-white'
+                    ? 'bg-[#5B103F] text-white shadow-sm'
                     : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
                 }`}
               >
@@ -238,7 +238,7 @@ export function DirectMessagesModal({
                 onClick={() => setFilter('mutual')}
                 className={`px-3 py-1 rounded-full text-xs font-medium flex items-center space-x-1 transition-all ${
                   filter === 'mutual'
-                    ? 'bg-[#6B8E78] text-white'
+                    ? 'bg-[#5B103F] text-white shadow-sm'
                     : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
                 }`}
               >
@@ -257,13 +257,13 @@ export function DirectMessagesModal({
 
               {loading ? (
                 <div className="flex flex-col items-center justify-center py-16 space-y-2 text-stone-400">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#C87D65]" />
+                  <Loader2 className="w-6 h-6 animate-spin text-[#FE6CC5]" />
                   <p className="text-xs">Opening your quiet inbox…</p>
                 </div>
               ) : filteredConversations.length === 0 ? (
                 <div className="text-center py-16 px-4 bg-white rounded-2xl border border-dashed border-[#EBE5DF] space-y-3">
                   <span className="text-3xl">💌</span>
-                  <h3 className="font-serif text-base font-semibold text-[#2C2623]">
+                  <h3 className="font-serif text-base font-semibold text-[#5B103F]">
                     Your inbox is resting peacefully
                   </h3>
                   <p className="text-xs text-stone-500 max-w-sm mx-auto leading-relaxed">
@@ -271,7 +271,7 @@ export function DirectMessagesModal({
                   </p>
                   <button
                     onClick={() => setActiveView('new_chat')}
-                    className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#C87D65] text-white rounded-full text-xs font-semibold hover:bg-[#B56A52] transition-colors shadow-sm"
+                    className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#FE6CC5] text-white rounded-full text-xs font-semibold hover:bg-[#E02885] transition-colors shadow-sm shadow-rose-200/50"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Start a conversation</span>
@@ -309,8 +309,8 @@ export function DirectMessagesModal({
                               {partner?.displayName || 'Sister'}
                             </h4>
                             {partner?.isMutual && (
-                              <span className="flex items-center space-x-0.5 text-[10px] bg-emerald-50 text-emerald-800 px-1.5 py-0.2 rounded-full font-medium border border-emerald-200/60">
-                                <Check className="w-2.5 h-2.5 text-emerald-600" />
+                              <span className="flex items-center space-x-0.5 text-[10px] bg-rose-50 text-[#5B103F] px-1.5 py-0.2 rounded-full font-medium border border-rose-100">
+                                <Check className="w-2.5 h-2.5 text-[#FE6CC5]" />
                                 <span>Mutual</span>
                               </span>
                             )}
@@ -331,7 +331,7 @@ export function DirectMessagesModal({
                       </div>
 
                       {conv.unreadCount > 0 && (
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#C87D65] ring-2 ring-white"></span>
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#FE6CC5] ring-2 ring-white"></span>
                       )}
                     </div>
                   );
@@ -341,7 +341,7 @@ export function DirectMessagesModal({
 
             {/* Privacy Shield Footer */}
             <div className="p-3 border-t border-[#EBE5DF] bg-stone-50 text-center text-[11px] text-stone-500 flex items-center justify-center space-x-1.5">
-              <Shield className="w-3.5 h-3.5 text-[#6B8E78]" />
+              <Shield className="w-3.5 h-3.5 text-[#5B103F]" />
               <span>New chats only open with mutual follows unless changed in privacy settings.</span>
             </div>
           </>
@@ -412,7 +412,7 @@ export function DirectMessagesModal({
                           <p className="text-[11px] text-stone-400">@{sister.username}</p>
                         </div>
                       </div>
-                      <span className="text-xs text-[#C87D65] font-semibold hover:underline">
+                      <span className="text-xs text-[#FE6CC5] font-semibold hover:underline">
                         Message →
                       </span>
                     </div>
@@ -454,7 +454,7 @@ export function DirectMessagesModal({
                     <h3 className="font-semibold text-xs sm:text-sm text-[#2C2623]">
                       {selectedConversation.otherParticipant?.displayName || 'Sister'}
                     </h3>
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-100"></span>
+                    <span className="w-2 h-2 rounded-full bg-[#FE6CC5] ring-2 ring-rose-100"></span>
                   </div>
                   <p className="text-[11px] text-stone-400">
                     @{selectedConversation.otherParticipant?.username || 'sister'} · Mutual Sister
@@ -516,7 +516,7 @@ export function DirectMessagesModal({
                       <div
                         className={`max-w-[78%] p-3 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-sm ${
                           m.isMine
-                            ? 'bg-[#C87D65] text-white rounded-br-xs'
+                            ? 'bg-gradient-to-r from-[#FE6CC5] to-[#E02885] text-white rounded-br-xs shadow-rose-200/50'
                             : 'bg-white text-[#2C2623] border border-[#EBE5DF] rounded-bl-xs'
                         }`}
                       >
@@ -559,13 +559,13 @@ export function DirectMessagesModal({
                   value={messageText}
                   onChange={(e) => setMessageText(e.target.value)}
                   placeholder="Write something warm, sister…"
-                  className="flex-1 text-xs sm:text-sm px-4 py-2.5 rounded-full bg-stone-50 border border-[#EBE5DF] focus:outline-none focus:ring-2 focus:ring-[#C87D65]/40 text-[#2C2623]"
+                  className="flex-1 text-xs sm:text-sm px-4 py-2.5 rounded-full bg-stone-50 border border-[#EBE5DF] focus:outline-none focus:ring-2 focus:ring-[#FE6CC5]/40 text-[#2C2623]"
                 />
 
                 <button
                   type="submit"
                   disabled={sending || !messageText.trim()}
-                  className="p-2.5 bg-[#C87D65] hover:bg-[#B56A52] text-white rounded-full transition-colors disabled:opacity-50 shadow-sm shrink-0"
+                  className="p-2.5 bg-[#FE6CC5] hover:bg-[#E02885] text-white rounded-full transition-colors disabled:opacity-50 shadow-sm shadow-rose-200/50 shrink-0"
                 >
                   {sending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

@@ -277,7 +277,7 @@ export function DiscussionThreadModal({
                 <p className="text-xs sm:text-sm font-medium text-[#2C2623]">
                   {post.hugsCount > 0 ? (
                     <>
-                      <strong className="text-[#C87D65]">{post.hugsCount} hugs sent</strong> — sisters are holding space today.
+                      <strong className="text-[#FE6CC5]">{post.hugsCount} hugs sent</strong> — sisters are holding space today.
                     </>
                   ) : (
                     'Be the first to hold space and send a warm hug.'
@@ -313,7 +313,7 @@ export function DiscussionThreadModal({
           {/* Comments List */}
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-serif text-sm font-bold text-[#2C2623] flex items-center space-x-2">
+              <h3 className="font-serif text-sm font-bold text-[#5B103F] flex items-center space-x-2">
                 <span>Circle Replies</span>
                 <span className="text-xs font-sans font-normal text-stone-400">
                   ({comments.length})
@@ -323,7 +323,7 @@ export function DiscussionThreadModal({
 
             {loading ? (
               <div className="flex flex-col items-center justify-center py-10 space-y-2 text-stone-400">
-                <Loader2 className="w-6 h-6 animate-spin text-[#C87D65]" />
+                <Loader2 className="w-6 h-6 animate-spin text-[#FE6CC5]" />
                 <p className="text-xs">Gathering circle replies…</p>
               </div>
             ) : comments.length === 0 ? (
@@ -401,7 +401,7 @@ export function DiscussionThreadModal({
                                   : comment.author?.displayName || 'Sister',
                               })
                             }
-                            className="flex items-center space-x-1 text-xs text-stone-400 hover:text-[#C87D65] transition-colors"
+                            className="flex items-center space-x-1 text-xs text-stone-400 hover:text-[#FE6CC5] transition-colors"
                           >
                             <CornerDownRight className="w-3.5 h-3.5" />
                             <span>Reply</span>
@@ -473,7 +473,7 @@ export function DiscussionThreadModal({
           {replyingTo && (
             <div className="flex items-center justify-between text-xs bg-stone-100 text-stone-600 px-3 py-1.5 rounded-xl border border-stone-200">
               <span className="flex items-center space-x-1">
-                <CornerDownRight className="w-3.5 h-3.5 text-[#C87D65]" />
+                <CornerDownRight className="w-3.5 h-3.5 text-[#FE6CC5]" />
                 <span>
                   Replying to <strong>{replyingTo.authorName}</strong>
                 </span>
@@ -499,7 +499,7 @@ export function DiscussionThreadModal({
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Add to the circle, sister…"
               rows={2}
-              className="w-full text-xs sm:text-sm p-3 rounded-2xl bg-stone-50 border border-[#EBE5DF] focus:outline-none focus:ring-2 focus:ring-[#C87D65]/40 resize-none text-[#2C2623]"
+              className="w-full text-xs sm:text-sm p-3 rounded-2xl bg-stone-50 border border-[#EBE5DF] focus:outline-none focus:ring-2 focus:ring-[#FE6CC5]/40 resize-none text-[#2C2623]"
             />
             <div className="flex items-center justify-between">
               {/* Anonymous Toggle */}
@@ -520,7 +520,7 @@ export function DiscussionThreadModal({
                 <button
                   type="submit"
                   disabled={submitting || !commentText.trim()}
-                  className="flex items-center space-x-1.5 px-4 py-2 bg-[#C87D65] hover:bg-[#B56A52] text-white rounded-full text-xs font-semibold shadow-sm transition-all disabled:opacity-50"
+                  className="flex items-center space-x-1.5 px-4 py-2 bg-[#FE6CC5] hover:bg-[#E02885] text-white rounded-full text-xs font-semibold shadow-sm shadow-rose-200/50 transition-all disabled:opacity-50"
                 >
                   {submitting ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -87,11 +87,11 @@ export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed
         {/* Header */}
         <div className="px-5 py-4 border-b border-stone-200/80 dark:border-stone-800 flex items-center justify-between bg-white/60 dark:bg-stone-900/50">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-bloom-terracotta/10 text-bloom-terracotta flex items-center justify-center font-bold text-sm">
+            <div className="w-8 h-8 rounded-full bg-rose-50 text-[#FE6CC5] flex items-center justify-center font-bold text-sm shadow-sm">
               🌸
             </div>
             <div>
-              <h2 className="font-semibold text-stone-900 dark:text-stone-100 text-base leading-tight">
+              <h2 className="font-serif font-bold text-[#5B103F] dark:text-stone-100 text-base leading-tight">
                 Add Community Context
               </h2>
               <p className="text-[11px] text-bloom-muted">
@@ -235,7 +235,7 @@ export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed
 
           {/* Reassurance Footer */}
           <div className="p-3 rounded-2xl bg-stone-100/70 dark:bg-stone-800/40 flex items-center gap-2 text-[11px] text-bloom-muted">
-            <HeartHandshake className="w-4 h-4 text-bloom-terracotta shrink-0" />
+            <HeartHandshake className="w-4 h-4 text-[#FE6CC5] shrink-0" />
             <span>
               Your proposal enters a private community strawpoll where fellow sisters evaluate its clarity
               before it graduates publicly.
@@ -247,7 +247,7 @@ export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 px-5 rounded-full bg-bloom-wine hover:bg-bloom-terracotta text-white font-semibold text-xs shadow-md transition-all active:scale-[0.98] disabled:opacity-50"
+              className="w-full py-3 px-5 rounded-full bg-gradient-to-r from-[#FE6CC5] to-[#E02885] hover:opacity-95 text-white font-semibold text-xs shadow-md shadow-rose-200/50 transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {submitting ? 'Submitting for Sisterhood Rating...' : 'Submit for Sisterhood Rating 🌸'}
             </button>

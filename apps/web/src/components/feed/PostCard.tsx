@@ -240,7 +240,7 @@ export default function PostCard({
                   disabled={followLoading}
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
                     isFollowing
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      ? 'bg-[#5B103F] text-white border border-[#5B103F]'
                       : 'bg-stone-100 hover:bg-stone-200 text-stone-600'
                   }`}
                 >
@@ -254,7 +254,7 @@ export default function PostCard({
                   type="button"
                   onClick={() => onOpenDirectMessage(post.author.id!)}
                   title="Direct Message this sister"
-                  className="p-1 rounded-full text-stone-400 hover:text-[#C87D65] hover:bg-stone-100 transition-colors"
+                  className="p-1 rounded-full text-stone-400 hover:text-[#FE6CC5] hover:bg-stone-100 transition-colors"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -344,14 +344,14 @@ export default function PostCard({
                           className={`relative w-full text-left p-2.5 rounded-xl text-xs overflow-hidden border transition-all ${
                             showResults
                               ? 'border-stone-200 dark:border-stone-800 bg-white/60 dark:bg-stone-800/40'
-                              : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-bloom-terracotta'
+                              : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-[#FE6CC5]'
                           }`}
                         >
                           {showResults && (
                             <div
                               className={`absolute inset-y-0 left-0 transition-all duration-500 rounded-xl ${
                                 isUserVote
-                                  ? 'bg-bloom-terracotta/20 dark:bg-bloom-terracotta/30'
+                                  ? 'bg-[#FE6CC5]/20 dark:bg-[#FE6CC5]/30'
                                   : 'bg-stone-200/50 dark:bg-stone-700/30'
                               }`}
                               style={{ width: `${opt.percentage}%` }}
@@ -361,12 +361,12 @@ export default function PostCard({
                           <div className="relative flex items-center justify-between z-10">
                             <span
                               className={`flex items-center gap-1.5 font-medium ${
-                                isUserVote ? 'text-bloom-wine dark:text-bloom-blush font-bold' : ''
+                                isUserVote ? 'text-[#5B103F] dark:text-bloom-blush font-bold' : ''
                               }`}
                             >
                               {opt.optionText}
                               {isUserVote && (
-                                <Check className="w-3.5 h-3.5 text-bloom-terracotta" />
+                                <Check className="w-3.5 h-3.5 text-[#FE6CC5]" />
                               )}
                             </span>
                             {showResults && (
@@ -423,17 +423,17 @@ export default function PostCard({
             <button
               onClick={handleSendHug}
               className={`flex items-center gap-1 transition-colors ${
-                hasSentHug ? 'text-bloom-terracotta font-semibold' : 'hover:text-bloom-terracotta'
+                hasSentHug ? 'text-[#FE6CC5] font-semibold' : 'hover:text-[#FE6CC5]'
               }`}
             >
-              <Sparkles className={`w-4 h-4 ${hasSentHug ? 'fill-bloom-terracotta' : ''}`} />
+              <Sparkles className={`w-4 h-4 ${hasSentHug ? 'fill-[#FE6CC5]' : ''}`} />
               <span>{hugsCount} Hugs</span>
             </button>
 
             {/* Discussion Thread / Comment */}
             <button
               onClick={() => onOpenThread?.(post)}
-              className="flex items-center gap-1 hover:text-bloom-wine transition-colors"
+              className="flex items-center gap-1 hover:text-[#5B103F] transition-colors"
             >
               <MessageCircle className="w-4 h-4" />
               <span>{post.commentsCount}</span>
@@ -443,7 +443,7 @@ export default function PostCard({
             <button
               onClick={() => requireAuth(() => onOpenProposeNote?.(post))}
               title="Propose Community Context note for this post"
-              className="flex items-center gap-1 hover:text-bloom-terracotta transition-colors text-bloom-muted text-[11px]"
+              className="flex items-center gap-1 hover:text-[#5B103F] transition-colors text-bloom-muted text-[11px]"
             >
               <ShieldCheck className="w-4 h-4" />
               <span className="hidden sm:inline">Add Context</span>
