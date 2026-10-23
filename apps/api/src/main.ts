@@ -9,7 +9,24 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   
   app.enableCors({
-    origin: '*',
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const allowedOrigins = [
+        'https://easeandbloom.org',
+        'https://www.easeandbloom.org',
+        'https://app.easeandbloom.org',
+        'http://localhost:3000',
+        'http://localhost:4000',
+      ];
+      if (
+        allowedOrigins.includes(origin) ||
+        origin.endsWith('.easeandbloom.org') ||
+        origin.endsWith('.vercel.app')
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
     credentials: true,
   });
 

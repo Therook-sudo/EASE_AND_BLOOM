@@ -68,7 +68,7 @@ jobs:
           file: ./apps/web/Dockerfile
           push: true
           build-args: |
-            NEXT_PUBLIC_API_URL=https://easeandbloom.org/api
+            NEXT_PUBLIC_API_URL=https://app.easeandbloom.org/api
           tags: ghcr.io/therook-sudo/ease_and_bloom/web:latest
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=web
