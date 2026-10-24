@@ -124,8 +124,12 @@ export default function SoftGateQuizModal() {
         {isCompleted ? (
           /* Celebration State */
           <div className="text-center py-6 animate-in zoom-in-95 duration-300">
-            <div className="w-16 h-16 mx-auto rounded-full bg-rose-50 text-[#FE6CC5] flex items-center justify-center text-3xl shadow-sm mb-3">
-              🌸
+            <div className="w-16 h-16 mx-auto mb-3 flex items-center justify-center">
+              <img
+                src="/logo/logo-flower.svg"
+                alt="Ease & Bloom"
+                className="w-16 h-16 object-contain filter drop-shadow-sm"
+              />
             </div>
             <h3 className="font-serif text-xl font-bold text-[#5B103F] dark:text-bloom-blush">
               Welcome Home, Sister!

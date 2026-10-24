@@ -64,8 +64,12 @@ export default function AuthModal() {
 
         {/* Header Branding */}
         <div className="text-center mb-6">
-          <div className="w-12 h-12 mx-auto rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#E02885] flex items-center justify-center text-2xl shadow-md mb-2">
-            🌸
+          <div className="w-14 h-14 mx-auto mb-2 flex items-center justify-center">
+            <img
+              src="/logo/logo-flower.svg"
+              alt="Ease & Bloom"
+              className="w-14 h-14 object-contain filter drop-shadow-sm"
+            />
           </div>
           <h2 className="text-xl font-serif font-bold text-[#5B103F] dark:text-bloom-blush tracking-tight">
             {tab === 'register' ? 'Join Ease & Bloom' : 'Welcome Back'}

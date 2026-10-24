@@ -366,72 +366,83 @@ export default function HomeFeed() {
       <main className="w-full max-w-2xl border-x border-stone-200 dark:border-bloom-darkBorder min-h-screen bg-bloom-bg dark:bg-bloom-dark">
         
         {/* Sticky Header */}
-        <header className="sticky top-0 z-30 backdrop-blur-md bg-bloom-bg/90 dark:bg-bloom-dark/90 border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#5B103F] flex items-center justify-center text-white font-bold text-sm shadow-sm">
-              🌸
-            </div>
-            <div>
-              <h1 className="font-serif font-bold text-lg leading-tight tracking-tight text-[#5B103F] dark:text-bloom-blush">Ease & Bloom</h1>
-              <p className="text-xs text-bloom-muted">Women's Wellness Sanctuary</p>
-            </div>
-          </div>
+        <header className="sticky top-0 z-30 backdrop-blur-md bg-bloom-bg/95 dark:bg-bloom-dark/95 border-b border-[#EBE5DF] px-4 py-2.5 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2 group">
+            {/* Real Branded Logo */}
+            <img
+              src="/logo/logo-colored.svg"
+              alt="Ease & Bloom"
+              className="h-8 sm:h-9 w-auto object-contain dark:hidden transition-transform group-hover:scale-[1.02]"
+            />
+            <img
+              src="/logo/logo-white.svg"
+              alt="Ease & Bloom"
+              className="h-8 sm:h-9 w-auto object-contain hidden dark:block transition-transform group-hover:scale-[1.02]"
+            />
+          </Link>
 
           <div className="flex items-center gap-2">
-            {/* Direct Messages Button */}
-            <button
-              onClick={() => handleOpenDMs()}
-              title="1-on-1 Sanctuary Direct Messages"
-              className="p-2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-[#EBE5DF] flex items-center gap-1 text-xs font-semibold"
-            >
-              <MessageCircle className="w-4 h-4 text-[#FE6CC5]" />
-              <span className="hidden sm:inline">Messages</span>
-            </button>
-
-            {/* Sisterhood Strawpoll Queue Button */}
-            <button
-              onClick={() => setIsReviewQueueOpen(true)}
-              title="Sisterhood Strawpoll Fact-Checking Queue"
-              className="p-2 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-[#EBE5DF] flex items-center gap-1 text-xs font-semibold"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#5B103F]" />
-              <span className="hidden sm:inline">Strawpolls</span>
-            </button>
-
-            {/* Moderator / Crisis Hub Trigger Button */}
-            <button
-              onClick={() => setIsModHubOpen(true)}
-              title="Moderator & Crisis Care Hub"
-              className="p-2 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 transition-colors border border-rose-200 dark:border-rose-900 flex items-center gap-1 text-xs font-semibold"
-            >
-              <ShieldAlert className="w-4 h-4" />
-              <span className="hidden sm:inline">Safety Hub</span>
-            </button>
-
             {isAuthenticated && user ? (
-              <button
-                onClick={openProfileModal}
-                className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-bloom-blush dark:bg-bloom-darkCard border border-[#EBE5DF] hover:border-[#FE6CC5] transition-all"
-              >
-                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#5B103F] text-white flex items-center justify-center text-xs font-bold">
-                  {user.profile.displayName ? user.profile.displayName.charAt(0).toUpperCase() : '🌸'}
-                </div>
-                <span className="text-xs font-medium text-stone-800 dark:text-stone-200 max-w-[100px] truncate">
-                  {user.profile.displayName}
-                </span>
-                {user.quizVerified && <CheckCircle2 className="w-3.5 h-3.5 text-[#FE6CC5]" />}
-              </button>
+              <>
+                {/* Direct Messages Button */}
+                <button
+                  onClick={() => handleOpenDMs()}
+                  title="1-on-1 Sanctuary Direct Messages"
+                  className="p-2 sm:px-3 sm:py-1.5 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-[#EBE5DF] flex items-center gap-1.5 text-xs font-semibold"
+                >
+                  <MessageCircle className="w-4 h-4 text-[#FE6CC5]" />
+                  <span className="hidden md:inline">Messages</span>
+                </button>
+
+                {/* Sisterhood Strawpoll Queue Button */}
+                <button
+                  onClick={() => setIsReviewQueueOpen(true)}
+                  title="Sisterhood Strawpoll Fact-Checking Queue"
+                  className="p-2 sm:px-3 sm:py-1.5 rounded-full bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors border border-[#EBE5DF] flex items-center gap-1.5 text-xs font-semibold"
+                >
+                  <ShieldCheck className="w-4 h-4 text-[#5B103F] dark:text-[#FE6CC5]" />
+                  <span className="hidden md:inline">Strawpolls</span>
+                </button>
+
+                {/* Moderator / Crisis Hub Trigger Button */}
+                <button
+                  onClick={() => setIsModHubOpen(true)}
+                  title="Moderator & Crisis Care Hub"
+                  className="p-2 sm:px-3 sm:py-1.5 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 transition-colors border border-rose-200 dark:border-rose-900 flex items-center gap-1.5 text-xs font-semibold"
+                >
+                  <ShieldAlert className="w-4 h-4" />
+                  <span className="hidden md:inline">Safety</span>
+                </button>
+
+                {/* Member Profile Pill */}
+                <button
+                  onClick={openProfileModal}
+                  className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-bloom-blush dark:bg-bloom-darkCard border border-[#EBE5DF] hover:border-[#FE6CC5] transition-all"
+                >
+                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#5B103F] text-white flex items-center justify-center text-xs font-bold shadow-sm overflow-hidden">
+                    {user.profile?.avatarUrl ? (
+                      <img src={user.profile.avatarUrl} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      user.profile?.displayName ? user.profile.displayName.charAt(0).toUpperCase() : '🌸'
+                    )}
+                  </div>
+                  <span className="text-xs font-medium text-stone-800 dark:text-stone-200 max-w-[100px] truncate hidden sm:inline">
+                    {user.profile?.displayName}
+                  </span>
+                  {user.quizVerified && <CheckCircle2 className="w-3.5 h-3.5 text-[#FE6CC5]" />}
+                </button>
+              </>
             ) : (
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => openAuthModal('login')}
-                  className="px-3 py-1.5 rounded-full text-xs font-semibold text-[#5B103F] dark:text-bloom-blush hover:bg-stone-100 dark:hover:bg-bloom-darkCard transition-colors"
+                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#5B103F] dark:text-bloom-blush hover:bg-stone-100 dark:hover:bg-bloom-darkCard transition-colors"
                 >
                   Sign In
                 </button>
                 <button
                   onClick={() => openAuthModal('register')}
-                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#FE6CC5] hover:bg-[#E02885] text-white shadow-sm shadow-rose-200/50 transition-all"
+                  className="px-4 py-2 rounded-full text-xs font-semibold bg-[#FE6CC5] hover:bg-[#E02885] text-white shadow-sm shadow-rose-200/50 hover:shadow-md transition-all active:scale-[0.98]"
                 >
                   Join Sanctuary
                 </button>
@@ -478,8 +489,12 @@ export default function HomeFeed() {
           onClick={handleComposeClick}
           className="p-4 border-b border-stone-200/70 dark:border-bloom-darkBorder/70 flex items-center gap-3 cursor-pointer hover:bg-stone-50/50 dark:hover:bg-bloom-darkCard/30 transition-colors"
         >
-          <div className="w-9 h-9 rounded-full bg-bloom-blush dark:bg-stone-800 flex items-center justify-center text-sm font-bold text-bloom-terracotta">
-            🌸
+          <div className="w-9 h-9 rounded-full bg-bloom-blush dark:bg-stone-800 flex items-center justify-center overflow-hidden border border-[#EBE5DF]">
+            {user?.profile?.avatarUrl ? (
+              <img src={user.profile.avatarUrl} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <img src="/logo/logo-flower.svg" alt="Ease & Bloom" className="w-6 h-6 object-contain" />
+            )}
           </div>
           <div className="flex-1 px-4 py-2.5 rounded-full bg-stone-100 dark:bg-stone-800/80 text-xs text-bloom-muted">
             Share what's on your heart, ask sisters, or create a poll...
@@ -528,8 +543,9 @@ export default function HomeFeed() {
               Privacy Policy & 60-Day Pruning
             </Link>
           </div>
-          <p className="text-[11px] text-stone-400">
-            🌸 Ease & Bloom Sanctuary · A mindful, low-noise community for women.
+          <p className="text-[11px] text-stone-400 flex items-center justify-center gap-1.5">
+            <img src="/logo/logo-flower.svg" alt="" className="w-3.5 h-3.5 inline-block" />
+            <span>Ease & Bloom Sanctuary · A mindful, low-noise community for women.</span>
           </p>
         </footer>
       </main>

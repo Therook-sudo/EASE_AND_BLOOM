@@ -39,8 +39,12 @@ export default function LoginPage() {
       <div className="w-full max-w-md bg-white rounded-3xl p-8 sm:p-10 shadow-xl border border-[#EBE5DF]">
         {/* Brand Header */}
         <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#E02885] text-white text-2xl shadow-md mb-3 hover:scale-105 transition-transform">
-            🌸
+          <Link href="/" className="inline-flex items-center justify-center w-16 h-16 mb-3 hover:scale-105 transition-transform">
+            <img
+              src="/logo/logo-flower.svg"
+              alt="Ease & Bloom"
+              className="w-16 h-16 object-contain filter drop-shadow-sm"
+            />
           </Link>
           <h1 className="font-serif text-2xl font-bold text-[#5B103F] tracking-tight">
             Welcome Back, Sister

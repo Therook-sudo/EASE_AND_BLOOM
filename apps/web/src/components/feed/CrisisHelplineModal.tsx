@@ -37,8 +37,12 @@ export default function CrisisHelplineModal({ isOpen, onClose }: Props) {
 
         {/* Header */}
         <div className="text-center mb-6">
-          <div className="w-12 h-12 mx-auto rounded-full bg-rose-50 text-[#FE6CC5] flex items-center justify-center text-xl shadow-sm mb-2">
-            🌸
+          <div className="w-12 h-12 mx-auto mb-2 flex items-center justify-center">
+            <img
+              src="/logo/logo-flower.svg"
+              alt="Ease & Bloom"
+              className="w-12 h-12 object-contain filter drop-shadow-sm"
+            />
           </div>
           <h2 className="font-serif text-xl font-bold text-[#5B103F] dark:text-stone-100">You Are Not Alone</h2>
           <p className="text-xs text-bloom-muted mt-1 max-w-sm mx-auto">
