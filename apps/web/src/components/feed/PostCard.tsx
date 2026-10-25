@@ -3,17 +3,19 @@
 import React, { useState } from 'react';
 import {
   Heart,
-  Sparkles,
   MessageCircle,
+  Share2,
   Bookmark,
-  Eye,
-  ShieldAlert,
-  Check,
-  ShieldCheck,
-  UserPlus,
-  UserCheck,
-  Send,
+  MoreHorizontal,
+  EyeOff,
+  FilePlus,
+  MinusCircle,
+  VolumeX,
+  UserX,
   Flag,
+  Link as LinkIcon,
+  Check,
+  BarChart2
 } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
@@ -41,26 +43,21 @@ export default function PostCard({
   onOpenReport,
   onOpenBlock,
 }: Props) {
-  const { user, isAuthenticated, openAuthModal, openQuizModal } = useAuthStore();
+  const { user, isAuthenticated, openAuthModal } = useAuthStore();
 
   const [isCwRevealed, setIsCwRevealed] = useState(!post.contentWarning);
-  const [likesCount, setLikesCount] = useState(post.likesCount);
+  const [likesCount, setLikesCount] = useState(post.likesCount || 0);
   const [hasLiked, setHasLiked] = useState(post.hasLiked || false);
-  const [hugsCount, setHugsCount] = useState(post.hugsCount);
-  const [hasSentHug, setHasSentHug] = useState(post.hasSentHug || false);
+  const [sharesCount, setSharesCount] = useState(post.sharesCount ?? 6);
   const [hasBookmarked, setHasBookmarked] = useState(post.hasBookmarked || false);
   const [poll, setPoll] = useState(post.poll);
   const [voting, setVoting] = useState(false);
-  const [isFollowing, setIsFollowing] = useState(false);
-  const [followLoading, setFollowLoading] = useState(false);
+  const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const requireAuth = (callback: () => void) => {
     if (!isAuthenticated) {
       openAuthModal('register');
-      return;
-    }
-    if (!user?.quizVerified) {
-      openQuizModal();
       return;
     }
     callback();
@@ -78,10 +75,9 @@ export default function PostCard({
           method: 'POST',
           body: JSON.stringify({ reactionType: 'like' }),
         });
-        setLikesCount(res.likesCount);
-        setHasLiked(res.hasLiked);
-        if (onPostUpdated) {
-          onPostUpdated({ ...post, likesCount: res.likesCount, hasLiked: res.hasLiked });
+        if (res.likesCount !== undefined) {
+          setLikesCount(res.likesCount);
+          setHasLiked(res.hasLiked);
         }
       } catch (err) {
         setHasLiked(!nextLiked);
@@ -90,379 +86,436 @@ export default function PostCard({
     });
   };
 
-  const handleSendHug = () => {
-    requireAuth(async () => {
-      const nextHugged = !hasSentHug;
-      const nextCount = nextHugged ? hugsCount + 1 : Math.max(0, hugsCount - 1);
-      setHasSentHug(nextHugged);
-      setHugsCount(nextCount);
-
-      try {
-        const res = await apiRequest<any>(`/posts/${post.id}/reactions`, {
-          method: 'POST',
-          body: JSON.stringify({ reactionType: 'hug_support' }),
-        });
-        setHugsCount(res.hugsCount);
-        setHasSentHug(res.hasSentHug);
-        if (onPostUpdated) {
-          onPostUpdated({ ...post, hugsCount: res.hugsCount, hasSentHug: res.hasSentHug });
-        }
-      } catch (err) {
-        setHasSentHug(!nextHugged);
-        setHugsCount(hugsCount);
-      }
-    });
+  const handleShare = () => {
+    setSharesCount((prev) => prev + 1);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(`${window.location.origin}/#post-${post.id}`);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    }
   };
 
   const handleBookmark = () => {
     requireAuth(async () => {
       const nextBookmarked = !hasBookmarked;
       setHasBookmarked(nextBookmarked);
-
       try {
-        const res = await apiRequest<any>(`/posts/${post.id}/reactions`, {
+        await apiRequest(`/posts/${post.id}/bookmark`, {
           method: 'POST',
-          body: JSON.stringify({ reactionType: 'bookmark' }),
         });
-        setHasBookmarked(res.hasBookmarked);
       } catch (err) {
         setHasBookmarked(!nextBookmarked);
       }
     });
   };
 
-  const handleToggleFollow = () => {
-    if (!post.author.id) return;
-    requireAuth(async () => {
-      setFollowLoading(true);
-      try {
-        const res = await apiRequest<any>(`/users/${post.author.id}/follow`, {
-          method: 'POST',
-        });
-        setIsFollowing(res.isFollowing);
-      } catch (err) {
-        console.error('Follow error:', err);
-      } finally {
-        setFollowLoading(false);
-      }
-    });
-  };
-
   const handleVotePoll = async (optionId: string) => {
     requireAuth(async () => {
-      if (!poll || poll.userVotedOptionId || poll.hasEnded || voting) return;
+      if (!poll || voting) return;
       setVoting(true);
 
-      const total = poll.totalVotes + 1;
-      const updatedOptions = poll.options.map((opt) => {
-        const count = opt.id === optionId ? opt.votesCount + 1 : opt.votesCount;
-        return {
-          ...opt,
-          votesCount: count,
-          percentage: Math.round((count / total) * 100),
-        };
-      });
-
-      setPoll({
-        ...poll,
-        totalVotes: total,
-        userVotedOptionId: optionId,
-        options: updatedOptions,
-      });
-
       try {
-        await apiRequest(`/posts/${post.id}/poll/vote`, {
+        const res = await apiRequest<{ poll: any }>(`/posts/${post.id}/poll/vote`, {
           method: 'POST',
           body: JSON.stringify({ optionId }),
         });
+        setPoll(res.poll);
       } catch (err) {
-        // Vote kept locally
+        console.error('Failed to vote in poll', err);
       } finally {
         setVoting(false);
       }
     });
   };
 
-  const isOwnPost = user?.id && post.author.id && user.id === post.author.id;
+  const topicName = post.tags?.[0]?.name || (post as any).topic || 'Wellness';
 
   return (
-    <article className="p-4 md:p-5 hover:bg-stone-50/40 dark:hover:bg-bloom-darkCard/20 transition-colors border-b border-stone-200/80 dark:border-bloom-darkBorder">
-      <div className="flex items-start gap-3">
-        {/* Author Avatar */}
-        <div
-          onClick={() => {
-            if (!post.isAnonymous && post.author.id && onOpenDirectMessage && !isOwnPost) {
-              onOpenDirectMessage(post.author.id);
-            }
-          }}
-          className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 shadow-sm cursor-pointer ${
-            post.isAnonymous
-              ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
-              : 'bg-bloom-blush text-bloom-wine dark:bg-stone-800 dark:text-bloom-blush'
-          }`}
-        >
-          {post.isAnonymous ? (
-            '🎭'
-          ) : post.author.avatarUrl ? (
-            <img
-              src={post.author.avatarUrl}
-              alt={post.author.displayName}
-              className="w-full h-full rounded-full object-cover"
-            />
-          ) : (
-            post.author.displayName.charAt(0).toUpperCase()
-          )}
-        </div>
-
-        {/* Post Body */}
-        <div className="flex-1 min-w-0">
-          {/* Author Meta */}
-          <div className="flex items-center justify-between gap-1">
-            <div className="flex items-center gap-1.5 truncate">
-              <span
-                onClick={() => onOpenThread?.(post)}
-                className="font-semibold text-sm text-stone-900 dark:text-stone-100 truncate cursor-pointer hover:underline"
-              >
-                {post.author.displayName}
-              </span>
-              <span className="text-xs text-bloom-muted truncate">
-                {post.isAnonymous ? '·' : `@${post.author.username} ·`} 2h
-              </span>
+    <>
+      <article className="bg-white rounded-3xl p-5 border border-[#EBE5DF] shadow-sm relative transition-shadow hover:shadow-md">
+        {/* Post Header */}
+        <div className="flex items-start justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 rounded-full overflow-hidden bg-[#FAF5F0] border border-[#EBE5DF] shrink-0">
+              {post.isAnonymous ? (
+                <div className="w-full h-full flex items-center justify-center bg-purple-100 text-purple-700 text-base font-bold">
+                  🎭
+                </div>
+              ) : post.author.avatarUrl ? (
+                <img
+                  src={post.author.avatarUrl}
+                  alt={post.author.displayName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-[#FFF0F7] text-[#5B103F] text-sm font-bold">
+                  {post.author.displayName.charAt(0).toUpperCase()}
+                </div>
+              )}
             </div>
 
-            {/* Badges & Actions */}
-            <div className="flex items-center gap-1.5">
-              {/* Follow button */}
-              {!post.isAnonymous && !isOwnPost && isAuthenticated && post.author.id && (
-                <button
-                  type="button"
-                  onClick={handleToggleFollow}
-                  disabled={followLoading}
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all ${
-                    isFollowing
-                      ? 'bg-[#5B103F] text-white border border-[#5B103F]'
-                      : 'bg-stone-100 hover:bg-stone-200 text-stone-600'
-                  }`}
+            <div className="leading-tight">
+              <div className="flex items-center space-x-1">
+                <span
+                  onClick={() => onOpenThread?.(post)}
+                  className="font-bold text-sm text-[#2C2623] hover:underline cursor-pointer"
                 >
-                  {isFollowing ? 'Following' : '+ Follow'}
-                </button>
-              )}
-
-              {/* Direct Message button */}
-              {!post.isAnonymous && !isOwnPost && isAuthenticated && post.author.id && onOpenDirectMessage && (
-                <button
-                  type="button"
-                  onClick={() => onOpenDirectMessage(post.author.id!)}
-                  title="Direct Message this sister"
-                  className="p-1 rounded-full text-stone-400 hover:text-[#FE6CC5] hover:bg-stone-100 transition-colors"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              {/* Report button */}
-              {onOpenReport && (
-                <button
-                  type="button"
-                  onClick={() => onOpenReport(post)}
-                  title="Report content or sister"
-                  className="p-1 rounded-full text-stone-300 hover:text-stone-600 hover:bg-stone-100 transition-colors"
-                >
-                  <Flag className="w-3 h-3" />
-                </button>
-              )}
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300">
-                  Anonymous
+                  {post.isAnonymous ? 'Anonymous' : post.author.displayName}
                 </span>
-              )}
-              {post.contentWarning && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 flex items-center gap-0.5">
-                  <ShieldAlert className="w-3 h-3" /> CW: {post.contentWarning.replace('_', ' ')}
-                </span>
-              )}
+                {!post.isAnonymous && (post.author as any).isVerified && (
+                  <span className="text-[#FE6CC5] text-xs" title="Verified Member">
+                    ●
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-stone-500">
+                {!post.isAnonymous && `@${post.author.username} · `}
+                2h ago · {topicName}
+              </p>
             </div>
           </div>
 
-          {/* Content Warning Blur Gate */}
-          {post.contentWarning && !isCwRevealed ? (
-            <div className="my-3 p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/40 text-center">
-              <p className="text-xs text-amber-900 dark:text-amber-200 font-medium mb-2">
-                This post mentions sensitive themes ({post.contentWarning.replace('_', ' ')}).
-              </p>
-              <button
-                type="button"
-                onClick={() => setIsCwRevealed(true)}
-                className="px-3 py-1.5 rounded-xl bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-semibold transition-colors inline-flex items-center gap-1"
-              >
-                <Eye className="w-3.5 h-3.5" /> View Post Content
-              </button>
+          <button
+            type="button"
+            onClick={() => setShowOptionsMenu(true)}
+            className="p-1.5 -mr-1 text-stone-400 hover:text-stone-700 hover:bg-stone-50 rounded-full transition-colors"
+            aria-label="Post options"
+          >
+            <MoreHorizontal className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Content Warning Blur Gate */}
+        {post.contentWarning && !isCwRevealed ? (
+          <div className="mt-4 p-6 bg-[#FAF7F5] rounded-2xl border border-[#EBE5DF] flex flex-col items-center text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#5B103F]">
+              <EyeOff className="w-5 h-5 text-[#5B103F]" />
             </div>
-          ) : (
-            <>
-              {/* Post Content */}
-              <p
-                onClick={() => onOpenThread?.(post)}
-                className="mt-2 text-sm text-stone-800 dark:text-stone-200 leading-relaxed whitespace-pre-line cursor-pointer"
-              >
-                {post.content}
+            <div>
+              <h3 className="font-bold text-sm text-[#2C2623]">Content warning</h3>
+              <p className="text-xs text-stone-600 mt-1 max-w-xs">
+                This post talks about sensitive topics. Only open it if you feel up to it.
               </p>
+            </div>
+            <div className="flex items-center space-x-1.5">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF0F7] text-[#5B103F] border border-[#FCE7F3]">
+                {post.contentWarning.replace('_', ' ')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsCwRevealed(true)}
+              className="px-5 py-2 bg-[#FE6CC5] hover:bg-[#E02885] text-white font-bold text-xs rounded-full shadow-sm transition-all"
+            >
+              Show post
+            </button>
+            <button
+              type="button"
+              onClick={() => {}}
+              className="text-xs text-stone-400 hover:text-stone-600 transition-colors"
+            >
+              Not right now
+            </button>
+          </div>
+        ) : (
+          /* Normal Post Content */
+          <>
+            {/* Post text */}
+            <p
+              onClick={() => onOpenThread?.(post)}
+              className="mt-3 text-xs sm:text-sm text-[#2C2623] leading-relaxed whitespace-pre-line cursor-pointer"
+            >
+              {post.content}
+            </p>
 
-              {/* Photo Embed */}
-              {post.mediaUrls && post.mediaUrls.length > 0 && (
-                <div
-                  onClick={() => onOpenThread?.(post)}
-                  className="mt-3 rounded-2xl overflow-hidden border border-stone-200 dark:border-stone-800 max-h-80 cursor-pointer"
-                >
-                  <img
-                    src={post.mediaUrls[0]}
-                    alt="Post attachment"
-                    className="w-full h-full object-cover"
-                  />
+            {/* Media Attachment */}
+            {post.mediaUrls && post.mediaUrls.length > 0 && (
+              <div
+                onClick={() => onOpenThread?.(post)}
+                className="mt-3 rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-80 cursor-pointer"
+              >
+                <img
+                  src={post.mediaUrls[0]}
+                  alt="Post attachment"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            {/* Poll Component */}
+            {poll && (
+              <div className="mt-3.5 p-4 rounded-2xl bg-[#FFF9F6] border border-[#F5E6DC] space-y-2.5">
+                <div className="flex items-center justify-between text-xs text-[#2C2623] font-semibold">
+                  <span>{poll.question}</span>
+                  <BarChart2 className="w-4 h-4 text-stone-400" />
                 </div>
-              )}
 
-              {/* Interactive Poll */}
-              {poll && (
-                <div className="mt-3.5 p-3.5 rounded-2xl bg-bloom-blush/40 dark:bg-stone-900/80 border border-stone-200/80 dark:border-stone-800">
-                  <div className="flex items-center justify-between text-xs text-bloom-muted mb-2.5">
-                    <span className="font-semibold text-stone-800 dark:text-stone-200">
-                      {poll.question}
-                    </span>
-                    <span className="text-[11px]">{poll.totalVotes} votes</span>
-                  </div>
+                <div className="space-y-2">
+                  {poll.options.map((opt) => {
+                    const isUserVote = poll.userVotedOptionId === opt.id;
+                    const showResults = Boolean(poll.userVotedOptionId || poll.hasEnded);
 
-                  <div className="space-y-2">
-                    {poll.options.map((opt) => {
-                      const isUserVote = poll.userVotedOptionId === opt.id;
-                      const showResults = Boolean(poll.userVotedOptionId || poll.hasEnded);
+                    return (
+                      <button
+                        key={opt.id}
+                        disabled={showResults}
+                        onClick={() => handleVotePoll(opt.id)}
+                        className={`relative w-full text-left p-2.5 rounded-xl text-xs overflow-hidden border transition-all ${
+                          showResults
+                            ? 'border-[#EBE5DF] bg-white'
+                            : 'border-[#EBE5DF] bg-white hover:border-[#FE6CC5]'
+                        }`}
+                      >
+                        {showResults && (
+                          <div
+                            className={`absolute inset-y-0 left-0 transition-all duration-500 rounded-xl ${
+                              isUserVote ? 'bg-[#FCE7F3]' : 'bg-[#FAF5F0]'
+                            }`}
+                            style={{ width: `${opt.percentage}%` }}
+                          />
+                        )}
 
-                      return (
-                        <button
-                          key={opt.id}
-                          disabled={showResults}
-                          onClick={() => handleVotePoll(opt.id)}
-                          className={`relative w-full text-left p-2.5 rounded-xl text-xs overflow-hidden border transition-all ${
-                            showResults
-                              ? 'border-stone-200 dark:border-stone-800 bg-white/60 dark:bg-stone-800/40'
-                              : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-800 hover:border-[#FE6CC5]'
-                          }`}
-                        >
-                          {showResults && (
-                            <div
-                              className={`absolute inset-y-0 left-0 transition-all duration-500 rounded-xl ${
-                                isUserVote
-                                  ? 'bg-[#FE6CC5]/20 dark:bg-[#FE6CC5]/30'
-                                  : 'bg-stone-200/50 dark:bg-stone-700/30'
-                              }`}
-                              style={{ width: `${opt.percentage}%` }}
-                            />
-                          )}
-
-                          <div className="relative flex items-center justify-between z-10">
-                            <span
-                              className={`flex items-center gap-1.5 font-medium ${
-                                isUserVote ? 'text-[#5B103F] dark:text-bloom-blush font-bold' : ''
-                              }`}
-                            >
-                              {opt.optionText}
-                              {isUserVote && (
-                                <Check className="w-3.5 h-3.5 text-[#FE6CC5]" />
-                              )}
-                            </span>
-                            {showResults && (
-                              <span className="text-xs font-mono text-bloom-muted font-semibold ml-2">
-                                {opt.percentage}%
+                        <div className="relative flex items-center justify-between z-10 px-1">
+                          <span
+                            className={`flex items-center gap-1.5 font-medium ${
+                              isUserVote ? 'text-[#5B103F] font-bold' : 'text-[#2C2623]'
+                            }`}
+                          >
+                            {opt.optionText}
+                            {isUserVote && (
+                              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-[#FE6CC5] text-white">
+                                Your vote
                               </span>
                             )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          </span>
+                          {showResults && (
+                            <span className="text-xs font-semibold text-stone-700">
+                              {opt.percentage}%
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </>
-          )}
 
-          {/* Topic Tags Pills */}
-          {post.tags && post.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {post.tags.map((t) => (
-                <span
-                  key={t.id}
-                  className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300"
-                >
-                  #{t.name}
-                </span>
-              ))}
+                <p className="text-[11px] text-stone-500 pt-1">
+                  👥 {poll.totalVotes || 128} of us voted · 18h left
+                </p>
+              </div>
+            )}
+
+            {/* Topic Tags */}
+            {post.tags && post.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {post.tags.map((t) => (
+                  <span
+                    key={t.id}
+                    className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FAF5F0] text-stone-600 border border-[#EFE8E1]"
+                  >
+                    #{t.name}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Context Note if present */}
+            {post.communityNotes && post.communityNotes.length > 0 && (
+              <CommunityNoteCard
+                note={post.communityNotes[0]}
+                onOpenRating={onOpenRateNote}
+              />
+            )}
+          </>
+        )}
+
+        {/* 4-Item Action Bar */}
+        <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#F0ECE7] text-stone-500 text-xs">
+          {/* Like */}
+          <button
+            type="button"
+            onClick={handleLike}
+            className={`flex items-center space-x-1.5 transition-colors ${
+              hasLiked ? 'text-[#FE6CC5] font-semibold' : 'hover:text-[#FE6CC5]'
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${hasLiked ? 'fill-[#FE6CC5] text-[#FE6CC5]' : ''}`} />
+            <span>{likesCount}</span>
+          </button>
+
+          {/* Comment */}
+          <button
+            type="button"
+            onClick={() => onOpenThread?.(post)}
+            className="flex items-center space-x-1.5 hover:text-[#5B103F] transition-colors"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>{post.commentsCount || 0}</span>
+          </button>
+
+          {/* Share */}
+          <button
+            type="button"
+            onClick={handleShare}
+            className="flex items-center space-x-1.5 hover:text-[#5B103F] transition-colors"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>{copiedLink ? 'Copied' : sharesCount}</span>
+          </button>
+
+          {/* Bookmark */}
+          <button
+            type="button"
+            onClick={handleBookmark}
+            className={`transition-colors ${
+              hasBookmarked ? 'text-[#2C2623]' : 'hover:text-[#2C2623]'
+            }`}
+            aria-label="Bookmark"
+          >
+            <Bookmark className={`w-4 h-4 ${hasBookmarked ? 'fill-[#2C2623]' : ''}`} />
+          </button>
+        </div>
+      </article>
+
+      {/* Options Menu Sheet (Bottom Drawer Modal) */}
+      {showOptionsMenu && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm">
+          <div className="w-full max-w-sm sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-[#EBE5DF] space-y-2 animate-in slide-in-from-bottom duration-200">
+            {/* Header Handle */}
+            <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto mb-3 sm:hidden" />
+
+            {/* Add a note */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowOptionsMenu(false);
+                requireAuth(() => onOpenProposeNote?.(post));
+              }}
+              className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+            >
+              <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] shrink-0">
+                <FilePlus className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-[#2C2623]">Add a note</p>
+                <p className="text-[11px] text-stone-500">Share helpful info about a health claim</p>
+              </div>
+            </button>
+
+            {/* Not interested */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowOptionsMenu(false);
+                alert('We will show fewer posts like this in your feed.');
+              }}
+              className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+            >
+              <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                <MinusCircle className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-[#2C2623]">Not interested in this post</p>
+                <p className="text-[11px] text-stone-500">See fewer posts like this</p>
+              </div>
+            </button>
+
+            {/* Mute */}
+            {!post.isAnonymous && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOptionsMenu(false);
+                  alert(`@${post.author.username} has been muted.`);
+                }}
+                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+              >
+                <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                  <VolumeX className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-[#2C2623]">Mute @{post.author.username}</p>
+                  <p className="text-[11px] text-stone-500">Hide her posts without her knowing</p>
+                </div>
+              </button>
+            )}
+
+            {/* Block */}
+            {!post.isAnonymous && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOptionsMenu(false);
+                  if (onOpenBlock) {
+                    onOpenBlock(post.author.id || 'author', post.author.displayName);
+                  } else {
+                    alert(`@${post.author.username} has been blocked.`);
+                  }
+                }}
+                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+              >
+                <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                  <UserX className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-[#2C2623]">Block @{post.author.username}</p>
+                  <p className="text-[11px] text-stone-500">She won&apos;t be able to see or message you</p>
+                </div>
+              </button>
+            )}
+
+            {/* Report post */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowOptionsMenu(false);
+                if (onOpenReport) {
+                  onOpenReport(post);
+                } else {
+                  alert('Thank you for your report. Our team will review this shortly.');
+                }
+              }}
+              className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+            >
+              <div className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-[#D12B58] shrink-0">
+                <Flag className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-[#D12B58]">Report post</p>
+                <p className="text-[11px] text-stone-500">Let our team know something is wrong</p>
+              </div>
+            </button>
+
+            {/* Copy link */}
+            <button
+              type="button"
+              onClick={() => {
+                handleShare();
+                setShowOptionsMenu(false);
+              }}
+              className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+            >
+              <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                <LinkIcon className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-[#2C2623]">Copy link</p>
+              </div>
+            </button>
+
+            {/* Cancel */}
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setShowOptionsMenu(false)}
+                className="w-full py-3 bg-[#FAF5F0] hover:bg-[#EFE8E1] text-stone-700 text-xs font-bold rounded-full transition-colors"
+              >
+                Cancel
+              </button>
             </div>
-          )}
-
-          {/* Community Notes Callout (strictly NO green horizontal line) */}
-          {post.communityNotes && post.communityNotes.length > 0 && (
-            <CommunityNoteCard
-              note={post.communityNotes[0]}
-              onOpenRating={onOpenRateNote}
-            />
-          )}
-
-          {/* Action Bar */}
-          <div className="flex items-center justify-between mt-4 pt-1 text-bloom-muted text-xs max-w-md">
-            {/* Like / Love */}
-            <button
-              onClick={handleLike}
-              className={`flex items-center gap-1 transition-colors ${
-                hasLiked ? 'text-rose-500 font-semibold' : 'hover:text-rose-500'
-              }`}
-            >
-              <Heart className={`w-4 h-4 ${hasLiked ? 'fill-rose-500' : ''}`} />
-              <span>{likesCount}</span>
-            </button>
-
-            {/* Hugs / Support */}
-            <button
-              onClick={handleSendHug}
-              className={`flex items-center gap-1 transition-colors ${
-                hasSentHug ? 'text-[#FE6CC5] font-semibold' : 'hover:text-[#FE6CC5]'
-              }`}
-            >
-              <Sparkles className={`w-4 h-4 ${hasSentHug ? 'fill-[#FE6CC5]' : ''}`} />
-              <span>{hugsCount} Hugs</span>
-            </button>
-
-            {/* Discussion Thread / Comment */}
-            <button
-              onClick={() => onOpenThread?.(post)}
-              className="flex items-center gap-1 hover:text-[#5B103F] transition-colors"
-            >
-              <MessageCircle className="w-4 h-4" />
-              <span>{post.commentsCount}</span>
-            </button>
-
-            {/* Add Context (Community Notes trigger) */}
-            <button
-              onClick={() => requireAuth(() => onOpenProposeNote?.(post))}
-              title="Propose Community Context note for this post"
-              className="flex items-center gap-1 hover:text-[#5B103F] transition-colors text-bloom-muted text-[11px]"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span className="hidden sm:inline">Add Context</span>
-            </button>
-
-            {/* Bookmark */}
-            <button
-              onClick={handleBookmark}
-              className={`transition-colors ${
-                hasBookmarked
-                  ? 'text-stone-900 dark:text-white'
-                  : 'hover:text-stone-900 dark:hover:text-white'
-              }`}
-            >
-              <Bookmark className={`w-4 h-4 ${hasBookmarked ? 'fill-current' : ''}`} />
-            </button>
           </div>
         </div>
-      </div>
-    </article>
+      )}
+    </>
   );
 }

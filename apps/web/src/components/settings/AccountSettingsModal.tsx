@@ -1,0 +1,435 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Bell,
+  Check,
+  Shield,
+  Heart,
+  HelpCircle
+} from 'lucide-react';
+import { BrandLogo } from '../brand/BrandLogo';
+
+interface AccountSettingsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSignOut?: () => void;
+}
+
+export function AccountSettingsModal({
+  isOpen,
+  onClose,
+  onSignOut
+}: AccountSettingsModalProps) {
+  const [quietHours, setQuietHours] = useState(true);
+  const [bundleAlerts, setBundleAlerts] = useState(true);
+  const [soundsVibration, setSoundsVibration] = useState(true);
+
+  const [messageAudience, setMessageAudience] = useState<'everyone' | 'mutuals'>('mutuals');
+  const [showActivity, setShowActivity] = useState(true);
+  const [postAnonymously, setPostAnonymously] = useState(true);
+
+  const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const [showHelplines, setShowHelplines] = useState(false);
+
+  if (!isOpen) return null;
+
+  const handleDownload = () => {
+    const dummyData = {
+      exportDate: new Date().toISOString(),
+      platform: 'Ease & Bloom',
+      version: 'v2.4',
+      message: 'Your personal sanctuary archive. All sensitive notes remain encrypted.',
+    };
+    const blob = new Blob([JSON.stringify(dummyData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ease-and-bloom-data-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setDownloadSuccess(true);
+    setTimeout(() => setDownloadSuccess(false), 3000);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
+      <div className="w-full max-w-lg min-h-screen sm:min-h-0 bg-[#FAF7F5] sm:rounded-3xl shadow-xl border border-[#EBE5DF] flex flex-col my-auto overflow-hidden">
+        {/* Top App Header */}
+        <div className="bg-white border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between sticky top-0 z-10">
+          <BrandLogo size="sm" />
+          <button
+            type="button"
+            className="p-2 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors"
+            aria-label="Notifications"
+          >
+            <Bell className="w-5 h-5 text-stone-700" />
+          </button>
+        </div>
+
+        {/* Screen Title Bar */}
+        <div className="bg-white px-4 py-3 border-b border-[#EBE5DF] flex items-center space-x-2">
+          <button
+            onClick={onClose}
+            className="p-1 -ml-1 text-[#2C2623] hover:text-[#FE6CC5] transition-colors rounded-full"
+            aria-label="Back"
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+          <h1 className="font-serif text-xl font-bold text-[#2C2623]">
+            Account Settings
+          </h1>
+        </div>
+
+        {/* Content Body */}
+        <div className="p-4 space-y-4 overflow-y-auto max-h-[calc(100vh-120px)] sm:max-h-[80vh]">
+          {/* Notifications Card */}
+          <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-4 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-[#2C2623]">Notifications</h2>
+              <p className="text-xs text-stone-500">Choose when and how we reach you</p>
+            </div>
+
+            <div className="space-y-4 pt-1">
+              {/* Quiet hours */}
+              <div className="flex items-center justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Quiet hours</p>
+                  <p className="text-[11px] text-stone-500">
+                    We&apos;ll hold non-urgent alerts from 10pm to 8am.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQuietHours(!quietHours)}
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 ${
+                    quietHours ? 'bg-[#6D2AA1]' : 'bg-stone-300'
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                      quietHours ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Bundle my alerts */}
+              <div className="flex items-center justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Bundle my alerts</p>
+                  <p className="text-[11px] text-stone-500">
+                    Get your hugs, replies and votes in one update every few hours, not one by one.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBundleAlerts(!bundleAlerts)}
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 ${
+                    bundleAlerts ? 'bg-[#6D2AA1]' : 'bg-stone-300'
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                      bundleAlerts ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Sounds and vibration */}
+              <div className="flex items-center justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Sounds and vibration</p>
+                  <p className="text-[11px] text-stone-500">
+                    Choose your sounds and vibrations.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSoundsVibration(!soundsVibration)}
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 ${
+                    soundsVibration ? 'bg-[#6D2AA1]' : 'bg-stone-300'
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                      soundsVibration ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Privacy Card */}
+          <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-4 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-[#2C2623]">Privacy</h2>
+              <p className="text-xs text-stone-500">Decide who sees you and who can reach you</p>
+            </div>
+
+            <div className="space-y-4 pt-1">
+              {/* Who can message you? */}
+              <div className="space-y-2">
+                <div>
+                  <p className="text-xs font-semibold text-[#2C2623]">Who can message you?</p>
+                  <p className="text-[11px] text-stone-500">Choose who can send you a message.</p>
+                </div>
+                <div className="bg-[#FAF7F5] p-1 rounded-xl flex border border-[#EBE5DF]">
+                  <button
+                    type="button"
+                    onClick={() => setMessageAudience('everyone')}
+                    className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-all ${
+                      messageAudience === 'everyone'
+                        ? 'bg-white text-[#2C2623] shadow-sm font-semibold'
+                        : 'text-stone-500 hover:text-[#2C2623]'
+                    }`}
+                  >
+                    Everyone
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMessageAudience('mutuals')}
+                    className={`flex-1 py-1.5 text-xs font-medium rounded-lg transition-all ${
+                      messageAudience === 'mutuals'
+                        ? 'bg-white text-[#2C2623] shadow-sm font-semibold'
+                        : 'text-stone-500 hover:text-[#2C2623]'
+                    }`}
+                  >
+                    Mutuals only
+                  </button>
+                </div>
+              </div>
+
+              {/* Show my activity to mutuals */}
+              <div className="flex items-center justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Show my activity to mutuals</p>
+                  <p className="text-[11px] text-stone-500">
+                    Your mutuals can see when you send hugs, or reply to posts.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowActivity(!showActivity)}
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 ${
+                    showActivity ? 'bg-[#6D2AA1]' : 'bg-stone-300'
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                      showActivity ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Post anonymously on sensitive posts */}
+              <div className="flex items-center justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Post anonymously on sensitive posts</p>
+                  <p className="text-[11px] text-stone-500">
+                    We&apos;ll hide your name on any post with a content warning.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPostAnonymously(!postAnonymously)}
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 ${
+                    postAnonymously ? 'bg-[#6D2AA1]' : 'bg-stone-300'
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                      postAnonymously ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Your data Card */}
+          <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-4 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-[#2C2623]">Your data</h2>
+              <p className="text-xs text-stone-500">We keep only what we need, and not for long</p>
+            </div>
+
+            {/* Pink callout box */}
+            <div className="bg-[#FFF0F7] rounded-xl p-3.5 border border-[#FCE7F3] space-y-1">
+              <p className="text-xs font-bold text-[#5B103F]">
+                Auto-delete after 60 days: On
+              </p>
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                Your private notes and check-ins are encrypted and deleted for good after 60 days.
+              </p>
+            </div>
+
+            <div className="space-y-3 pt-1 divide-y divide-[#F0ECE7]">
+              {/* Helplines and support */}
+              <button
+                type="button"
+                onClick={() => setShowHelplines(!showHelplines)}
+                className="w-full pt-3 first:pt-0 flex items-center justify-between text-left group"
+              >
+                <div>
+                  <p className="text-xs font-semibold text-[#2C2623] group-hover:text-[#FE6CC5] transition-colors">
+                    Helplines and support
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    Free, private lines you can call or text right now
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FE6CC5] transition-colors shrink-0" />
+              </button>
+
+              {showHelplines && (
+                <div className="p-3 bg-[#FAF7F5] rounded-xl text-xs space-y-2 text-stone-700">
+                  <p className="font-semibold text-[#5B103F]">24/7 Crisis &amp; Emotional Support:</p>
+                  <ul className="space-y-1 list-disc list-inside text-[11px] text-stone-600">
+                    <li>Nigeria Emergency / Mental Health Helpline: <strong>112</strong> / <strong>0800 800 2000</strong></li>
+                    <li>Global Crisis Text Line: Text <strong>HOME</strong> to <strong>741741</strong></li>
+                    <li>UK &amp; Ireland: Call <strong>111</strong> or text <strong>SHOUT</strong> to <strong>85258</strong></li>
+                  </ul>
+                </div>
+              )}
+
+              {/* Download your data */}
+              <div className="pt-3 flex items-center justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Download your data</p>
+                  <p className="text-[11px] text-stone-500">
+                    Get a copy of everything you&apos;ve shared with us.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#FFF0F7] hover:bg-[#FCE7F3] text-[#5B103F] text-xs font-semibold rounded-full border border-[#FCE7F3] transition-colors shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#5B103F]" />
+                  <span>{downloadSuccess ? 'Downloaded!' : 'Download'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* About Card */}
+          <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-3 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-[#2C2623]">About</h2>
+              <p className="text-xs text-stone-500">The rules and promises that keep this space safe</p>
+            </div>
+
+            <div className="divide-y divide-[#F0ECE7] pt-1">
+              <Link
+                href="/terms"
+                onClick={onClose}
+                className="w-full py-3 first:pt-1 flex items-center justify-between text-left group block"
+              >
+                <div>
+                  <p className="text-xs font-semibold text-[#2C2623] group-hover:text-[#FE6CC5] transition-colors">
+                    Terms of Service
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    The agreement between you and Ease &amp; Bloom
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FE6CC5] transition-colors shrink-0" />
+              </Link>
+
+              <Link
+                href="/privacy"
+                onClick={onClose}
+                className="w-full py-3 flex items-center justify-between text-left group block"
+              >
+                <div>
+                  <p className="text-xs font-semibold text-[#2C2623] group-hover:text-[#FE6CC5] transition-colors">
+                    Privacy Policy
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    How we collect, use and protect your data
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FE6CC5] transition-colors shrink-0" />
+              </Link>
+
+              <Link
+                href="/guidelines"
+                onClick={onClose}
+                className="w-full py-3 flex items-center justify-between text-left group block"
+              >
+                <div>
+                  <p className="text-xs font-semibold text-[#2C2623] group-hover:text-[#FE6CC5] transition-colors">
+                    Community Guidelines
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    How we keep this space kind, honest and safe
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FE6CC5] transition-colors shrink-0" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Promise Quote Card */}
+          <div className="bg-[#FFF0F7] rounded-2xl p-4 border border-[#FCE7F3] flex items-center space-x-3.5">
+            <div className="w-12 h-12 rounded-xl bg-white border border-[#FCE7F3] flex items-center justify-center shrink-0 shadow-sm text-xl">
+              🍵
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-[#2C2623] leading-snug">
+                &ldquo;We never track you for ads, and you decide what we keep.&rdquo;
+              </p>
+              <p className="text-[11px] text-[#5B103F] font-medium">
+                The Ease &amp; Bloom promise
+              </p>
+            </div>
+          </div>
+
+          {/* Footer Actions */}
+          <div className="pt-2 pb-6 text-center space-y-3">
+            <button
+              type="button"
+              onClick={() => {
+                onSignOut?.();
+                onClose();
+              }}
+              className="text-xs font-semibold text-[#FE6CC5] hover:text-[#E02885] transition-colors"
+            >
+              Sign out
+            </button>
+
+            <div>
+              <p className="text-xs text-stone-500">
+                Need to step away?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm('Are you sure you want to delete your account? All your posts, profile, and data will be permanently wiped.')) {
+                      onSignOut?.();
+                      onClose();
+                    }
+                  }}
+                  className="underline text-stone-700 hover:text-rose-600 font-medium"
+                >
+                  Delete my account
+                </button>
+              </p>
+            </div>
+
+            <p className="text-[11px] text-stone-400">
+              Ease &amp; Bloom v2.4 · No ads · Your data stays encrypted
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

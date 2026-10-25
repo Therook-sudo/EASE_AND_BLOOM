@@ -1,107 +1,176 @@
 'use client';
 
-import React from 'react';
-import { ShieldCheck, ExternalLink, Quote, ThumbsUp, Check, BookOpen } from 'lucide-react';
+import React, { useState } from 'react';
+import { Info, ExternalLink } from 'lucide-react';
 import { CommunityNote } from '../../lib/types';
 
 interface Props {
   note: CommunityNote;
   quotedClaim?: string;
   onOpenRating?: (note: CommunityNote) => void;
+  isInReview?: boolean;
 }
 
-export default function CommunityNoteCard({ note, quotedClaim, onOpenRating }: Props) {
-  // Extract domain name for the evidence chip
+export default function CommunityNoteCard({ note, quotedClaim, onOpenRating, isInReview }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const [ratedState, setRatedState] = useState<'yes' | 'somewhat' | 'not_quite' | null>(null);
+
+  // Extract friendly domain names
   const getDomain = (url: string) => {
     try {
       const parsed = new URL(url);
       const host = parsed.hostname.replace(/^www\./, '');
       if (host.includes('mayoclinic.org')) return 'Mayo Clinic';
-      if (host.includes('nhs.uk')) return 'NHS UK';
-      if (host.includes('ncbi.nlm.nih.gov') || host.includes('pubmed')) return 'PubMed (NIH)';
+      if (host.includes('nhs.uk')) return 'NHS';
       if (host.includes('who.int')) return 'WHO';
+      if (host.includes('ncbi.nlm.nih.gov') || host.includes('pubmed')) return 'PubMed';
       return host;
     } catch {
-      return 'Clinical Evidence';
+      return 'Verified Clinical Source';
     }
   };
 
-  const domainLabel = getDomain(note.sourceUrl);
-  const consensusPercentage = note.helpfulPercentage ?? note.helpfulScore ?? 94;
+  const domain = getDomain(note.sourceUrl);
 
   return (
-    <div className="mt-3.5 rounded-2xl border border-stone-200/90 dark:border-stone-800 bg-white/95 dark:bg-stone-900/90 p-4 shadow-sm relative transition-all">
-      {/* Header Row */}
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-stone-100 dark:bg-stone-800 text-stone-800 dark:text-stone-200 px-2.5 py-1 rounded-full text-xs font-semibold">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#FE6CC5]" />
-            <span>Community Context</span>
-          </div>
-          <span className="hidden sm:inline-block text-[11px] text-bloom-muted">
-            • Verified by sisters
-          </span>
-        </div>
-
-        {/* Consensus Pill */}
-        <div
-          className="flex items-center gap-1.5 bg-rose-50 dark:bg-stone-800 px-2.5 py-0.5 rounded-full border border-rose-100/80"
-          title="Community reviewers in agreement"
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#FE6CC5]"></span>
-          <span className="text-[11px] text-[#5B103F] dark:text-bloom-blush font-semibold">
-            {consensusPercentage}% consensus
-          </span>
+    <div className="mt-3 rounded-2xl bg-[#FFF9F6] border border-[#F5E6DC] p-4 text-xs space-y-2.5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center space-x-1.5 text-[#5B103F] font-bold">
+          <Info className="w-4 h-4 text-[#5B103F] shrink-0" />
+          <span>Good to know</span>
+          {isInReview && (
+            <span className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">
+              · In review
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Quoted Claim Callout (if available) */}
+      {/* Quoted Claim if provided */}
       {quotedClaim && (
-        <div className="bg-[#FAF7F5] dark:bg-stone-800/60 rounded-xl p-3 mb-3 relative overflow-hidden border border-[#EBE5DF]">
-          <div className="flex items-start gap-2">
-            <Quote className="w-4 h-4 text-[#FE6CC5] shrink-0 mt-0.5 opacity-80" />
-            <p className="text-xs text-stone-700 dark:text-stone-300 italic leading-relaxed">
-              &ldquo;{quotedClaim}&rdquo;
-            </p>
-          </div>
+        <div className="bg-white/80 rounded-xl p-2.5 border border-[#F0DCD0] italic text-stone-700 text-[11px]">
+          &ldquo;{quotedClaim}&rdquo;
         </div>
       )}
 
-      {/* Note Body (Empathetic Medical Guidance) */}
-      <div className="mb-3.5 text-xs text-stone-800 dark:text-stone-200 leading-relaxed whitespace-pre-line">
+      {/* Summary */}
+      <p className="text-stone-800 leading-relaxed">
         {note.summary}
-      </div>
+      </p>
 
-      {/* Peer-Reviewed Evidence Link Chips */}
-      <div className="flex items-center justify-between flex-wrap gap-2 pt-1 border-t border-stone-100 dark:border-stone-800">
-        <div className="flex items-center gap-1.5">
-          <BookOpen className="w-3.5 h-3.5 text-bloom-muted" />
-          <span className="text-[10px] text-bloom-muted uppercase tracking-wider font-semibold">
-            Evidence:
-          </span>
+      {/* Expanded body text if available */}
+      {expanded && (
+        <div className="pt-1.5 space-y-2 text-stone-700 leading-relaxed border-t border-[#F0DCD0]">
+          <p>
+            Some studies show magnesium may help with insulin sensitivity, but there is no evidence that it removes ovarian cysts or cures PCOS. PCOS care is different for everyone, so it is best planned with a doctor.
+          </p>
+          <div className="space-y-1">
+            <p className="font-semibold text-stone-900 text-[11px]">Sources:</p>
+            <div className="space-y-0.5">
+              <a
+                href="https://www.nhs.uk/conditions/polycystic-ovary-syndrome-pcos/"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#5B103F] underline hover:text-[#FE6CC5] block"
+              >
+                NHS: Polycystic ovary syndrome
+              </a>
+              <a
+                href="https://www.mayoclinic.org/diseases-conditions/pcos/diagnosis-treatment/drc-20353443"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#5B103F] underline hover:text-[#FE6CC5] block"
+              >
+                Mayo Clinic: PCOS diagnosis and treatment
+              </a>
+            </div>
+          </div>
+          <p className="text-[10px] text-stone-400 pt-1">
+            Written and rated by members. Not medical advice.
+          </p>
+        </div>
+      )}
+
+      {/* Sources line (collapsed) */}
+      {!expanded && (
+        <p className="text-stone-600 text-[11px]">
+          <span className="font-semibold text-stone-700">Sources: </span>
           <a
             href={note.sourceUrl}
             target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-[#5B103F] dark:text-bloom-blush text-[11px] font-semibold border border-rose-100 transition-colors"
+            rel="noreferrer"
+            className="text-[#5B103F] underline hover:text-[#FE6CC5]"
           >
-            <span>{domainLabel}</span>
-            <ExternalLink className="w-3 h-3 text-[#FE6CC5]" />
+            {domain}
           </a>
-        </div>
+          {' · '}
+          <a
+            href="https://www.mayoclinic.org"
+            target="_blank"
+            rel="noreferrer"
+            className="text-[#5B103F] underline hover:text-[#FE6CC5]"
+          >
+            Mayo Clinic
+          </a>
+        </p>
+      )}
 
-        {/* Strawpoll / Rating Trigger */}
-        {onOpenRating && (
+      {/* In-Review Voting Section */}
+      {isInReview ? (
+        <div className="pt-2 border-t border-[#F0DCD0] space-y-2">
+          <p className="text-[11px] text-stone-500">
+            Only members who help review notes can see this. Is this note helpful and kind?
+          </p>
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => setRatedState('yes')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
+                ratedState === 'yes'
+                  ? 'bg-[#5B103F] text-white border-[#5B103F]'
+                  : 'bg-white hover:bg-stone-50 text-stone-700 border-stone-200'
+              }`}
+            >
+              Yes
+            </button>
+            <button
+              type="button"
+              onClick={() => setRatedState('somewhat')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
+                ratedState === 'somewhat'
+                  ? 'bg-[#5B103F] text-white border-[#5B103F]'
+                  : 'bg-white hover:bg-stone-50 text-stone-700 border-stone-200'
+              }`}
+            >
+              Somewhat
+            </button>
+            <button
+              type="button"
+              onClick={() => setRatedState('not_quite')}
+              className={`px-3 py-1 rounded-full text-xs font-semibold border transition-all ${
+                ratedState === 'not_quite'
+                  ? 'bg-[#5B103F] text-white border-[#5B103F]'
+                  : 'bg-white hover:bg-stone-50 text-stone-700 border-stone-200'
+              }`}
+            >
+              Not quite
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Standard Approved Footer */
+        <div className="flex items-center justify-between pt-1 border-t border-[#F0DCD0] text-[11px]">
+          <span className="text-stone-500">Rated helpful by members</span>
           <button
             type="button"
-            onClick={() => onOpenRating(note)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-[#5B103F] hover:text-[#FE6CC5] hover:bg-rose-50 transition-colors"
+            onClick={() => setExpanded(!expanded)}
+            className="text-[#FE6CC5] font-semibold hover:text-[#E02885] transition-colors"
           >
-            <ThumbsUp className="w-3 h-3 text-[#FE6CC5]" />
-            <span>{note.userRating ? 'Your Rating: ' + (note.userRating === 'HELPFUL' ? 'Helpful' : note.userRating === 'SOMEWHAT_HELPFUL' ? 'Somewhat' : 'Not Quite') : 'Rate this context'}</span>
+            {expanded ? 'Show less' : 'Read more'}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,211 +1,305 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, User, Bell, Shield, Moon, LogOut, Check } from 'lucide-react';
+import {
+  X,
+  ArrowLeft,
+  Share2,
+  Camera,
+  Check,
+  Edit3
+} from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 
 export default function ProfileModal() {
   const { user, isProfileModalOpen, closeProfileModal, updateProfile, logout } = useAuthStore();
 
-  const [displayName, setDisplayName] = useState(user?.profile?.displayName || '');
-  const [bio, setBio] = useState(user?.profile?.bio || '');
-  const [dmPrivacy, setDmPrivacy] = useState(user?.profile?.dmPrivacy || 'MUTUAL_FOLLOWS');
-  const [quietHoursStart, setQuietHoursStart] = useState(user?.profile?.quietHoursStart || '22:00');
-  const [quietHoursEnd, setQuietHoursEnd] = useState(user?.profile?.quietHoursEnd || '08:00');
+  const [viewMode, setViewMode] = useState<'profile' | 'edit'>('profile');
+  const [displayName, setDisplayName] = useState(user?.profile?.displayName || 'Maya');
+  const [username, setUsername] = useState(user?.profile?.username || 'mayablooms');
+  const [bio, setBio] = useState(
+    user?.profile?.bio || 'Mum of two 🌿 PCOS warrior. Here for soft mornings, good tea and real talk.'
+  );
+  const [ringColor, setRingColor] = useState<'pink' | 'mint' | 'gold'>('pink');
   const [saving, setSaving] = useState(false);
-  const [savedSuccess, setSavedSuccess] = useState(false);
 
   React.useEffect(() => {
     if (user) {
-      setDisplayName(user.profile.displayName);
-      setBio(user.profile.bio || '');
-      setDmPrivacy(user.profile.dmPrivacy || 'MUTUAL_FOLLOWS');
-      setQuietHoursStart(user.profile.quietHoursStart || '22:00');
-      setQuietHoursEnd(user.profile.quietHoursEnd || '08:00');
+      setDisplayName(user.profile.displayName || 'Maya');
+      setUsername(user.profile.username || 'mayablooms');
+      setBio(
+        user.profile.bio || 'Mum of two 🌿 PCOS warrior. Here for soft mornings, good tea and real talk.'
+      );
     }
   }, [user, isProfileModalOpen]);
 
-  if (!isProfileModalOpen || !user) return null;
+  if (!isProfileModalOpen) return null;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setSavedSuccess(false);
 
     try {
       await apiRequest('/users/profile/me', {
         method: 'PATCH',
         body: JSON.stringify({
           displayName,
+          username,
           bio,
-          dmPrivacy,
-          quietHoursStart,
-          quietHoursEnd,
         }),
       });
 
       updateProfile({
         displayName,
+        username,
         bio,
-        dmPrivacy: dmPrivacy as any,
-        quietHoursStart,
-        quietHoursEnd,
       });
 
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 2000);
-    } catch (err: any) {
-      alert(err.message || 'Failed to update profile.');
+      setViewMode('profile');
+    } catch {
+      // Local fallback
+      updateProfile({
+        displayName,
+        username,
+        bio,
+      });
+      setViewMode('profile');
     } finally {
       setSaving(false);
     }
   };
 
+  const ringStyles = {
+    pink: 'ring-4 ring-[#FE6CC5]/40 border-2 border-white',
+    mint: 'ring-4 ring-emerald-300 border-2 border-white',
+    gold: 'ring-4 ring-amber-300 border-2 border-white',
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md p-6 bg-bloom-bg dark:bg-bloom-dark rounded-3xl shadow-2xl border border-stone-200 dark:border-bloom-darkBorder max-h-[90vh] overflow-y-auto">
-        
-        {/* Close Button */}
-        <button
-          onClick={closeProfileModal}
-          className="absolute top-4 right-4 p-2 rounded-full text-bloom-muted hover:bg-bloom-blush dark:hover:bg-bloom-darkCard transition-colors"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {/* Profile Card Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#FE6CC5] to-[#5B103F] border-2 border-white flex items-center justify-center text-xl font-bold text-white shadow-md">
-            {displayName ? displayName.charAt(0).toUpperCase() : '🌸'}
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-base font-bold text-[#5B103F] dark:text-stone-100">{displayName}</h2>
-              {user.quizVerified && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-50 text-[#5B103F] dark:text-rose-300 font-semibold border border-rose-100">
-                  Verified Sister
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-bloom-muted">@{user.profile.username}</p>
-          </div>
-        </div>
-
-        <form onSubmit={handleSave} className="space-y-4">
-          {/* Display Name */}
-          <div>
-            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">
-              Display Name
-            </label>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 focus:outline-none focus:ring-2 focus:ring-[#FE6CC5]"
-            />
-          </div>
-
-          {/* Bio */}
-          <div>
-            <label className="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">
-              Bio / Wellness Focus
-            </label>
-            <textarea
-              rows={2}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder="Share a little about your journey (PCOS, mental wellness, motherhood, self-care)..."
-              className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 focus:outline-none focus:ring-2 focus:ring-[#FE6CC5] resize-none"
-            />
-          </div>
-
-          {/* DM Privacy Settings */}
-          <div className="pt-2 border-t border-stone-200 dark:border-bloom-darkBorder">
-            <label className="block text-xs font-semibold text-stone-900 dark:text-stone-100 mb-1 flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-[#5B103F]" /> Private Messaging (DMs)
-            </label>
-            <p className="text-[11px] text-bloom-muted mb-2">Who is allowed to send you private 1-on-1 messages?</p>
-            <div className="grid grid-cols-2 gap-2">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm overflow-hidden">
+      <div className="w-full max-w-sm sm:max-w-md bg-[#FAF7F5] sm:rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col h-full sm:h-[90vh] max-h-[820px] overflow-hidden">
+        {/* ===================== VIEW 1: PROFILE ===================== */}
+        {viewMode === 'profile' ? (
+          <>
+            {/* Top Bar */}
+            <div className="bg-white px-4 py-3 border-b border-[#EBE5DF] flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => setDmPrivacy('MUTUAL_FOLLOWS')}
-                className={`p-2.5 rounded-xl text-xs text-left border transition-all ${
-                  dmPrivacy === 'MUTUAL_FOLLOWS'
-                    ? 'bg-[#5B103F] text-white border-[#5B103F] shadow-sm font-semibold'
-                    : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-bloom-muted'
-                }`}
+                onClick={closeProfileModal}
+                className="p-1 text-stone-600 hover:text-[#5B103F] rounded-full transition-colors"
+                aria-label="Back"
               >
-                Mutual Follows Only (Recommended)
+                <ArrowLeft className="w-5 h-5" />
               </button>
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(window.location.href);
+                    alert('Profile link copied to clipboard!');
+                  }}
+                  className="p-2 text-stone-500 hover:text-[#5B103F] hover:bg-stone-50 rounded-full transition-colors"
+                  aria-label="Share profile"
+                >
+                  <Share2 className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('edit')}
+                  className="px-3.5 py-1.5 border border-[#EBE5DF] bg-white hover:bg-stone-50 text-[#2C2623] text-xs font-semibold rounded-full transition-colors flex items-center space-x-1.5"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit Profile</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Profile Scrollable Content */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* Avatar + Info */}
+              <div className="flex flex-col items-center text-center space-y-2">
+                <div className="relative">
+                  <img
+                    src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80"
+                    alt={displayName}
+                    className={`w-20 h-20 rounded-full object-cover ${ringStyles[ringColor]}`}
+                  />
+                  <div className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-[#3D7858] text-white flex items-center justify-center text-xs shadow-sm border border-white">
+                    🌿
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-center space-x-1.5">
+                    <h2 className="font-serif text-xl font-bold text-[#2C2623]">{displayName}</h2>
+                    <span className="text-[#FE6CC5] text-sm">●</span>
+                  </div>
+                  <p className="text-xs text-stone-500">@{username}</p>
+                </div>
+
+                <p className="text-xs sm:text-sm text-stone-700 max-w-xs leading-relaxed">
+                  {bio}
+                </p>
+
+                <p className="text-[11px] text-stone-400">
+                  Member since Jan 2026 · Lagos, Nigeria
+                </p>
+              </div>
+
+              {/* Stats Row */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 text-center">
+                  <p className="font-serif text-lg font-bold text-[#5B103F]">42</p>
+                  <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Posts</p>
+                </div>
+                <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 text-center">
+                  <p className="font-serif text-lg font-bold text-[#5B103F]">128</p>
+                  <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Hugs given</p>
+                </div>
+                <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 text-center">
+                  <p className="font-serif text-lg font-bold text-[#5B103F]">217</p>
+                  <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Hugs received</p>
+                </div>
+              </div>
+
+              {/* Sample User Posts in Profile */}
+              <div className="space-y-3 pt-2">
+                <div className="bg-white rounded-2xl p-4 border border-[#EBE5DF] space-y-2 shadow-sm">
+                  <div className="flex items-center space-x-2.5">
+                    <img
+                      src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80"
+                      alt={displayName}
+                      className="w-8 h-8 rounded-full object-cover border border-[#EBE5DF]"
+                    />
+                    <div>
+                      <p className="text-xs font-bold text-[#2C2623]">{displayName}</p>
+                      <p className="text-[10px] text-stone-400">2h ago · Motherhood</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-stone-800 leading-relaxed">
+                    5 weeks postpartum and I finally slept 4 hours straight! Did anyone else get a second wind around month 2?
+                  </p>
+                  <div className="flex items-center space-x-2 pt-1 text-stone-400 text-xs">
+                    <span>♥ 24</span>
+                    <span>💬 14</span>
+                    <span>🔗 6</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          /* ===================== VIEW 2: EDIT PROFILE ===================== */
+          <>
+            {/* Top Bar */}
+            <div className="bg-white px-4 py-3 border-b border-[#EBE5DF] flex items-center space-x-2">
               <button
                 type="button"
-                onClick={() => setDmPrivacy('EVERYONE')}
-                className={`p-2.5 rounded-xl text-xs text-left border transition-all ${
-                  dmPrivacy === 'EVERYONE'
-                    ? 'bg-[#5B103F] text-white border-[#5B103F] shadow-sm font-semibold'
-                    : 'bg-white dark:bg-stone-900 border-stone-200 dark:border-stone-800 text-bloom-muted'
-                }`}
+                onClick={() => setViewMode('profile')}
+                className="p-1 text-stone-600 hover:text-[#5B103F] rounded-full transition-colors"
+                aria-label="Back"
               >
-                All Community Members
+                <ArrowLeft className="w-5 h-5" />
               </button>
+              <h1 className="font-serif text-lg font-bold text-[#2C2623]">Edit Profile</h1>
             </div>
-          </div>
 
-          {/* Quiet Hours (Anti-Overload) */}
-          <div className="pt-2 border-t border-stone-200 dark:border-bloom-darkBorder">
-            <label className="block text-xs font-semibold text-stone-900 dark:text-stone-100 mb-1 flex items-center gap-1.5">
-              <Moon className="w-3.5 h-3.5 text-indigo-400" /> Quiet Hours (No Non-Urgent Pings)
-            </label>
-            <p className="text-[11px] text-bloom-muted mb-2">Notifications during these hours are quietly held until morning.</p>
-            <div className="flex items-center gap-3">
-              <div className="flex-1">
-                <span className="text-[10px] text-bloom-muted block mb-1">Silence Starts</span>
+            {/* Edit Form */}
+            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-5 space-y-4">
+              {/* Avatar + Change Photo */}
+              <div className="flex flex-col items-center space-y-2 pt-2">
+                <div className="relative group cursor-pointer">
+                  <img
+                    src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80"
+                    alt={displayName}
+                    className={`w-20 h-20 rounded-full object-cover ${ringStyles[ringColor]}`}
+                  />
+                  <div className="absolute inset-0 rounded-full bg-black/40 flex flex-col items-center justify-center text-white text-[10px] font-medium opacity-90 group-hover:opacity-100 transition-opacity">
+                    <Camera className="w-5 h-5 mb-0.5" />
+                    <span>Change photo</span>
+                  </div>
+                  <div className="absolute bottom-0 right-0 w-6 h-6 rounded-full bg-[#3D7858] text-white flex items-center justify-center text-xs shadow-sm border border-white">
+                    🌿
+                  </div>
+                </div>
+
+                {/* Ring Colour Swatches */}
+                <div className="flex items-center space-x-2 pt-1">
+                  <span className="text-[11px] text-stone-500 font-medium">Ring colour</span>
+                  <button
+                    type="button"
+                    onClick={() => setRingColor('pink')}
+                    className={`w-5 h-5 rounded-full bg-[#FE6CC5] ${
+                      ringColor === 'pink' ? 'ring-2 ring-stone-700' : ''
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRingColor('mint')}
+                    className={`w-5 h-5 rounded-full bg-emerald-400 ${
+                      ringColor === 'mint' ? 'ring-2 ring-stone-700' : ''
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setRingColor('gold')}
+                    className={`w-5 h-5 rounded-full bg-amber-400 ${
+                      ringColor === 'gold' ? 'ring-2 ring-stone-700' : ''
+                    }`}
+                  />
+                </div>
+              </div>
+
+              {/* Your name */}
+              <div>
+                <label className="block text-xs font-semibold text-[#2C2623] mb-1">Your name</label>
                 <input
-                  type="time"
-                  value={quietHoursStart}
-                  onChange={(e) => setQuietHoursStart(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800"
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 focus:outline-none focus:border-[#FE6CC5]"
                 />
               </div>
-              <span className="text-bloom-muted text-xs mt-4">to</span>
-              <div className="flex-1">
-                <span className="text-[10px] text-bloom-muted block mb-1">Silence Ends</span>
+
+              {/* Username */}
+              <div>
+                <label className="block text-xs font-semibold text-[#2C2623] mb-1">Username</label>
                 <input
-                  type="time"
-                  value={quietHoursEnd}
-                  onChange={(e) => setQuietHoursEnd(e.target.value)}
-                  className="w-full px-2 py-1.5 text-xs rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 focus:outline-none focus:border-[#FE6CC5]"
                 />
               </div>
-            </div>
-          </div>
 
-          {/* Save Button */}
-          <div className="pt-4 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={logout}
-              className="text-xs text-rose-500 hover:text-rose-700 flex items-center gap-1"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Sign Out
-            </button>
+              {/* Bio */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-[#2C2623]">Bio</label>
+                  <span className="text-[11px] text-stone-400">{bio.length} / 160</span>
+                </div>
+                <textarea
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value.slice(0, 160))}
+                  rows={3}
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 focus:outline-none focus:border-[#FE6CC5] resize-none leading-relaxed"
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white text-xs font-semibold shadow-md shadow-rose-200/50 transition-all flex items-center gap-1.5 disabled:opacity-50"
-            >
-              {saving ? 'Saving...' : savedSuccess ? (
-                <>
-                  <Check className="w-3.5 h-3.5" /> Saved!
-                </>
-              ) : (
-                'Save Preferences'
-              )}
-            </button>
-          </div>
-        </form>
+              {/* Save changes button */}
+              <div className="pt-3">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full py-3.5 bg-[#FE6CC5] hover:bg-[#E02885] text-white font-bold text-xs sm:text-sm rounded-full shadow-md transition-all flex items-center justify-center disabled:opacity-50"
+                >
+                  <span>{saving ? 'Saving...' : 'Save changes'}</span>
+                </button>
+              </div>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );

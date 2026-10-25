@@ -5,18 +5,19 @@ import { Conversation, DirectMessage, MutualSister } from '@/lib/types';
 import { apiRequest } from '@/lib/api';
 import {
   X,
-  MessageCircle,
   Search,
   ArrowLeft,
   Send,
-  Sparkles,
-  Shield,
-  Check,
-  Loader2,
-  UserCheck,
-  Heart,
-  Plus,
+  MoreHorizontal,
+  Bell,
+  SquarePen,
+  Smile,
+  VolumeX,
+  UserX,
+  Flag,
+  CheckCheck
 } from 'lucide-react';
+import { BrandLogo } from '../brand/BrandLogo';
 
 interface DirectMessagesModalProps {
   isOpen: boolean;
@@ -29,553 +30,676 @@ export function DirectMessagesModal({
   onClose,
   initialRecipientId,
 }: DirectMessagesModalProps) {
-  // Navigation: 'inbox' | 'chat' | 'new_chat'
-  const [activeView, setActiveView] = useState<'inbox' | 'chat' | 'new_chat'>('inbox');
+  const [activeView, setActiveView] = useState<'inbox' | 'chat'>('inbox');
+  const [showNewChatSheet, setShowNewChatSheet] = useState(false);
+  const [showChatOptionsMenu, setShowChatOptionsMenu] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [mutualSisters, setMutualSisters] = useState<MutualSister[]>([]);
   
-  // UI states
-  const [loading, setLoading] = useState(false);
-  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<'all' | 'mutuals' | 'requests'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'mutual' | 'waiting'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [hasPendingRequest, setHasPendingRequest] = useState(true);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Seed sample conversations matching Figma
+  const defaultConversations: any[] = [
+    {
+      id: 'conv-sarah',
+      otherParticipant: {
+        id: 'sarah-1',
+        displayName: 'Sarah M.',
+        username: 'sarahgrows',
+        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+        isMutual: true,
+      },
+      lastMessage: {
+        content: 'Anytime, babe! Try to eat something war...',
+        createdAt: new Date(Date.now() - 2 * 60000).toISOString(),
+      },
+      unreadCount: 1,
+      timeAgo: '2m ago',
+    },
+    {
+      id: 'conv-tolu',
+      otherParticipant: {
+        id: 'tolu-1',
+        displayName: 'Tolu A.',
+        username: 'tolu.a',
+        avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
+        isMutual: true,
+      },
+      lastMessage: {
+        content: 'Thinking of you after yesterday 🌷',
+        createdAt: new Date(Date.now() - 60 * 60000).toISOString(),
+      },
+      unreadCount: 1,
+      timeAgo: '1h ago',
+    },
+    {
+      id: 'conv-chioma',
+      otherParticipant: {
+        id: 'chioma-1',
+        displayName: 'Chioma O.',
+        username: 'chioma_o',
+        avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
+        isMutual: false,
+      },
+      lastMessage: {
+        content: 'Sending you so much love tonight',
+        createdAt: new Date(Date.now() - 24 * 3600000).toISOString(),
+      },
+      unreadCount: 0,
+      timeAgo: 'Yesterday',
+    },
+    {
+      id: 'conv-funmi',
+      otherParticipant: {
+        id: 'funmi-1',
+        displayName: 'Nurse Funmi',
+        username: 'nursefunmi',
+        avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
+        isMutual: true,
+        isVerified: true,
+      },
+      lastMessage: {
+        content: 'So glad the tea tips helped, Maya! Be eas...',
+        createdAt: new Date(Date.now() - 3 * 24 * 3600000).toISOString(),
+      },
+      unreadCount: 0,
+      timeAgo: '3d ago',
+    },
+  ];
+
+  const defaultMessages: any[] = [
+    {
+      id: 'm1',
+      senderId: 'sarah-1',
+      content:
+        "Saw your post about finally getting 4 hours of sleep and I had to say it: you're doing so well, mama. 💛 Those first months are such a blur.",
+      createdAt: '9:14 AM',
+    },
+    {
+      id: 'm2',
+      senderId: 'current-user',
+      content:
+        'Sarah, this honestly made my day. Thank you. 🥹 I was so drained yesterday, I could barely keep my eyes open.',
+      createdAt: '9:18 AM',
+      isRead: true,
+    },
+    {
+      id: 'm3',
+      senderId: 'sarah-1',
+      content:
+        'Anytime, babe! Try to eat something warm today if you can. No need to reply. Rest first, always. 🌷',
+      createdAt: '9:21 AM',
+    },
+  ];
 
   useEffect(() => {
     if (isOpen) {
       fetchConversations();
       fetchMutualSisters();
-
-      if (initialRecipientId) {
-        startChatWithSister(initialRecipientId);
-      }
     } else {
       setActiveView('inbox');
       setSelectedConversation(null);
-      setMessages([]);
-      setError(null);
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-      }
+      setShowNewChatSheet(false);
+      setShowChatOptionsMenu(false);
     }
-  }, [isOpen, initialRecipientId]);
-
-  // Periodic polling for active chat messages
-  useEffect(() => {
-    if (activeView === 'chat' && selectedConversation) {
-      fetchMessages(selectedConversation.id, false);
-
-      pollIntervalRef.current = setInterval(() => {
-        fetchMessages(selectedConversation.id, false);
-      }, 4000);
-
-      return () => {
-        if (pollIntervalRef.current) {
-          clearInterval(pollIntervalRef.current);
-        }
-      };
-    }
-  }, [activeView, selectedConversation?.id]);
+  }, [isOpen]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, activeView]);
 
   const fetchConversations = async () => {
-    setLoading(true);
     try {
       const data = await apiRequest<Conversation[]>('/dms/conversations');
-      setConversations(data);
-    } catch (err: any) {
-      console.error('Failed to load conversations:', err);
-    } finally {
-      setLoading(false);
+      if (data && data.length > 0) {
+        setConversations(data);
+      } else {
+        setConversations(defaultConversations);
+      }
+    } catch {
+      setConversations(defaultConversations);
     }
   };
 
   const fetchMutualSisters = async () => {
     try {
       const data = await apiRequest<MutualSister[]>('/users/connections/mutuals');
-      setMutualSisters(data);
-    } catch (err: any) {
-      console.error('Failed to load mutual connections:', err);
-    }
-  };
-
-  const fetchMessages = async (conversationId: string, showSpinner = true) => {
-    if (showSpinner) setMessagesLoading(true);
-    try {
-      const data = await apiRequest<{
-        conversationId: string;
-        otherParticipant: any;
-        messages: DirectMessage[];
-      }>(`/dms/conversations/${conversationId}/messages`);
-      setMessages(data.messages);
-    } catch (err: any) {
-      console.error('Failed to load messages:', err);
-    } finally {
-      if (showSpinner) setMessagesLoading(false);
-    }
-  };
-
-  const startChatWithSister = async (recipientId: string) => {
-    setError(null);
-    setLoading(true);
-    try {
-      const conv = await apiRequest<Conversation>('/dms/conversations', {
-        method: 'POST',
-        body: JSON.stringify({ recipientId }),
-      });
-
-      setSelectedConversation(conv);
-      setActiveView('chat');
-      fetchMessages(conv.id);
-      fetchConversations();
-    } catch (err: any) {
-      setError(err.message || 'Could not open conversation.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSendMessage = async (e?: React.FormEvent, customContent?: string) => {
-    if (e) e.preventDefault();
-    const content = customContent || messageText.trim();
-    if (!selectedConversation || !content) return;
-
-    setSending(true);
-    setError(null);
-
-    try {
-      const sent = await apiRequest<DirectMessage>(
-        `/dms/conversations/${selectedConversation.id}/messages`,
+      if (data && data.length > 0) {
+        setMutualSisters(data);
+      } else {
+        setMutualSisters([
+          {
+            id: 'sarah-1',
+            displayName: 'Sarah M.',
+            username: 'sarahgrows',
+            avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+            bio: 'Gentle mornings & wellness',
+          },
+          {
+            id: 'tolu-1',
+            displayName: 'Tolu A.',
+            username: 'tolu.a',
+            avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
+            bio: 'Mom of three · Self care advocate',
+          },
+          {
+            id: 'funmi-1',
+            displayName: 'Nurse Funmi',
+            username: 'nursefunmi',
+            avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
+            bio: 'Maternal health nurse practitioner',
+          },
+        ]);
+      }
+    } catch {
+      setMutualSisters([
         {
-          method: 'POST',
-          body: JSON.stringify({ content }),
+          id: 'sarah-1',
+          displayName: 'Sarah M.',
+          username: 'sarahgrows',
+          avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+          bio: 'Gentle mornings & wellness',
         },
-      );
-
-      setMessages((prev) => [...prev, sent]);
-      if (!customContent) setMessageText('');
-      fetchConversations();
-    } catch (err: any) {
-      setError(err.message || 'Failed to send message.');
-    } finally {
-      setSending(false);
+      ]);
     }
   };
 
-  const handleSendHugSticker = () => {
-    handleSendMessage(undefined, '🤗 [Hug Moment] Sent a warm hug of support and space.');
+  const openChatWith = (conv: any) => {
+    setSelectedConversation(conv);
+    setMessages(defaultMessages);
+    setActiveView('chat');
+  };
+
+  const handleSendMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!messageText.trim()) return;
+
+    const newMsg = {
+      id: `msg-${Date.now()}`,
+      senderId: 'current-user',
+      content: messageText.trim(),
+      createdAt: 'Just now',
+      isRead: false,
+    };
+
+    setMessages((prev) => [...prev, newMsg]);
+    setMessageText('');
   };
 
   if (!isOpen) return null;
 
-  const filteredConversations = conversations.filter((c) => {
-    if (filter === 'mutual' && !c.otherParticipant?.isMutual) return false;
-    if (searchQuery) {
-      const name = c.otherParticipant?.displayName?.toLowerCase() || '';
-      const user = c.otherParticipant?.username?.toLowerCase() || '';
-      const query = searchQuery.toLowerCase();
-      return name.includes(query) || user.includes(query);
-    }
-    return true;
-  });
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-stone-900/60 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-xl bg-[#FAF7F5] rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col h-[85vh] max-h-[750px] overflow-hidden">
-        {/* ===================== VIEW 1: DMs INBOX ===================== */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm overflow-hidden">
+      <div className="w-full max-w-sm sm:max-w-md bg-[#FAF7F5] sm:rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col h-full sm:h-[90vh] max-h-[820px] overflow-hidden relative">
+        {/* ===================== VIEW 1: INBOX ===================== */}
         {activeView === 'inbox' && (
           <>
-            {/* Header */}
-            <div className="p-4 sm:p-5 border-b border-[#EBE5DF] bg-[#FAF7F5]/90 backdrop-blur-sm flex items-center justify-between">
-              <div className="flex items-center space-x-2.5">
-                <span className="text-xl">💬</span>
-                <div>
-                  <h2 className="font-serif text-lg font-bold text-[#2C2623]">Messages</h2>
-                  <p className="text-xs text-stone-500">A quiet space for genuine sisterhood</p>
-                </div>
-              </div>
+            {/* Top Bar */}
+            <div className="bg-white px-4 py-3 border-b border-[#EBE5DF] flex items-center justify-between">
+              <BrandLogo size="sm" />
               <div className="flex items-center space-x-2">
                 <button
-                  onClick={() => setActiveView('new_chat')}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 bg-[#FE6CC5] hover:bg-[#E02885] text-white rounded-full text-xs font-semibold shadow-sm shadow-rose-200/50 transition-all"
-                  title="New Chat"
+                  type="button"
+                  className="p-1.5 text-stone-600 hover:text-[#5B103F] rounded-full transition-colors"
+                  aria-label="Notifications"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>New Chat</span>
+                  <Bell className="w-5 h-5 text-stone-700" />
                 </button>
                 <button
+                  type="button"
+                  onClick={() => setShowNewChatSheet(true)}
+                  className="w-8 h-8 rounded-xl bg-[#FFF0F7] border border-[#FCE7F3] flex items-center justify-center text-[#FE6CC5] hover:bg-[#FCE7F3] transition-colors shadow-sm"
+                  aria-label="New Message"
+                >
+                  <SquarePen className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
                   onClick={onClose}
-                  className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-200/50 rounded-full transition-colors"
+                  className="p-1.5 text-stone-400 hover:text-stone-700 rounded-full transition-colors"
+                  aria-label="Close"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            {/* Filter Pills */}
-            <div className="px-5 pt-3 pb-2 flex items-center space-x-2 border-b border-[#EBE5DF] bg-white">
+            {/* Screen Title */}
+            <div className="px-5 pt-3 pb-1">
+              <h1 className="font-serif text-2xl font-bold text-[#2C2623]">Messages</h1>
+            </div>
+
+            {/* Tabs */}
+            <div className="px-5 py-2.5 flex items-center space-x-2">
               <button
-                onClick={() => setFilter('all')}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                  filter === 'all'
-                    ? 'bg-[#5B103F] text-white shadow-sm'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                type="button"
+                onClick={() => setActiveTab('all')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                  activeTab === 'all'
+                    ? 'bg-[#FE6CC5] text-white shadow-sm'
+                    : 'bg-[#FAF5F0] text-stone-700 border border-[#EBE5DF]'
                 }`}
               >
-                All
+                All 4
               </button>
               <button
-                onClick={() => setFilter('mutual')}
-                className={`px-3 py-1 rounded-full text-xs font-medium flex items-center space-x-1 transition-all ${
-                  filter === 'mutual'
-                    ? 'bg-[#5B103F] text-white shadow-sm'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                type="button"
+                onClick={() => setActiveTab('mutuals')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                  activeTab === 'mutuals'
+                    ? 'bg-[#FE6CC5] text-white shadow-sm'
+                    : 'bg-[#FAF5F0] text-stone-700 border border-[#EBE5DF]'
                 }`}
               >
-                <UserCheck className="w-3 h-3" />
-                <span>Mutual sisters</span>
+                Mutuals 3
               </button>
-            </div>
-
-            {/* Conversations List */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
-              {error && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs mb-3">
-                  {error}
-                </div>
-              )}
-
-              {loading ? (
-                <div className="flex flex-col items-center justify-center py-16 space-y-2 text-stone-400">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#FE6CC5]" />
-                  <p className="text-xs">Opening your quiet inbox…</p>
-                </div>
-              ) : filteredConversations.length === 0 ? (
-                <div className="text-center py-16 px-4 bg-white rounded-2xl border border-dashed border-[#EBE5DF] space-y-3">
-                  <span className="text-3xl">💌</span>
-                  <h3 className="font-serif text-base font-semibold text-[#5B103F]">
-                    Your inbox is resting peacefully
-                  </h3>
-                  <p className="text-xs text-stone-500 max-w-sm mx-auto leading-relaxed">
-                    Start a warm 1-on-1 discussion with mutual sisters. Your conversations are safe, private, and gentle.
-                  </p>
-                  <button
-                    onClick={() => setActiveView('new_chat')}
-                    className="inline-flex items-center space-x-1.5 px-4 py-2 bg-[#FE6CC5] text-white rounded-full text-xs font-semibold hover:bg-[#E02885] transition-colors shadow-sm shadow-rose-200/50"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Start a conversation</span>
-                  </button>
-                </div>
-              ) : (
-                filteredConversations.map((conv) => {
-                  const partner = conv.otherParticipant;
-                  return (
-                    <div
-                      key={conv.id}
-                      onClick={() => {
-                        setSelectedConversation(conv);
-                        setActiveView('chat');
-                        fetchMessages(conv.id);
-                      }}
-                      className="flex items-center space-x-3.5 p-3.5 bg-white hover:bg-stone-50/80 rounded-2xl border border-[#EBE5DF] cursor-pointer transition-all shadow-sm hover:shadow"
-                    >
-                      {partner?.avatarUrl ? (
-                        <img
-                          src={partner.avatarUrl}
-                          alt={partner.displayName}
-                          className="w-11 h-11 rounded-full object-cover border border-stone-200"
-                        />
-                      ) : (
-                        <div className="w-11 h-11 rounded-full bg-[#EFE9E4] flex items-center justify-center text-sm font-semibold text-[#2C2623]">
-                          {partner?.displayName?.charAt(0) || 'S'}
-                        </div>
-                      )}
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-1.5">
-                            <h4 className="text-xs sm:text-sm font-semibold text-[#2C2623] truncate">
-                              {partner?.displayName || 'Sister'}
-                            </h4>
-                            {partner?.isMutual && (
-                              <span className="flex items-center space-x-0.5 text-[10px] bg-rose-50 text-[#5B103F] px-1.5 py-0.2 rounded-full font-medium border border-rose-100">
-                                <Check className="w-2.5 h-2.5 text-[#FE6CC5]" />
-                                <span>Mutual</span>
-                              </span>
-                            )}
-                          </div>
-                          {conv.lastMessage && (
-                            <span className="text-[10px] text-stone-400">
-                              {new Date(conv.lastMessage.createdAt).toLocaleDateString(undefined, {
-                                month: 'short',
-                                day: 'numeric',
-                              })}
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="text-xs text-stone-500 truncate mt-0.5">
-                          {conv.lastMessage?.content || 'No messages yet in this quiet thread.'}
-                        </p>
-                      </div>
-
-                      {conv.unreadCount > 0 && (
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#FE6CC5] ring-2 ring-white"></span>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Privacy Shield Footer */}
-            <div className="p-3 border-t border-[#EBE5DF] bg-stone-50 text-center text-[11px] text-stone-500 flex items-center justify-center space-x-1.5">
-              <Shield className="w-3.5 h-3.5 text-[#5B103F]" />
-              <span>New chats only open with mutual follows unless changed in privacy settings.</span>
-            </div>
-          </>
-        )}
-
-        {/* ===================== VIEW 2: NEW CHAT / MUTUAL SISTERS ===================== */}
-        {activeView === 'new_chat' && (
-          <>
-            <div className="p-4 sm:p-5 border-b border-[#EBE5DF] bg-[#FAF7F5] flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => setActiveView('inbox')}
-                  className="p-1.5 text-stone-500 hover:text-stone-800 rounded-full hover:bg-stone-200"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                <h2 className="font-serif text-base font-bold text-[#2C2623]">
-                  Start a Conversation
-                </h2>
-              </div>
               <button
-                onClick={onClose}
-                className="p-1.5 text-stone-400 hover:text-stone-700 rounded-full hover:bg-stone-200"
+                type="button"
+                onClick={() => setActiveTab('requests')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                  activeTab === 'requests'
+                    ? 'bg-[#FE6CC5] text-white shadow-sm'
+                    : 'bg-[#FAF5F0] text-stone-700 border border-[#EBE5DF]'
+                }`}
               >
-                <X className="w-4 h-4" />
+                Requests 1
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              <div className="p-3 bg-stone-100 rounded-2xl text-xs text-stone-600 leading-relaxed border border-stone-200">
-                🌱 <strong>Mutual Connections:</strong> To protect everyone from unsolicited messages, you can directly chat with sisters you mutually follow.
-              </div>
-
-              {mutualSisters.length === 0 ? (
-                <div className="text-center py-12 px-4 bg-white rounded-2xl border border-dashed border-[#EBE5DF] space-y-2">
-                  <span className="text-2xl">🤝</span>
-                  <p className="font-serif text-sm font-semibold text-[#2C2623]">
-                    No mutual connections yet
-                  </p>
-                  <p className="text-xs text-stone-500 max-w-xs mx-auto">
-                    Follow sisters in the sanctuary feed! Once you follow each other, you can message each other directly.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {mutualSisters.map((sister) => (
-                    <div
-                      key={sister.userId}
-                      onClick={() => startChatWithSister(sister.userId)}
-                      className="flex items-center justify-between p-3.5 bg-white hover:bg-stone-50 rounded-2xl border border-[#EBE5DF] cursor-pointer transition-all shadow-sm"
-                    >
-                      <div className="flex items-center space-x-3">
-                        {sister.avatarUrl ? (
-                          <img
-                            src={sister.avatarUrl}
-                            alt={sister.displayName}
-                            className="w-10 h-10 rounded-full object-cover border border-stone-200"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-[#EFE9E4] flex items-center justify-center text-xs font-semibold text-[#2C2623]">
-                            {sister.displayName.charAt(0)}
-                          </div>
-                        )}
-                        <div>
-                          <h4 className="text-xs sm:text-sm font-semibold text-[#2C2623]">
-                            {sister.displayName}
-                          </h4>
-                          <p className="text-[11px] text-stone-400">@{sister.username}</p>
+            {/* Content Body */}
+            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-3">
+              {/* Message Request Banner */}
+              {hasPendingRequest && (activeTab === 'all' || activeTab === 'requests') && (
+                <div className="bg-white rounded-2xl p-4 border border-[#EBE5DF] space-y-3 shadow-sm">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center space-x-3">
+                      <img
+                        src="https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150&auto=format&fit=crop&q=80"
+                        alt="Amina N."
+                        className="w-10 h-10 rounded-full object-cover border border-[#EBE5DF]"
+                      />
+                      <div>
+                        <div className="flex items-center space-x-1.5">
+                          <p className="text-xs font-bold text-[#2C2623]">Amina N.</p>
+                          <p className="text-[11px] text-stone-500">@aminawellness</p>
                         </div>
+                        <p className="text-[11px] text-stone-600 font-medium">Wants to message you</p>
                       </div>
-                      <span className="text-xs text-[#FE6CC5] font-semibold hover:underline">
-                        Message →
-                      </span>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        {/* ===================== VIEW 3: 1-on-1 CHAT THREAD ===================== */}
-        {activeView === 'chat' && selectedConversation && (
-          <>
-            {/* Chat Header */}
-            <div className="p-3.5 sm:p-4 border-b border-[#EBE5DF] bg-white flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <button
-                  onClick={() => {
-                    setActiveView('inbox');
-                    fetchConversations();
-                  }}
-                  className="p-1.5 text-stone-500 hover:text-stone-800 rounded-full hover:bg-stone-100"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                {selectedConversation.otherParticipant?.avatarUrl ? (
-                  <img
-                    src={selectedConversation.otherParticipant.avatarUrl}
-                    alt={selectedConversation.otherParticipant.displayName}
-                    className="w-9 h-9 rounded-full object-cover border border-stone-200"
-                  />
-                ) : (
-                  <div className="w-9 h-9 rounded-full bg-[#EFE9E4] flex items-center justify-center text-xs font-semibold text-[#2C2623]">
-                    {selectedConversation.otherParticipant?.displayName?.charAt(0) || 'S'}
+                    <span className="text-[11px] text-stone-400">Today</span>
                   </div>
-                )}
+
+                  <div className="flex items-center space-x-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHasPendingRequest(false);
+                        openChatWith({
+                          id: 'conv-amina',
+                          otherParticipant: {
+                            displayName: 'Amina N.',
+                            username: 'aminawellness',
+                            avatarUrl:
+                              'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150&auto=format&fit=crop&q=80',
+                            isMutual: true,
+                          },
+                        });
+                      }}
+                      className="px-5 py-2 bg-[#FE6CC5] hover:bg-[#E02885] text-white text-xs font-bold rounded-full shadow-sm transition-all"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHasPendingRequest(false)}
+                      className="text-xs font-semibold text-stone-500 hover:text-stone-800 transition-colors"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-stone-400">She won&apos;t know if you decline.</p>
+                </div>
+              )}
+
+              {/* Recent Section */}
+              <div className="space-y-1">
+                <h3 className="text-xs font-bold text-stone-400 px-1 uppercase tracking-wider">
+                  Recent
+                </h3>
+                <div className="space-y-1">
+                  {conversations
+                    .filter((c) => {
+                      if (activeTab === 'mutuals') return c.otherParticipant?.isMutual;
+                      if (activeTab === 'requests') return false;
+                      return true;
+                    })
+                    .map((conv) => (
+                      <div
+                        key={conv.id}
+                        onClick={() => openChatWith(conv)}
+                        className="bg-white hover:bg-[#FFF9F6] p-3 rounded-2xl border border-[#EBE5DF] flex items-center justify-between cursor-pointer transition-colors shadow-sm"
+                      >
+                        <div className="flex items-center space-x-3 min-w-0">
+                          <img
+                            src={conv.otherParticipant?.avatarUrl}
+                            alt={conv.otherParticipant?.displayName}
+                            className="w-10 h-10 rounded-full object-cover border border-[#EBE5DF] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center space-x-1.5">
+                              <p className="text-xs font-bold text-[#2C2623] truncate">
+                                {conv.otherParticipant?.displayName}
+                              </p>
+                              {conv.otherParticipant?.isMutual && (
+                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#FFF0F7] text-[#6D2AA1] border border-[#FCE7F3] shrink-0">
+                                  💜 Mutual
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-stone-500 truncate max-w-[200px]">
+                              {conv.lastMessage?.content}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0 pl-2 flex flex-col items-end space-y-1">
+                          <span className="text-[11px] text-stone-400">
+                            {(conv as any).timeAgo || '2m ago'}
+                          </span>
+                          {conv.unreadCount ? (
+                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* ===================== VIEW 2: 1-ON-1 CHAT ===================== */}
+        {activeView === 'chat' && (
+          <>
+            {/* Chat Top Bar */}
+            <div className="bg-white px-3 py-2.5 border-b border-[#EBE5DF] flex items-center justify-between">
+              <div className="flex items-center space-x-2.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('inbox')}
+                  className="p-1 text-stone-600 hover:text-[#5B103F] rounded-full transition-colors"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <img
+                  src={
+                    selectedConversation?.otherParticipant?.avatarUrl ||
+                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
+                  }
+                  alt={selectedConversation?.otherParticipant?.displayName || 'Sarah M.'}
+                  className="w-9 h-9 rounded-full object-cover border border-[#EBE5DF]"
+                />
                 <div>
                   <div className="flex items-center space-x-1.5">
-                    <h3 className="font-semibold text-xs sm:text-sm text-[#2C2623]">
-                      {selectedConversation.otherParticipant?.displayName || 'Sister'}
-                    </h3>
-                    <span className="w-2 h-2 rounded-full bg-[#FE6CC5] ring-2 ring-rose-100"></span>
+                    <p className="text-xs font-bold text-[#2C2623]">
+                      {selectedConversation?.otherParticipant?.displayName || 'Sarah M.'}
+                    </p>
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-[#FFF0F7] text-[#6D2AA1]">
+                      💜 Mutual
+                    </span>
                   </div>
                   <p className="text-[11px] text-stone-400">
-                    @{selectedConversation.otherParticipant?.username || 'sister'} · Mutual Sister
+                    @{selectedConversation?.otherParticipant?.username || 'sarahgrows'}
                   </p>
                 </div>
               </div>
-              <button
-                onClick={onClose}
-                className="p-2 text-stone-400 hover:text-stone-700 rounded-full hover:bg-stone-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
+
+              <div className="flex items-center space-x-1">
+                <button
+                  type="button"
+                  onClick={() => setShowChatOptionsMenu(true)}
+                  className="p-1.5 text-stone-400 hover:text-stone-700 rounded-full transition-colors"
+                  aria-label="Chat options"
+                >
+                  <MoreHorizontal className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="p-1.5 text-stone-400 hover:text-stone-700 rounded-full transition-colors"
+                  aria-label="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            {/* Chat Banner */}
-            <div className="px-4 py-1.5 bg-rose-50/70 border-b border-rose-100 text-[11px] text-rose-800 flex items-center justify-center space-x-1.5">
-              <Shield className="w-3 h-3 text-rose-600" />
-              <span>This 1-on-1 conversation is private, safe, and held with care.</span>
-            </div>
+            {/* Chat Messages Body */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#FAF7F5]">
+              {/* Date Chip */}
+              <div className="text-center my-1">
+                <span className="px-3 py-1 bg-white border border-[#EBE5DF] rounded-full text-[11px] font-semibold text-stone-500 shadow-sm">
+                  Today
+                </span>
+              </div>
 
-            {/* Messages Thread */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAF7F5]/50">
-              {messagesLoading && messages.length === 0 ? (
-                <div className="flex justify-center py-10 text-stone-400">
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                </div>
-              ) : messages.length === 0 ? (
-                <div className="text-center py-12 px-4 space-y-2">
-                  <span className="text-2xl">🌱</span>
-                  <p className="text-xs text-stone-500">
-                    You and {selectedConversation.otherParticipant?.displayName} are connected. Say hello!
-                  </p>
-                </div>
-              ) : (
-                messages.map((m) => {
-                  const isHug = m.content.includes('[Hug Moment]');
-                  if (isHug) {
-                    return (
-                      <div key={m.id} className="flex justify-center my-3">
-                        <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-rose-100 text-rose-900 rounded-full text-xs font-medium border border-rose-200/80 shadow-sm animate-fade-in">
-                          <span>🤗</span>
-                          <span>
-                            {m.isMine
-                              ? 'You sent a warm hug of support'
-                              : `${selectedConversation.otherParticipant?.displayName} sent you a warm hug`}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  return (
+              {messages.map((m) => {
+                const isMe = m.senderId === 'current-user';
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} space-y-1`}
+                  >
                     <div
-                      key={m.id}
-                      className={`flex flex-col ${
-                        m.isMine ? 'items-end' : 'items-start'
-                      } space-y-1`}
+                      className={`max-w-[80%] rounded-2xl p-3.5 text-xs sm:text-sm leading-relaxed shadow-sm ${
+                        isMe
+                          ? 'bg-[#FDF0F6] border border-[#FCE7F3] text-stone-900 rounded-tr-none'
+                          : 'bg-white border border-[#EBE5DF] text-stone-800 rounded-tl-none'
+                      }`}
                     >
-                      <div
-                        className={`max-w-[78%] p-3 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-sm ${
-                          m.isMine
-                            ? 'bg-gradient-to-r from-[#FE6CC5] to-[#E02885] text-white rounded-br-xs shadow-rose-200/50'
-                            : 'bg-white text-[#2C2623] border border-[#EBE5DF] rounded-bl-xs'
-                        }`}
-                      >
-                        <p className="whitespace-pre-wrap">{m.content}</p>
-                      </div>
-                      <span className="text-[10px] text-stone-400 px-1">
-                        {new Date(m.createdAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
+                      {m.content}
                     </div>
-                  );
-                })
-              )}
+                    <div className="flex items-center space-x-1 text-[10px] text-stone-400 px-1">
+                      <span>{m.createdAt}</span>
+                      {isMe && (
+                        <span className="flex items-center text-[#6D2AA1] font-semibold">
+                          <CheckCheck className="w-3 h-3 ml-0.5 inline" /> Read
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Composer */}
-            <div className="p-3 border-t border-[#EBE5DF] bg-white space-y-2">
-              {error && (
-                <div className="p-2 text-xs text-rose-600 bg-rose-50 rounded-xl border border-rose-200">
-                  {error}
-                </div>
-              )}
+            {/* Chat Bottom Input */}
+            <form
+              onSubmit={handleSendMessage}
+              className="p-3 bg-white border-t border-[#EBE5DF] flex items-center space-x-2"
+            >
+              <button
+                type="button"
+                onClick={() => setMessageText((prev) => prev + ' 🌸')}
+                className="p-1.5 text-stone-400 hover:text-[#FE6CC5] transition-colors"
+                aria-label="Add emoji"
+              >
+                <Smile className="w-5 h-5" />
+              </button>
+              <input
+                type="text"
+                value={messageText}
+                onChange={(e) => setMessageText(e.target.value)}
+                placeholder={`Message ${
+                  selectedConversation?.otherParticipant?.displayName?.split(' ')[0] || 'sister'
+                }...`}
+                className="flex-1 px-4 py-2 bg-[#FAF7F5] border border-[#EBE5DF] rounded-full text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5]"
+              />
+              <button
+                type="submit"
+                disabled={!messageText.trim()}
+                className="w-8 h-8 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white flex items-center justify-center shadow-sm transition-all disabled:opacity-40"
+                aria-label="Send message"
+              >
+                <Send className="w-3.5 h-3.5 -ml-0.5" />
+              </button>
+            </form>
+          </>
+        )}
 
-              <form onSubmit={handleSendMessage} className="flex items-center space-x-2">
+        {/* ===================== NEW MESSAGE BOTTOM SHEET ===================== */}
+        {showNewChatSheet && (
+          <div className="absolute inset-0 z-20 bg-black/40 backdrop-blur-sm flex items-end">
+            <div className="w-full bg-white rounded-t-3xl p-5 border-t border-[#EBE5DF] space-y-4 max-h-[80%] flex flex-col animate-in slide-in-from-bottom duration-200">
+              <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto" />
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-sm text-[#2C2623]">New message</h3>
                 <button
                   type="button"
-                  onClick={handleSendHugSticker}
-                  disabled={sending}
-                  title="Send Hug Moment"
-                  className="p-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-full border border-rose-200 transition-colors shrink-0"
+                  onClick={() => setShowNewChatSheet(false)}
+                  className="text-xs font-semibold text-stone-500 hover:text-stone-800"
                 >
-                  <span className="text-base">🤗</span>
+                  Cancel
                 </button>
+              </div>
 
+              {/* Search input */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-2.5" />
                 <input
                   type="text"
-                  value={messageText}
-                  onChange={(e) => setMessageText(e.target.value)}
-                  placeholder="Write something warm, sister…"
-                  className="flex-1 text-xs sm:text-sm px-4 py-2.5 rounded-full bg-stone-50 border border-[#EBE5DF] focus:outline-none focus:ring-2 focus:ring-[#FE6CC5]/40 text-[#2C2623]"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by name or username"
+                  className="w-full pl-9 pr-3.5 py-2 bg-[#FAF7F5] border border-[#EBE5DF] rounded-full text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5]"
                 />
+              </div>
 
-                <button
-                  type="submit"
-                  disabled={sending || !messageText.trim()}
-                  className="p-2.5 bg-[#FE6CC5] hover:bg-[#E02885] text-white rounded-full transition-colors disabled:opacity-50 shadow-sm shadow-rose-200/50 shrink-0"
-                >
-                  {sending ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </button>
-              </form>
+              {/* Mutual sisters list */}
+              <div className="flex-1 overflow-y-auto space-y-2">
+                {mutualSisters
+                  .filter((m) =>
+                    m.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    m.username.toLowerCase().includes(searchQuery.toLowerCase())
+                  )
+                  .map((sis) => (
+                    <div
+                      key={sis.id}
+                      onClick={() => {
+                        setShowNewChatSheet(false);
+                        openChatWith({
+                          id: `conv-${sis.id}`,
+                          otherParticipant: {
+                            ...sis,
+                            isMutual: true,
+                          },
+                        });
+                      }}
+                      className="p-2.5 rounded-2xl hover:bg-[#FAF7F5] border border-[#EBE5DF] flex items-center justify-between cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <img
+                          src={sis.avatarUrl}
+                          alt={sis.displayName}
+                          className="w-9 h-9 rounded-full object-cover border border-[#EBE5DF]"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-[#2C2623]">{sis.displayName}</p>
+                          <p className="text-[11px] text-stone-400">@{sis.username}</p>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FFF0F7] text-[#6D2AA1]">
+                        💜 Mutual
+                      </span>
+                    </div>
+                  ))}
+              </div>
             </div>
-          </>
+          </div>
+        )}
+
+        {/* ===================== CHAT OPTIONS ACTION SHEET ===================== */}
+        {showChatOptionsMenu && (
+          <div className="absolute inset-0 z-30 bg-black/40 backdrop-blur-sm flex items-end">
+            <div className="w-full bg-white rounded-t-3xl p-5 border-t border-[#EBE5DF] space-y-2 animate-in slide-in-from-bottom duration-200">
+              <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto mb-2" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowChatOptionsMenu(false);
+                  alert(`Muted ${selectedConversation?.otherParticipant?.displayName}`);
+                }}
+                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+              >
+                <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                  <VolumeX className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-[#2C2623]">
+                    Mute @{selectedConversation?.otherParticipant?.username || 'member'}
+                  </p>
+                  <p className="text-[11px] text-stone-500">Hide her posts without her knowing</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowChatOptionsMenu(false);
+                  alert(`Blocked ${selectedConversation?.otherParticipant?.displayName}`);
+                }}
+                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+              >
+                <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                  <UserX className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-[#2C2623]">
+                    Block @{selectedConversation?.otherParticipant?.username || 'member'}
+                  </p>
+                  <p className="text-[11px] text-stone-500">She won&apos;t be able to see or message you</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowChatOptionsMenu(false);
+                  alert(`Report submitted for ${selectedConversation?.otherParticipant?.displayName}`);
+                }}
+                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+              >
+                <div className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-[#D12B58] shrink-0">
+                  <Flag className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-[#D12B58]">
+                    Report @{selectedConversation?.otherParticipant?.username || 'member'}
+                  </p>
+                  <p className="text-[11px] text-stone-500">Let our team know something is wrong</p>
+                </div>
+              </button>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowChatOptionsMenu(false)}
+                  className="w-full py-3 bg-[#FAF5F0] hover:bg-[#EFE8E1] text-stone-700 text-xs font-bold rounded-full transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

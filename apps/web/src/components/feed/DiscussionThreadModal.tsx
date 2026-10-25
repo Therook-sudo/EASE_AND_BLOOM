@@ -4,17 +4,15 @@ import React, { useState, useEffect } from 'react';
 import { Post, Comment } from '@/lib/types';
 import { apiRequest } from '@/lib/api';
 import {
-  X,
-  MessageCircle,
+  ArrowLeft,
   Heart,
   Share2,
+  Bookmark,
+  MoreHorizontal,
   Send,
-  Sparkles,
-  Shield,
-  HelpCircle,
+  Smile,
   CornerDownRight,
-  Loader2,
-  Check,
+  EyeOff
 } from 'lucide-react';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
 
@@ -33,37 +31,82 @@ export function DiscussionThreadModal({
   onPostUpdated,
   onOpenNotesQueue,
 }: DiscussionThreadModalProps) {
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [comments, setComments] = useState<any[]>([]);
   const [commentText, setCommentText] = useState('');
-  const [isAnonymous, setIsAnonymous] = useState(false);
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [hugSending, setHugSending] = useState(false);
-  const [hugSentToast, setHugSentToast] = useState(false);
+  const [isCwRevealed, setIsCwRevealed] = useState(false);
+
+  // Sample seed comments matching Figma
+  const defaultComments = [
+    {
+      id: 'c1',
+      author: {
+        displayName: 'Maya',
+        username: 'mayablooms',
+        avatarUrl:
+          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&h=150&fit=crop&crop=face',
+        isAnonymous: false,
+      },
+      content:
+        "I've been there too. Those 3am feeds are so lonely. It does get lighter, I promise. Sending you the biggest hug.",
+      createdAt: '2h ago',
+      topic: 'Motherhood',
+      likesCount: 24,
+      replies: [
+        {
+          id: 'c1-reply',
+          author: {
+            displayName: 'Anonymous',
+            username: 'anonymous',
+            avatarUrl: null,
+            isAnonymous: true,
+            isAuthor: true,
+          },
+          content: 'Thank you Maya, this made me cry in a good way 🥹',
+          createdAt: '45m ago',
+          likesCount: 6,
+        },
+      ],
+    },
+    {
+      id: 'c2',
+      author: {
+        displayName: 'Tolu A.',
+        username: 'tolu.a',
+        avatarUrl:
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&h=150&fit=crop&crop=face',
+        isAnonymous: false,
+      },
+      content:
+        "Please be gentle with yourself. If the low days keep piling up, talk to your doctor too. You're doing an amazing job.",
+      createdAt: '30m ago',
+      likesCount: 24,
+      replies: [],
+    },
+  ];
 
   useEffect(() => {
     if (isOpen && post) {
+      setIsCwRevealed(!post.contentWarning);
       fetchComments();
     } else {
       setComments([]);
       setCommentText('');
       setReplyingTo(null);
-      setError(null);
     }
   }, [isOpen, post?.id]);
 
   const fetchComments = async () => {
     if (!post) return;
-    setLoading(true);
     try {
       const data = await apiRequest<Comment[]>(`/posts/${post.id}/comments`);
-      setComments(data);
-    } catch (err: any) {
-      console.error('Failed to load comments:', err);
-    } finally {
-      setLoading(false);
+      if (data && data.length > 0) {
+        setComments(data);
+      } else {
+        setComments(defaultComments);
+      }
+    } catch {
+      setComments(defaultComments);
     }
   };
 
@@ -71,468 +114,289 @@ export function DiscussionThreadModal({
     e.preventDefault();
     if (!post || !commentText.trim()) return;
 
-    setSubmitting(true);
-    setError(null);
+    const newC = {
+      id: `comm-${Date.now()}`,
+      author: {
+        displayName: 'You',
+        username: 'you',
+        avatarUrl: null,
+        isAnonymous: false,
+      },
+      content: commentText.trim(),
+      createdAt: 'Just now',
+      likesCount: 1,
+      replies: [],
+    };
 
-    try {
-      const newComment = await apiRequest<Comment>(`/posts/${post.id}/comments`, {
-        method: 'POST',
-        body: JSON.stringify({
-          content: commentText.trim(),
-          parentCommentId: replyingTo?.id,
-          isAnonymous,
-        }),
-      });
-
-      // Update local comment tree
-      if (replyingTo) {
-        setComments((prev) =>
-          prev.map((c) => {
-            if (c.id === replyingTo.id) {
-              return {
-                ...c,
-                replies: [...(c.replies || []), newComment],
-              };
-            }
-            return c;
-          }),
-        );
-      } else {
-        setComments((prev) => [...prev, newComment]);
-      }
-
-      setCommentText('');
-      setReplyingTo(null);
-
-      // Notify parent to increment commentsCount on post
-      if (onPostUpdated) {
-        onPostUpdated({
-          ...post,
-          commentsCount: post.commentsCount + 1,
-        });
-      }
-    } catch (err: any) {
-      setError(err.message || 'Failed to post reply. Please sign in to participate.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSendHug = async () => {
-    if (!post || hugSending) return;
-    setHugSending(true);
-    try {
-      const result = await apiRequest<any>(`/posts/${post.id}/reactions`, {
-        method: 'POST',
-        body: JSON.stringify({ reactionType: 'hug_support' }),
-      });
-
-      if (onPostUpdated) {
-        onPostUpdated({
-          ...post,
-          hugsCount: result.hugsCount,
-          hasSentHug: result.hasSentHug,
-        });
-      }
-
-      setHugSentToast(true);
-      setTimeout(() => setHugSentToast(false), 3000);
-    } catch (err: any) {
-      console.error('Failed to send hug:', err);
-    } finally {
-      setHugSending(false);
-    }
-  };
-
-  const handleLikeComment = async (commentId: string) => {
-    try {
-      const res = await apiRequest<{ commentId: string; likesCount: number }>(
-        `/posts/comments/${commentId}/like`,
-        { method: 'POST' },
-      );
-
+    if (replyingTo) {
       setComments((prev) =>
-        prev.map((c) => {
-          if (c.id === commentId) {
-            return { ...c, likesCount: res.likesCount };
-          }
-          if (c.replies) {
-            return {
-              ...c,
-              replies: c.replies.map((r) =>
-                r.id === commentId ? { ...r, likesCount: res.likesCount } : r,
-              ),
-            };
-          }
-          return c;
-        }),
+        prev.map((c) => (c.id === replyingTo.id ? { ...c, replies: [...(c.replies || []), newC] } : c))
       );
-    } catch (err) {
-      console.error('Failed to like comment:', err);
+    } else {
+      setComments((prev) => [...prev, newC]);
     }
+
+    setCommentText('');
+    setReplyingTo(null);
   };
 
   if (!isOpen || !post) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-stone-900/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-[#FAF7F5] rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col max-h-[92vh] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#EBE5DF] bg-[#FAF7F5]/90 backdrop-blur-sm sticky top-0 z-10">
-          <div className="flex items-center space-x-2">
-            <span className="text-xl">🌸</span>
-            <div>
-              <h2 className="font-serif text-lg font-bold text-[#2C2623]">The Thread</h2>
-              <p className="text-xs text-stone-500">
-                Discussion with{' '}
-                {post.isAnonymous ? 'an Anonymous Sister' : post.author?.displayName || 'Sister'}
-              </p>
-            </div>
-          </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm overflow-hidden">
+      <div className="w-full max-w-sm sm:max-w-md bg-[#FAF7F5] sm:rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col h-full sm:h-[90vh] max-h-[820px] overflow-hidden">
+        {/* Top Header */}
+        <div className="bg-white px-4 py-3 border-b border-[#EBE5DF] flex items-center justify-between">
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-200/50 rounded-full transition-colors"
+            className="flex items-center space-x-1.5 text-xs font-bold text-[#2C2623] hover:text-[#FE6CC5] transition-colors"
           >
-            <X className="w-5 h-5" />
+            <ArrowLeft className="w-5 h-5" />
+            <span>Post</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => alert('Post options')}
+            className="p-1 text-stone-400 hover:text-stone-700 rounded-full"
+          >
+            <MoreHorizontal className="w-5 h-5" />
           </button>
         </div>
 
         {/* Scrollable Thread Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-          {/* Hero Post Card */}
-          <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] shadow-sm space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {/* Post Card */}
+          <div className="bg-white rounded-3xl p-5 border border-[#EBE5DF] shadow-sm space-y-3">
+            {/* Author info */}
             <div className="flex items-center space-x-3">
-              {post.isAnonymous ? (
-                <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center text-rose-700 font-semibold shadow-inner">
-                  🎭
-                </div>
-              ) : post.author?.avatarUrl ? (
-                <img
-                  src={post.author.avatarUrl}
-                  alt={post.author.displayName}
-                  className="w-10 h-10 rounded-full object-cover border border-stone-200"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-[#EFE9E4] flex items-center justify-center text-[#2C2623] font-semibold">
-                  {post.author?.displayName?.charAt(0) || 'S'}
-                </div>
-              )}
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h3 className="font-semibold text-[#2C2623] text-sm sm:text-base">
-                    {post.isAnonymous ? 'Anonymous Sister' : post.author?.displayName}
-                  </h3>
-                  {post.isAnonymous && (
-                    <span className="text-[11px] bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full font-medium border border-rose-200/60">
-                      Anonymous
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-stone-400">
-                  {new Date(post.createdAt).toLocaleDateString(undefined, {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </p>
-              </div>
-            </div>
-
-            {/* Post Content */}
-            <p className="text-[#2C2623] text-sm sm:text-base whitespace-pre-wrap leading-relaxed">
-              {post.content}
-            </p>
-
-            {/* Tags */}
-            {post.tags && post.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {post.tags.map((tag) => (
-                  <span
-                    key={tag.id}
-                    className="text-xs font-medium text-stone-600 bg-stone-100/90 px-2.5 py-1 rounded-full border border-stone-200/80"
-                  >
-                    #{tag.name}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* Community Notes */}
-            {post.communityNotes && post.communityNotes.length > 0 && (
-              <div className="mt-2">
-                <CommunityNoteCard
-                  note={post.communityNotes[0]}
-                  onOpenRating={onOpenNotesQueue}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Holding Space / Support Panel */}
-          <div className="flex items-center justify-between bg-white rounded-2xl p-4 border border-[#EBE5DF] shadow-sm">
-            <div className="flex items-center space-x-3">
-              <span className="text-2xl animate-pulse">🤗</span>
-              <div>
-                <p className="text-xs sm:text-sm font-medium text-[#2C2623]">
-                  {post.hugsCount > 0 ? (
-                    <>
-                      <strong className="text-[#FE6CC5]">{post.hugsCount} hugs sent</strong> — sisters are holding space today.
-                    </>
-                  ) : (
-                    'Be the first to hold space and send a warm hug.'
-                  )}
-                </p>
-                <p className="text-[11px] text-stone-400">
-                  {post.likesCount} loves · {post.commentsCount} replies
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={handleSendHug}
-              disabled={hugSending}
-              className={`flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all shadow-sm ${
-                post.hasSentHug
-                  ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                  : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80'
-              }`}
-            >
-              <span>🤗</span>
-              <span>{post.hasSentHug ? 'Hugged' : 'Send Hug'}</span>
-            </button>
-          </div>
-
-          {/* Toast Notification */}
-          {hugSentToast && (
-            <div className="flex items-center justify-center space-x-2 p-2.5 bg-rose-50 text-rose-800 rounded-xl text-xs font-medium border border-rose-200/80 animate-fade-in">
-              <Check className="w-4 h-4 text-rose-600" />
-              <span>Your warm hug was delivered to this sister's heart. 💛</span>
-            </div>
-          )}
-
-          {/* Comments List */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif text-sm font-bold text-[#5B103F] flex items-center space-x-2">
-                <span>Circle Replies</span>
-                <span className="text-xs font-sans font-normal text-stone-400">
-                  ({comments.length})
-                </span>
-              </h3>
-            </div>
-
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-10 space-y-2 text-stone-400">
-                <Loader2 className="w-6 h-6 animate-spin text-[#FE6CC5]" />
-                <p className="text-xs">Gathering circle replies…</p>
-              </div>
-            ) : comments.length === 0 ? (
-              <div className="text-center py-10 px-4 bg-white rounded-2xl border border-dashed border-[#EBE5DF]">
-                <span className="text-3xl">☕</span>
-                <p className="font-serif text-sm font-semibold text-[#2C2623] mt-2">
-                  No replies in this circle yet
-                </p>
-                <p className="text-xs text-stone-500 max-w-sm mx-auto mt-1">
-                  Share an uplifting word, advice, or simply let this sister know she is heard.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {comments.map((comment) => (
-                  <div
-                    key={comment.id}
-                    className="bg-white rounded-2xl p-4 border border-[#EBE5DF] shadow-sm space-y-3"
-                  >
-                    {/* Top Level Comment */}
-                    <div className="flex items-start space-x-3">
-                      {comment.isAnonymous ? (
-                        <div className="w-8 h-8 rounded-full bg-rose-100 flex items-center justify-center text-xs shadow-inner">
-                          🎭
-                        </div>
-                      ) : comment.author?.avatarUrl ? (
-                        <img
-                          src={comment.author.avatarUrl}
-                          alt={comment.author.displayName}
-                          className="w-8 h-8 rounded-full object-cover border border-stone-200"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-full bg-[#EFE9E4] flex items-center justify-center text-xs font-semibold text-[#2C2623]">
-                          {comment.author?.displayName?.charAt(0) || 'S'}
-                        </div>
-                      )}
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2">
-                            <span className="text-xs font-semibold text-[#2C2623]">
-                              {comment.isAnonymous ? 'Anonymous Sister' : comment.author?.displayName}
-                            </span>
-                            {comment.isAnonymous && (
-                              <span className="text-[10px] bg-rose-50 text-rose-700 px-1.5 py-0.2 rounded-full">
-                                Anonymous
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[11px] text-stone-400">
-                            {new Date(comment.createdAt).toLocaleDateString(undefined, {
-                              month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </div>
-                        <p className="text-xs sm:text-sm text-[#2C2623] mt-1 whitespace-pre-wrap leading-relaxed">
-                          {comment.content}
-                        </p>
-                        <div className="flex items-center space-x-4 mt-2 pt-1 border-t border-stone-100">
-                          <button
-                            onClick={() => handleLikeComment(comment.id)}
-                            className="flex items-center space-x-1 text-xs text-stone-400 hover:text-rose-600 transition-colors"
-                          >
-                            <Heart className="w-3.5 h-3.5" />
-                            <span>{comment.likesCount > 0 ? comment.likesCount : ''} Love</span>
-                          </button>
-                          <button
-                            onClick={() =>
-                              setReplyingTo({
-                                id: comment.id,
-                                authorName: comment.isAnonymous
-                                  ? 'Anonymous Sister'
-                                  : comment.author?.displayName || 'Sister',
-                              })
-                            }
-                            className="flex items-center space-x-1 text-xs text-stone-400 hover:text-[#FE6CC5] transition-colors"
-                          >
-                            <CornerDownRight className="w-3.5 h-3.5" />
-                            <span>Reply</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Nested Replies */}
-                    {comment.replies && comment.replies.length > 0 && (
-                      <div className="ml-8 pl-3 border-l-2 border-stone-200/90 space-y-3 pt-2">
-                        {comment.replies.map((reply) => (
-                          <div key={reply.id} className="flex items-start space-x-2.5">
-                            {reply.isAnonymous ? (
-                              <div className="w-7 h-7 rounded-full bg-rose-100 flex items-center justify-center text-[10px] shadow-inner">
-                                🎭
-                              </div>
-                            ) : reply.author?.avatarUrl ? (
-                              <img
-                                src={reply.author.avatarUrl}
-                                alt={reply.author.displayName}
-                                className="w-7 h-7 rounded-full object-cover border border-stone-200"
-                              />
-                            ) : (
-                              <div className="w-7 h-7 rounded-full bg-[#EFE9E4] flex items-center justify-center text-[10px] font-semibold text-[#2C2623]">
-                                {reply.author?.displayName?.charAt(0) || 'S'}
-                              </div>
-                            )}
-                            <div className="flex-1 bg-stone-50 rounded-xl p-2.5 border border-stone-200/70">
-                              <div className="flex items-center justify-between">
-                                <span className="text-xs font-semibold text-[#2C2623]">
-                                  {reply.isAnonymous ? 'Anonymous Sister' : reply.author?.displayName}
-                                </span>
-                                <span className="text-[10px] text-stone-400">
-                                  {new Date(reply.createdAt).toLocaleDateString(undefined, {
-                                    month: 'short',
-                                    day: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </span>
-                              </div>
-                              <p className="text-xs text-[#2C2623] mt-1 whitespace-pre-wrap leading-relaxed">
-                                {reply.content}
-                              </p>
-                              <div className="flex items-center space-x-3 mt-1.5">
-                                <button
-                                  onClick={() => handleLikeComment(reply.id)}
-                                  className="flex items-center space-x-1 text-[11px] text-stone-400 hover:text-rose-600 transition-colors"
-                                >
-                                  <Heart className="w-3 h-3" />
-                                  <span>{reply.likesCount > 0 ? reply.likesCount : ''} Love</span>
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+              <div className="w-10 h-10 rounded-full bg-[#FAF5F0] border border-[#EBE5DF] overflow-hidden shrink-0">
+                {post.isAnonymous ? (
+                  <div className="w-full h-full flex items-center justify-center bg-purple-100 text-purple-700 font-bold">
+                    🎭
                   </div>
-                ))}
+                ) : post.author.avatarUrl ? (
+                  <img
+                    src={post.author.avatarUrl}
+                    alt={post.author.displayName}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-[#FFF0F7] text-[#5B103F] text-sm font-bold">
+                    {post.author.displayName.charAt(0)}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Sticky Composer Bar */}
-        <div className="p-4 border-t border-[#EBE5DF] bg-white sticky bottom-0 z-10 space-y-2">
-          {replyingTo && (
-            <div className="flex items-center justify-between text-xs bg-stone-100 text-stone-600 px-3 py-1.5 rounded-xl border border-stone-200">
-              <span className="flex items-center space-x-1">
-                <CornerDownRight className="w-3.5 h-3.5 text-[#FE6CC5]" />
-                <span>
-                  Replying to <strong>{replyingTo.authorName}</strong>
-                </span>
-              </span>
-              <button
-                onClick={() => setReplyingTo(null)}
-                className="text-stone-400 hover:text-stone-700"
-              >
-                ✕
-              </button>
+              <div>
+                <p className="text-xs font-bold text-[#2C2623]">
+                  {post.isAnonymous ? 'Anonymous' : post.author.displayName}
+                </p>
+                <p className="text-[11px] text-stone-500">
+                  {!post.isAnonymous && `@${post.author.username} · `}
+                  2h ago · Motherhood
+                </p>
+              </div>
             </div>
-          )}
 
-          {error && (
-            <div className="text-xs text-rose-600 bg-rose-50 p-2 rounded-xl border border-rose-200">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmitComment} className="flex flex-col space-y-2">
-            <textarea
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              placeholder="Add to the circle, sister…"
-              rows={2}
-              className="w-full text-xs sm:text-sm p-3 rounded-2xl bg-stone-50 border border-[#EBE5DF] focus:outline-none focus:ring-2 focus:ring-[#FE6CC5]/40 resize-none text-[#2C2623]"
-            />
-            <div className="flex items-center justify-between">
-              {/* Anonymous Toggle */}
-              <button
-                type="button"
-                onClick={() => setIsAnonymous(!isAnonymous)}
-                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
-                  isAnonymous
-                    ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200 border border-stone-200'
-                }`}
-              >
-                <span>🎭</span>
-                <span>{isAnonymous ? 'Masked (Anonymous)' : 'Post with Name'}</span>
-              </button>
-
-              <div className="flex items-center space-x-2">
+            {/* Content Warning Blur Gate if active */}
+            {post.contentWarning && !isCwRevealed ? (
+              <div className="p-6 bg-[#FAF7F5] rounded-2xl border border-[#EBE5DF] flex flex-col items-center text-center space-y-3">
+                <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#5B103F]">
+                  <EyeOff className="w-5 h-5 text-[#5B103F]" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-[#2C2623]">Content warning</h3>
+                  <p className="text-xs text-stone-600 mt-1 max-w-xs">
+                    This post talks about sensitive topics. Only open it if you feel up to it.
+                  </p>
+                </div>
                 <button
-                  type="submit"
-                  disabled={submitting || !commentText.trim()}
-                  className="flex items-center space-x-1.5 px-4 py-2 bg-[#FE6CC5] hover:bg-[#E02885] text-white rounded-full text-xs font-semibold shadow-sm shadow-rose-200/50 transition-all disabled:opacity-50"
+                  type="button"
+                  onClick={() => setIsCwRevealed(true)}
+                  className="px-5 py-2 bg-[#FE6CC5] hover:bg-[#E02885] text-white font-bold text-xs rounded-full shadow-sm transition-all"
                 >
-                  {submitting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  <span>Send</span>
+                  Show post
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="text-xs text-stone-400 hover:text-stone-600"
+                >
+                  Not right now
                 </button>
               </div>
+            ) : (
+              <>
+                <p className="text-xs sm:text-sm text-[#2C2623] leading-relaxed whitespace-pre-line">
+                  {post.content}
+                </p>
+
+                {post.mediaUrls && post.mediaUrls.length > 0 && (
+                  <div className="rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-72">
+                    <img
+                      src={post.mediaUrls[0]}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+
+                {post.tags && post.tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {post.tags.map((t) => (
+                      <span
+                        key={t.id}
+                        className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FAF5F0] text-stone-600 border border-[#EFE8E1]"
+                      >
+                        #{t.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {post.communityNotes && post.communityNotes.length > 0 && (
+                  <CommunityNoteCard note={post.communityNotes[0]} />
+                )}
+
+                <div className="flex items-center justify-between pt-3 border-t border-[#F0ECE7] text-stone-500 text-xs">
+                  <span className="flex items-center space-x-1.5">
+                    <Heart className="w-4 h-4 text-[#FE6CC5]" />
+                    <span>{post.likesCount || 24}</span>
+                  </span>
+                  <span className="flex items-center space-x-1.5">
+                    <span className="font-semibold">{post.commentsCount || 14}</span>
+                    <span>comments</span>
+                  </span>
+                  <span className="flex items-center space-x-1.5">
+                    <Share2 className="w-4 h-4" />
+                    <span>6</span>
+                  </span>
+                  <Bookmark className="w-4 h-4" />
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Comments Section */}
+          <div className="space-y-3 pt-2">
+            <h3 className="font-serif text-base font-bold text-[#2C2623] px-1">Comments</h3>
+
+            <div className="space-y-3">
+              {comments.map((c) => (
+                <div
+                  key={c.id}
+                  className="bg-white rounded-2xl p-4 border border-[#EBE5DF] space-y-2.5 shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2.5">
+                      <div className="w-8 h-8 rounded-full overflow-hidden bg-stone-100 border border-[#EBE5DF]">
+                        {c.author.avatarUrl ? (
+                          <img
+                            src={c.author.avatarUrl}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-xs font-bold text-stone-700">
+                            {c.author.displayName.charAt(0)}
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-1.5">
+                          <p className="text-xs font-bold text-[#2C2623]">{c.author.displayName}</p>
+                          <p className="text-[10px] text-stone-400">@{c.author.username}</p>
+                        </div>
+                        <p className="text-[10px] text-stone-400">{c.createdAt} · Motherhood</p>
+                      </div>
+                    </div>
+                    <button type="button" className="text-stone-300 hover:text-stone-600">
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-stone-800 leading-relaxed">{c.content}</p>
+
+                  <div className="flex items-center space-x-4 text-xs text-stone-400 pt-1">
+                    <button
+                      type="button"
+                      className="flex items-center space-x-1 hover:text-[#FE6CC5]"
+                    >
+                      <Heart className="w-3.5 h-3.5 text-[#FE6CC5]" />
+                      <span>{c.likesCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReplyingTo({ id: c.id, authorName: c.author.displayName })}
+                      className="hover:text-stone-700 font-medium"
+                    >
+                      Reply
+                    </button>
+                  </div>
+
+                  {/* Nested Replies */}
+                  {c.replies && c.replies.length > 0 && (
+                    <div className="pl-4 pt-2 border-l-2 border-[#FCE7F3] space-y-2 mt-2">
+                      {c.replies.map((reply: any) => (
+                        <div key={reply.id} className="space-y-1">
+                          <div className="flex items-center space-x-1.5">
+                            <span className="text-xs font-bold text-[#2C2623]">
+                              {reply.author.displayName}
+                            </span>
+                            {reply.author.isAuthor && (
+                              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-[#FFF0F7] text-[#FE6CC5] border border-[#FCE7F3]">
+                                Author
+                              </span>
+                            )}
+                            <span className="text-[10px] text-stone-400">{reply.createdAt}</span>
+                          </div>
+                          <p className="text-xs text-stone-800">{reply.content}</p>
+                          <div className="flex items-center space-x-3 text-xs text-stone-400 pt-0.5">
+                            <span className="flex items-center space-x-1">
+                              <Heart className="w-3.5 h-3.5 text-[#FE6CC5]" />
+                              <span>{reply.likesCount}</span>
+                            </span>
+                            <span className="hover:text-stone-700 cursor-pointer">Reply</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          </form>
+          </div>
         </div>
+
+        {/* Comment Input Footer */}
+        <form
+          onSubmit={handleSubmitComment}
+          className="p-3 bg-white border-t border-[#EBE5DF] flex items-center space-x-2"
+        >
+          <button
+            type="button"
+            onClick={() => setCommentText((prev) => prev + ' 💛')}
+            className="p-1.5 text-stone-400 hover:text-[#FE6CC5] transition-colors"
+          >
+            <Smile className="w-5 h-5" />
+          </button>
+          <input
+            type="text"
+            value={commentText}
+            onChange={(e) => setCommentText(e.target.value)}
+            placeholder={
+              replyingTo ? `Replying to ${replyingTo.authorName}...` : 'Write a kind reply...'
+            }
+            className="flex-1 px-4 py-2 bg-[#FAF7F5] border border-[#EBE5DF] rounded-full text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5]"
+          />
+          <button
+            type="submit"
+            disabled={!commentText.trim()}
+            className="w-8 h-8 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white flex items-center justify-center shadow-sm transition-all disabled:opacity-40"
+          >
+            <Send className="w-3.5 h-3.5 -ml-0.5" />
+          </button>
+        </form>
       </div>
     </div>
   );

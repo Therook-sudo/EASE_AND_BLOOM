@@ -84,6 +84,7 @@ export interface Post {
   hugsCount: number;
   commentsCount: number;
   bookmarksCount: number;
+  sharesCount?: number;
   hasLiked?: boolean;
   hasSentHug?: boolean;
   hasBookmarked?: boolean;
