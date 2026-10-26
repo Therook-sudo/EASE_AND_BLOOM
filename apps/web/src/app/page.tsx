@@ -379,34 +379,21 @@ export default function HomeFeed() {
       <div className="w-full max-w-lg mx-auto bg-white min-h-screen border-x border-[#EBE5DF] flex flex-col shadow-sm pb-24">
         {/* Top Header */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
-          <BrandLogo size="sm" />
+          <BrandLogo variant="header" />
 
-          <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              onClick={() => alert('All caught up! No new notifications right now.')}
-              className="p-2 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors"
-              aria-label="Notifications"
-            >
-              <Bell className="w-5 h-5 text-stone-700" />
-            </button>
-
-            {isAuthenticated && (
-              <button
-                type="button"
-                onClick={() => setIsSettingsOpen(true)}
-                className="p-2 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors"
-                aria-label="Account Settings"
-              >
-                <SettingsIcon className="w-5 h-5 text-stone-700" />
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => alert('All caught up! No new notifications right now.')}
+            className="p-1.5 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors"
+            aria-label="Notifications"
+          >
+            <Bell className="w-5 h-5 text-stone-700" />
+          </button>
         </header>
 
         {/* Heading: Your Feed */}
         <div className="px-5 pt-4 pb-2">
-          <h1 className="font-serif text-2xl font-bold text-[#2C2623] tracking-tight">
+          <h1 className="font-sans font-bold text-2xl sm:text-3xl text-[#1A1A1A] tracking-tight">
             Your feed
           </h1>
         </div>

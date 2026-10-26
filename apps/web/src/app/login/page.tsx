@@ -40,7 +40,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm sm:max-w-md bg-white rounded-3xl p-6 sm:p-8 shadow-xl border border-[#EBE5DF]">
         {/* Brand Header */}
         <div className="text-center pt-2 pb-5">
-          <BrandLogo size="md" />
+          <BrandLogo variant="auth" />
         </div>
 
         {/* Tab Switcher */}

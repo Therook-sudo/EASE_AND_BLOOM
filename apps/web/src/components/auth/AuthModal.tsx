@@ -81,7 +81,7 @@ export default function AuthModal() {
 
         {/* Brand Logo & Subtitle */}
         <div className="text-center pt-2 pb-4">
-          <BrandLogo size="md" />
+          <BrandLogo variant="auth" />
         </div>
 
         {/* Tab Switcher (Cream pill) */}
