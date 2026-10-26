@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { AppProviders } from '../components/providers/AppProviders';
 
 export const metadata: Metadata = {
   title: "Ease & Bloom — Women's Wellness Sanctuary",
@@ -39,7 +40,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="min-h-screen bg-bloom-bg text-bloom-text dark:bg-bloom-dark dark:text-bloom-darkText antialiased">
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

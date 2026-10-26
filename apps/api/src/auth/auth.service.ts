@@ -1,8 +1,10 @@
 import { Injectable, UnauthorizedException, ConflictException, BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { OAuth2Client } from 'google-auth-library';
 import * as bcrypt from 'bcryptjs';
 
 export interface QuizQuestion {
@@ -21,6 +23,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
   ) {}
 
   private readonly quizQuestions: QuizQuestion[] = [
@@ -117,6 +120,108 @@ export class AuthService {
     const token = this.generateToken(user);
     return {
       message: 'Welcome back to your sanctuary.',
+      user: this.sanitizeUser(user),
+      token,
+    };
+  }
+
+  async googleAuth(credential: string, fallbackProfile?: { displayName?: string; avatarUrl?: string }) {
+    let email: string | undefined;
+    let name: string | undefined = fallbackProfile?.displayName;
+    let picture: string | null = fallbackProfile?.avatarUrl || null;
+
+    const googleClientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
+
+    // 1. Try ID Token verification if it contains 3 segments (JWT format)
+    if (credential.includes('.') && credential.split('.').length === 3) {
+      try {
+        const client = new OAuth2Client(googleClientId);
+        const ticket = await client.verifyIdToken({
+          idToken: credential,
+          audience: googleClientId || undefined,
+        });
+        const payload = ticket.getPayload();
+        if (payload?.email) {
+          email = payload.email.toLowerCase();
+          name = payload.name || name;
+          picture = payload.picture || picture;
+        }
+      } catch (err) {
+        // Fallback: If verification fails due to audience or token format, attempt userinfo
+      }
+    }
+
+    // 2. If email still not extracted, check Google UserInfo endpoint (works with access tokens)
+    if (!email) {
+      try {
+        const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${credential}` },
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.email) {
+            email = data.email.toLowerCase();
+            name = data.name || name;
+            picture = data.picture || picture;
+          }
+        }
+      } catch (err) {
+        // Continue
+      }
+    }
+
+    if (!email) {
+      throw new UnauthorizedException('Could not verify your Google credentials. Please try again.');
+    }
+
+    // 3. Find existing user
+    let user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { profile: true },
+    });
+
+    if (!user) {
+      // 4. Create new user & profile
+      const salt = await bcrypt.genSalt(10);
+      const passwordHash = await bcrypt.hash(`google-oauth-${Date.now()}-${Math.random()}`, salt);
+
+      // Generate a clean username from email or name
+      let baseUsername = (email.split('@')[0] || name?.toLowerCase() || 'sister')
+        .replace(/[^a-z0-9_]/gi, '')
+        .toLowerCase()
+        .slice(0, 15);
+      if (!baseUsername) baseUsername = 'sister';
+
+      let uniqueUsername = baseUsername;
+      let counter = 1;
+      while (await this.prisma.profile.findUnique({ where: { username: uniqueUsername } })) {
+        uniqueUsername = `${baseUsername.slice(0, 10)}_${Math.floor(1000 + Math.random() * 9000)}`;
+        counter++;
+        if (counter > 5) break;
+      }
+
+      user = await this.prisma.user.create({
+        data: {
+          email,
+          passwordHash,
+          quizVerified: true,
+          quizCompletedAt: new Date(),
+          profile: {
+            create: {
+              username: uniqueUsername,
+              displayName: name || 'Sister',
+              avatarUrl: picture,
+              bio: 'Member of the Ease & Bloom sanctuary 🌸',
+            },
+          },
+        },
+        include: { profile: true },
+      });
+    }
+
+    const token = this.generateToken(user);
+    return {
+      message: 'Signed in successfully with Google!',
       user: this.sanitizeUser(user),
       token,
     };
