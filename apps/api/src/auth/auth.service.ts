@@ -227,6 +227,10 @@ export class AuthService {
     };
   }
 
+  getGoogleClientId(): string {
+    return this.configService.get<string>('GOOGLE_CLIENT_ID') || '';
+  }
+
   getQuizQuestions() {
     // Return questions without revealing the key answer flag to client
     return this.quizQuestions.map((q) => ({

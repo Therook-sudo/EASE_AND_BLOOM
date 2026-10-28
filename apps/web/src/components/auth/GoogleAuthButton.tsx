@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useGoogleLogin } from '@react-oauth/google';
+import { useGoogleLogin, useGoogleOAuth } from '@react-oauth/google';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 
@@ -14,6 +14,7 @@ interface Props {
 export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) {
   const { setAuth } = useAuthStore();
   const [loading, setLoading] = useState(false);
+  const { clientId } = useGoogleOAuth();
 
   const googleLogin = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
@@ -40,10 +41,9 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
   });
 
   const handleClick = () => {
-    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
     if (!clientId || clientId.includes('dummy')) {
       alert(
-        'Google Sign-In is configured in the code! To test live Google login, please provide your GOOGLE_CLIENT_ID from console.cloud.google.com.'
+        'Google Sign-In is configured in the codebase! Please add GOOGLE_CLIENT_ID to your server environment (.env).'
       );
       return;
     }

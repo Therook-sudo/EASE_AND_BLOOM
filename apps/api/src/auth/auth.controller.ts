@@ -36,6 +36,12 @@ export class AuthController {
     return this.authService.googleAuth(dto.credential, dto.profile);
   }
 
+  @Get('google/client-id')
+  @ApiOperation({ summary: 'Retrieve public Google OAuth Client ID for frontend login' })
+  getGoogleClientId() {
+    return { clientId: this.authService.getGoogleClientId() };
+  }
+
   @Get('quiz-questions')
   @ApiOperation({ summary: 'Retrieve the 3 This-or-That soft verification questions' })
   getQuizQuestions() {
