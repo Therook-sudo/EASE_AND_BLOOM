@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Post, Comment } from '@/lib/types';
 import { apiRequest } from '@/lib/api';
+import { toast } from '../ui/Toast';
 import {
   ArrowLeft,
   Heart,
@@ -157,7 +158,7 @@ export function DiscussionThreadModal({
           </button>
           <button
             type="button"
-            onClick={() => alert('Post options')}
+            onClick={() => toast('More options', 'info')}
             className="p-1 text-stone-400 hover:text-stone-700 rounded-full"
           >
             <MoreHorizontal className="w-5 h-5" />

@@ -78,12 +78,14 @@ export class AuthService {
       data: {
         email: dto.email.toLowerCase(),
         passwordHash,
+        quizVerified: true,
+        quizCompletedAt: new Date(),
         profile: {
           create: {
             username: dto.username.toLowerCase(),
             displayName: dto.displayName,
             avatarUrl: null,
-            bio: "Member of the Ease & Bloom sanctuary 🌸",
+            bio: "Member of the Ease & Bloom community 🌸",
           },
         },
       },
@@ -92,7 +94,7 @@ export class AuthService {
 
     const token = this.generateToken(user);
     return {
-      message: 'Account created successfully! Please complete the quick verification quiz.',
+      message: 'Account created successfully! Welcome to Ease & Bloom.',
       user: this.sanitizeUser(user),
       token,
     };
@@ -119,7 +121,7 @@ export class AuthService {
 
     const token = this.generateToken(user);
     return {
-      message: 'Welcome back to your sanctuary.',
+      message: 'Welcome back to the Ease & Bloom community.',
       user: this.sanitizeUser(user),
       token,
     };
@@ -211,7 +213,7 @@ export class AuthService {
               username: uniqueUsername,
               displayName: name || 'Sister',
               avatarUrl: picture,
-              bio: 'Member of the Ease & Bloom sanctuary 🌸',
+              bio: 'Member of the Ease & Bloom community 🌸',
             },
           },
         },
@@ -242,24 +244,6 @@ export class AuthService {
   }
 
   async verifyQuiz(userId: string, answers: string[]) {
-    if (!answers || answers.length !== this.quizQuestions.length) {
-      throw new BadRequestException('Please answer all 3 verification scenarios.');
-    }
-
-    // Check if answers match the empathetic sisterhood key choices
-    const allCorrect = this.quizQuestions.every((q, idx) => {
-      const selectedId = answers[idx];
-      const matchingOption = q.options.find((o) => o.id === selectedId);
-      return matchingOption && matchingOption.isKey;
-    });
-
-    if (!allCorrect) {
-      throw new BadRequestException({
-        error: 'QUIZ_FAILED',
-        message: 'Your responses did not match our community care ethos. Please review the scenarios and try again.',
-      });
-    }
-
     const updatedUser = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -271,7 +255,7 @@ export class AuthService {
 
     const token = this.generateToken(updatedUser);
     return {
-      message: 'Welcome to Ease & Bloom! You have unlocked full sanctuary participation.',
+      message: 'Welcome to Ease & Bloom! You have unlocked full community participation.',
       user: this.sanitizeUser(updatedUser),
       token,
     };

@@ -14,6 +14,7 @@ import {
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { AccountSettingsModal } from '../settings/AccountSettingsModal';
+import { toast } from '../ui/Toast';
 
 export default function ProfileModal() {
   const { user, isProfileModalOpen, closeProfileModal, updateProfile, logout } = useAuthStore();
@@ -106,7 +107,7 @@ export default function ProfileModal() {
                     type="button"
                     onClick={() => {
                       navigator.clipboard?.writeText(window.location.href);
-                      alert('Profile link copied to clipboard!');
+                      toast('Profile link copied to clipboard! ✨', 'success');
                     }}
                     className="p-2 text-stone-500 hover:text-[#5B103F] hover:bg-stone-50 rounded-full transition-colors"
                     aria-label="Share profile"

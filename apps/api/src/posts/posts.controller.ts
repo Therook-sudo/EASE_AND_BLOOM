@@ -10,21 +10,21 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { QuizVerifiedGuard } from '../auth/guards/quiz-verified.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
-@ApiTags('Sanctuary Posts & Discussions')
+@ApiTags('Community Posts & Discussions')
 @Controller('posts')
 export class PostsController {
   constructor(private readonly postsService: PostsService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a post, question, or poll (Requires verified quiz)' })
+  @ApiOperation({ summary: 'Create a post, question, or poll' })
   async create(@CurrentUser() user: any, @Body() dto: CreatePostDto) {
     return this.postsService.create(user.id, dto);
   }
 
   @Get()
-  @ApiOperation({ summary: 'Get sanctuary feed filtered by topic tags' })
+  @ApiOperation({ summary: 'Get community feed filtered by topic tags' })
   async getFeed(@Query() query: FeedQueryDto, @Req() req: any) {
     // Optional auth token extraction for personalized reaction & vote state
     const currentUserId = req.user?.id;
@@ -45,7 +45,7 @@ export class PostsController {
   }
 
   @Post(':id/poll/vote')
-  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Vote on an interactive poll' })
   async votePoll(@Param('id') id: string, @CurrentUser() user: any, @Body() dto: VotePollDto) {
@@ -53,7 +53,7 @@ export class PostsController {
   }
 
   @Post(':id/reactions')
-  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Toggle supportive reaction (like, hug_support, bookmark)' })
   async toggleReaction(
@@ -64,8 +64,16 @@ export class PostsController {
     return this.postsService.toggleReaction(id, user.id, dto.reactionType);
   }
 
+  @Post(':id/bookmark')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Toggle bookmark on a post' })
+  async toggleBookmark(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.postsService.toggleReaction(id, user.id, 'bookmark');
+  }
+
   @Post(':id/comments')
-  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Add a supportive comment or nested reply to a post' })
   async createComment(
@@ -84,7 +92,7 @@ export class PostsController {
   }
 
   @Post('comments/:commentId/like')
-  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Send love to a comment' })
   async likeComment(@Param('commentId') commentId: string, @CurrentUser() user: any) {

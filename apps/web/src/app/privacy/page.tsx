@@ -25,16 +25,6 @@ export default function PrivacyPage() {
           </p>
         </div>
 
-        {/* Short Version Pink Card */}
-        <div className="bg-[#FFF0F7] rounded-2xl p-4 sm:p-5 border border-[#FCE7F3] space-y-1.5">
-          <h2 className="text-xs font-bold text-[#5B103F] uppercase tracking-wider">
-            The short version
-          </h2>
-          <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
-            We collect only what we need to run Ease &amp; Bloom and keep it safe. We never sell your data or share it with advertisers. You can see, download or delete your data any time.
-          </p>
-        </div>
-
         <div className="space-y-6 text-xs sm:text-sm text-stone-700 leading-relaxed divide-y divide-[#F0ECE7]">
           <section className="pt-4 first:pt-0 space-y-1.5">
             <h2 className="font-bold text-sm text-[#2C2623]">

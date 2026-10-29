@@ -1,0 +1,623 @@
+'use client';
+
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  ArrowLeft,
+  Search,
+  Send,
+  MoreHorizontal,
+  Smile,
+  Mic,
+  Square,
+  Play,
+  Pause,
+  Trash2,
+  CheckCheck,
+  User,
+  ShieldCheck,
+  MessageCircle,
+  Plus
+} from 'lucide-react';
+import { useAuthStore } from '../../lib/auth-store';
+import { apiRequest } from '../../lib/api';
+import { toast } from '../../components/ui/Toast';
+import { BrandLogo } from '../../components/brand/BrandLogo';
+
+interface Participant {
+  id: string;
+  displayName: string;
+  username: string;
+  avatarUrl?: string | null;
+  isMutual?: boolean;
+}
+
+interface MessageItem {
+  id: string;
+  senderId: string;
+  content: string;
+  isAudio?: boolean;
+  audioUrl?: string;
+  createdAt: string;
+  isMine: boolean;
+}
+
+interface ConversationItem {
+  id: string;
+  otherParticipant: Participant;
+  lastMessage?: {
+    content: string;
+    createdAt: string;
+  };
+  unreadCount?: number;
+  timeAgo?: string;
+}
+
+const EMOJI_LIST = ['🌸', '💕', '✨', '🫂', '💖', '🌿', '☕', '🤍', '🥰', '💐', '🫶', '🧘‍♀️'];
+
+function MessagesContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { user, isAuthenticated, openAuthModal } = useAuthStore();
+
+  const [activeTab, setActiveTab] = useState<'all' | 'mutuals' | 'requests'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
+  const [messageText, setMessageText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+
+  // Audio voice note recording
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerIntervalRef = useRef<any>(null);
+  const audioElementRef = useRef<HTMLAudioElement | null>(null);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Mock initial conversations
+  const [conversations, setConversations] = useState<ConversationItem[]>([
+    {
+      id: 'conv-sarah',
+      otherParticipant: {
+        id: 'user-sarah',
+        displayName: 'Sarah M.',
+        username: 'sarahgrows',
+        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+        isMutual: true,
+      },
+      lastMessage: {
+        content: 'Try drinking ginger tea with honey tonight, it helped so much! 🌷',
+        createdAt: '2m ago',
+      },
+      unreadCount: 1,
+      timeAgo: '2m ago',
+    },
+    {
+      id: 'conv-tolu',
+      otherParticipant: {
+        id: 'user-tolu',
+        displayName: 'Tolu A.',
+        username: 'tolu.a',
+        avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
+        isMutual: true,
+      },
+      lastMessage: {
+        content: 'Thinking of you after your flare yesterday 💕',
+        createdAt: '1h ago',
+      },
+      unreadCount: 0,
+      timeAgo: '1h ago',
+    },
+    {
+      id: 'conv-maya',
+      otherParticipant: {
+        id: 'user-maya',
+        displayName: 'Maya Patel',
+        username: 'mayawellness',
+        avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
+        isMutual: false,
+      },
+      lastMessage: {
+        content: 'Hello sister, I loved your reflection on taking things slow.',
+        createdAt: '1d ago',
+      },
+      unreadCount: 0,
+      timeAgo: '1d ago',
+    },
+  ]);
+
+  // Messages in active conversation
+  const [messages, setMessages] = useState<Record<string, MessageItem[]>>({
+    'conv-sarah': [
+      {
+        id: 'm1',
+        senderId: 'user-sarah',
+        content: 'Hey sister! Just checking in on you. How are your cramps feeling today?',
+        createdAt: '10:45 AM',
+        isMine: false,
+      },
+      {
+        id: 'm2',
+        senderId: user?.id || 'me',
+        content: 'A lot better thank you! Rested with a heat pad all morning.',
+        createdAt: '10:48 AM',
+        isMine: true,
+      },
+      {
+        id: 'm3',
+        senderId: 'user-sarah',
+        content: 'Try drinking ginger tea with honey tonight, it helped so much! 🌷',
+        createdAt: '10:50 AM',
+        isMine: false,
+      },
+    ],
+  });
+
+  // Check URL query for recipient
+  useEffect(() => {
+    const userParam = searchParams.get('user');
+    if (userParam) {
+      const existing = conversations.find(
+        (c) => c.otherParticipant.username.toLowerCase() === userParam.toLowerCase() || c.otherParticipant.id === userParam
+      );
+      if (existing) {
+        setSelectedConvId(existing.id);
+      }
+    } else if (conversations.length > 0 && window.innerWidth >= 768 && !selectedConvId) {
+      setSelectedConvId(conversations[0].id);
+    }
+  }, [searchParams, conversations]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [selectedConvId, messages]);
+
+  const activeConversation = conversations.find((c) => c.id === selectedConvId);
+  const currentMessages = selectedConvId ? (messages[selectedConvId] || []) : [];
+
+  // Audio Recording Handlers
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setAudioUrl(reader.result as string);
+        };
+        reader.readAsDataURL(audioBlob);
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      recorder.start();
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      timerIntervalRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+    } catch (err) {
+      toast('Microphone access is required for voice messages.', 'error');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    }
+  };
+
+  const playVoiceNote = (id: string, url: string) => {
+    if (audioElementRef.current) {
+      audioElementRef.current.pause();
+    }
+    if (playingAudioId === id) {
+      setPlayingAudioId(null);
+      return;
+    }
+    const audio = new Audio(url);
+    audioElementRef.current = audio;
+    audio.onended = () => setPlayingAudioId(null);
+    audio.play();
+    setPlayingAudioId(id);
+  };
+
+  const handleSendMessage = () => {
+    if (!messageText.trim() && !audioUrl) return;
+    if (!selectedConvId) return;
+
+    const newMsg: MessageItem = {
+      id: `msg-${Date.now()}`,
+      senderId: user?.id || 'me',
+      content: messageText.trim() || '🎙️ Voice note',
+      isAudio: Boolean(audioUrl),
+      audioUrl: audioUrl || undefined,
+      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      isMine: true,
+    };
+
+    setMessages((prev) => ({
+      ...prev,
+      [selectedConvId]: [...(prev[selectedConvId] || []), newMsg],
+    }));
+
+    // Update conversation snippet
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === selectedConvId
+          ? {
+              ...c,
+              lastMessage: {
+                content: newMsg.content,
+                createdAt: 'Just now',
+              },
+              timeAgo: 'Just now',
+            }
+          : c
+      )
+    );
+
+    setMessageText('');
+    setAudioUrl(null);
+  };
+
+  const filteredConversations = conversations.filter((c) => {
+    if (activeTab === 'mutuals' && !c.otherParticipant.isMutual) return false;
+    if (activeTab === 'requests' && c.otherParticipant.isMutual) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      return (
+        c.otherParticipant.displayName.toLowerCase().includes(q) ||
+        c.otherParticipant.username.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  return (
+    <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
+      {/* Top Header */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center space-x-3">
+          <Link
+            href="/"
+            className="p-1.5 text-stone-600 hover:text-stone-900 rounded-full hover:bg-stone-100 transition-colors"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </Link>
+          <BrandLogo variant="header" />
+        </div>
+        <div className="flex items-center space-x-2">
+          <span className="text-xs font-bold text-[#5B103F] bg-[#FFF0F7] px-3 py-1 rounded-full border border-[#FDE1EF]">
+            Direct Messages
+          </span>
+        </div>
+      </header>
+
+      {/* Main Container */}
+      <div className="flex-1 max-w-5xl w-full mx-auto grid grid-cols-1 md:grid-cols-12 bg-white md:border-x md:border-[#EBE5DF] shadow-sm overflow-hidden">
+        {/* Left Column: Inbox List */}
+        <div
+          className={`md:col-span-5 border-r border-[#EBE5DF] flex flex-col h-[calc(100vh-65px)] ${
+            selectedConvId ? 'hidden md:flex' : 'flex'
+          }`}
+        >
+          {/* Search & Tabs */}
+          <div className="p-4 border-b border-[#F0ECE7] space-y-3 bg-[#FAF7F5]">
+            <div className="relative">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                placeholder="Search conversations..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 bg-white rounded-full text-xs border border-[#EBE5DF] focus:outline-none focus:border-[#FE6CC5]"
+              />
+            </div>
+            <div className="flex bg-[#F0ECE7] p-1 rounded-full text-xs font-semibold">
+              <button
+                onClick={() => setActiveTab('all')}
+                className={`flex-1 py-1 rounded-full text-center transition-all ${
+                  activeTab === 'all' ? 'bg-white text-[#5B103F] shadow-sm' : 'text-stone-600'
+                }`}
+              >
+                All
+              </button>
+              <button
+                onClick={() => setActiveTab('mutuals')}
+                className={`flex-1 py-1 rounded-full text-center transition-all ${
+                  activeTab === 'mutuals' ? 'bg-white text-[#5B103F] shadow-sm' : 'text-stone-600'
+                }`}
+              >
+                Mutual sisters
+              </button>
+              <button
+                onClick={() => setActiveTab('requests')}
+                className={`flex-1 py-1 rounded-full text-center transition-all ${
+                  activeTab === 'requests' ? 'bg-white text-[#5B103F] shadow-sm' : 'text-stone-600'
+                }`}
+              >
+                Requests
+              </button>
+            </div>
+          </div>
+
+          {/* Conversation List */}
+          <div className="flex-1 overflow-y-auto divide-y divide-[#F7F4F0]">
+            {filteredConversations.length === 0 ? (
+              <div className="p-8 text-center text-stone-400 space-y-2">
+                <MessageCircle className="w-8 h-8 mx-auto text-stone-300" />
+                <p className="text-xs font-medium">No messages found in this tab.</p>
+              </div>
+            ) : (
+              filteredConversations.map((c) => {
+                const isSelected = c.id === selectedConvId;
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => setSelectedConvId(c.id)}
+                    className={`p-3.5 flex items-center space-x-3 cursor-pointer transition-colors ${
+                      isSelected ? 'bg-[#FFF0F7]' : 'hover:bg-[#FAF7F5]'
+                    }`}
+                  >
+                    <div className="relative w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
+                      {c.otherParticipant.avatarUrl ? (
+                        <img
+                          src={c.otherParticipant.avatarUrl}
+                          alt={c.otherParticipant.displayName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
+                          {c.otherParticipant.displayName.charAt(0)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-1.5 truncate">
+                          <span className="text-xs font-bold text-[#2C2623] truncate">
+                            {c.otherParticipant.displayName}
+                          </span>
+                          {c.otherParticipant.isMutual && (
+                            <span className="px-1.5 py-0.2 text-[9px] bg-emerald-50 text-emerald-700 font-semibold rounded-full border border-emerald-200">
+                              Mutual
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-stone-400 shrink-0 ml-1">{c.timeAgo}</span>
+                      </div>
+                      <p className="text-xs text-stone-500 truncate mt-0.5">
+                        {c.lastMessage?.content || 'Started a conversation'}
+                      </p>
+                    </div>
+                    {Boolean(c.unreadCount) && (
+                      <span className="w-2 h-2 rounded-full bg-[#FE6CC5] shrink-0" />
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Chat Window */}
+        <div
+          className={`md:col-span-7 flex flex-col h-[calc(100vh-65px)] bg-white ${
+            !selectedConvId ? 'hidden md:flex items-center justify-center' : 'flex'
+          }`}
+        >
+          {activeConversation ? (
+            <>
+              {/* Chat Header */}
+              <div className="p-3.5 border-b border-[#F0ECE7] flex items-center justify-between bg-white">
+                <div className="flex items-center space-x-3">
+                  <button
+                    onClick={() => setSelectedConvId(null)}
+                    className="p-1 text-stone-500 hover:text-stone-800 md:hidden"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  <div className="w-9 h-9 rounded-full overflow-hidden bg-stone-100 border border-[#EBE5DF]">
+                    {activeConversation.otherParticipant.avatarUrl ? (
+                      <img
+                        src={activeConversation.otherParticipant.avatarUrl}
+                        alt={activeConversation.otherParticipant.displayName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center font-bold text-xs text-[#FE6CC5]">
+                        {activeConversation.otherParticipant.displayName.charAt(0)}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-bold text-[#2C2623]">
+                      {activeConversation.otherParticipant.displayName}
+                    </h3>
+                    <p className="text-[10px] text-stone-400">
+                      @{activeConversation.otherParticipant.username}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center space-x-1">
+                  <span className="text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 font-semibold flex items-center space-x-1">
+                    <ShieldCheck className="w-3 h-3" />
+                    <span>Safe Chat</span>
+                  </span>
+                </div>
+              </div>
+
+              {/* Message History */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAF7F5]">
+                {currentMessages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`flex flex-col ${m.isMine ? 'items-end' : 'items-start'}`}
+                  >
+                    <div
+                      className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-xs shadow-xs leading-relaxed ${
+                        m.isMine
+                          ? 'bg-[#FE6CC5] text-white rounded-br-xs font-medium'
+                          : 'bg-white text-stone-800 border border-[#EBE5DF] rounded-bl-xs'
+                      }`}
+                    >
+                      {m.isAudio && m.audioUrl ? (
+                        <div className="flex items-center space-x-2 py-1">
+                          <button
+                            onClick={() => playVoiceNote(m.id, m.audioUrl!)}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center shadow-xs ${
+                              m.isMine ? 'bg-white text-[#FE6CC5]' : 'bg-[#FE6CC5] text-white'
+                            }`}
+                          >
+                            {playingAudioId === m.id ? (
+                              <Pause className="w-3.5 h-3.5 fill-current" />
+                            ) : (
+                              <Play className="w-3.5 h-3.5 ml-0.5 fill-current" />
+                            )}
+                          </button>
+                          <span className="text-xs font-bold">Voice message</span>
+                        </div>
+                      ) : (
+                        <span>{m.content}</span>
+                      )}
+                    </div>
+                    <span className="text-[9px] text-stone-400 mt-1 px-1">{m.createdAt}</span>
+                  </div>
+                ))}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Emoji Picker Popover */}
+              {showEmojiPicker && (
+                <div className="p-2 border-t border-[#F0ECE7] bg-[#FAF7F5] flex items-center justify-around">
+                  {EMOJI_LIST.map((em) => (
+                    <button
+                      key={em}
+                      onClick={() => {
+                        setMessageText((prev) => prev + em);
+                        setShowEmojiPicker(false);
+                      }}
+                      className="text-lg hover:scale-125 transition-transform p-1"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Voice Note Recording Card */}
+              {isRecording && (
+                <div className="p-3 bg-rose-50 border-t border-rose-200 flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+                    <span className="text-xs font-bold text-rose-700">
+                      Recording voice note... {recordingSeconds}s
+                    </span>
+                  </div>
+                  <button
+                    onClick={stopRecording}
+                    className="px-3 py-1 bg-rose-600 text-white rounded-full text-xs font-bold flex items-center space-x-1"
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    <span>Done</span>
+                  </button>
+                </div>
+              )}
+
+              {audioUrl && !isRecording && (
+                <div className="p-2.5 bg-[#FFF0F7] border-t border-[#FDE1EF] flex items-center justify-between text-xs">
+                  <div className="flex items-center space-x-2">
+                    <span className="font-bold text-[#5B103F]">Voice note ready to send</span>
+                  </div>
+                  <button
+                    onClick={() => setAudioUrl(null)}
+                    className="p-1 text-stone-400 hover:text-rose-600"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {/* Message Input Box */}
+              <div className="p-3 border-t border-[#F0ECE7] bg-white flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                  className="p-1.5 text-stone-400 hover:text-[#FE6CC5] transition-colors"
+                >
+                  <Smile className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={isRecording ? stopRecording : startRecording}
+                  className={`p-1.5 transition-colors ${
+                    isRecording ? 'text-rose-600 animate-pulse' : 'text-stone-400 hover:text-[#FE6CC5]'
+                  }`}
+                  title="Voice note"
+                >
+                  <Mic className="w-5 h-5" />
+                </button>
+                <input
+                  type="text"
+                  placeholder="Write a supportive message..."
+                  value={messageText}
+                  onChange={(e) => setMessageText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSendMessage();
+                  }}
+                  className="flex-1 text-xs py-2 px-3 bg-[#FAF7F5] rounded-full border border-[#EBE5DF] focus:outline-none focus:border-[#FE6CC5]"
+                />
+                <button
+                  type="button"
+                  onClick={handleSendMessage}
+                  disabled={!messageText.trim() && !audioUrl}
+                  className="w-8 h-8 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white flex items-center justify-center transition-all disabled:opacity-40 shrink-0"
+                >
+                  <Send className="w-3.5 h-3.5 fill-current ml-0.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="text-center p-8 text-stone-400 space-y-2">
+              <MessageCircle className="w-12 h-12 mx-auto text-stone-300" />
+              <p className="text-xs font-bold text-stone-600">Select a conversation</p>
+              <p className="text-[11px]">Chat gently with your community sisters</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function MessagesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FAF7F5] flex items-center justify-center text-xs text-stone-400">
+          Loading messages...
+        </div>
+      }
+    >
+      <MessagesContent />
+    </Suspense>
+  );
+}

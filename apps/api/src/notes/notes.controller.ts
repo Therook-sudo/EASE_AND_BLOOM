@@ -13,7 +13,7 @@ export class NotesController {
   constructor(private readonly notesService: NotesService) {}
 
   @Post('propose')
-  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Propose a community context note on a post' })
   async proposeNote(@CurrentUser() user: any, @Body() dto: ProposeNoteDto) {
@@ -28,7 +28,7 @@ export class NotesController {
   }
 
   @Get('review-queue')
-  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get proposed community notes awaiting peer strawpoll review' })
   async getReviewQueue(@CurrentUser() user: any) {
@@ -36,7 +36,7 @@ export class NotesController {
   }
 
   @Post(':id/rate')
-  @UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Rate a proposed community note with consensus reasons' })
   async rateNote(

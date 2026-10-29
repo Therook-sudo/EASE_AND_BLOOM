@@ -78,7 +78,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
               </h3>
               <p className="text-xs text-bloom-muted max-w-xs mx-auto">
                 All proposed notes have achieved sisterhood consensus or no new notes are pending.
-                Thank you for nurturing our sanctuary.
+                Thank you for nurturing our community.
               </p>
             </div>
           ) : (

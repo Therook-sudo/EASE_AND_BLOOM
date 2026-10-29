@@ -123,7 +123,7 @@ export default function CrisisHelplineModal({ isOpen, onClose }: Props) {
             onClick={onClose}
             className="w-full py-2.5 rounded-xl bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-xs font-semibold transition-colors"
           >
-            Return to Sanctuary Feed
+            Return to Community Feed
           </button>
         </div>
       </div>

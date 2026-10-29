@@ -8,6 +8,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { GoogleAuthButton } from '../../components/auth/GoogleAuthButton';
+import { toast } from '../../components/ui/Toast';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -85,7 +86,7 @@ export default function RegisterPage() {
           />
           <button
             type="button"
-            onClick={() => alert('Apple authentication client is currently connecting.')}
+            onClick={() => toast('Apple authentication client is currently connecting.', 'info')}
             className="flex items-center justify-center space-x-2 py-2.5 px-3 bg-white hover:bg-stone-50 border border-[#EBE5DF] rounded-xl text-xs font-semibold text-stone-700 shadow-sm transition-colors"
           >
             <svg className="w-4 h-4 shrink-0 fill-current text-stone-900" viewBox="0 0 170 170">

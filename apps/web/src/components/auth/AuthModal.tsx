@@ -7,6 +7,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo } from '../brand/BrandLogo';
 import { GoogleAuthButton } from './GoogleAuthButton';
+import { toast } from '../ui/Toast';
 
 export default function AuthModal() {
   const { isAuthModalOpen, closeAuthModal, authModalTab, setAuth } = useAuthStore();
@@ -270,7 +271,7 @@ export default function AuthModal() {
             <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => alert('Password reset link will be sent to your email.')}
+                onClick={() => toast('Password reset link will be sent to your email.', 'info')}
                 className="text-xs font-semibold text-[#FE6CC5] hover:text-[#E02885] transition-colors"
               >
                 Forgot password?

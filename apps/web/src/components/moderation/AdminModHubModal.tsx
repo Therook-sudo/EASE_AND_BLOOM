@@ -342,7 +342,7 @@ export default function AdminModHubModal({ isOpen, onClose }: Props) {
             <div className="space-y-4">
               {flaggedItems.length === 0 ? (
                 <div className="text-center py-12 text-xs text-bloom-muted">
-                  ✨ Sanctuary review queue is clear! All discussions meet safety guidelines.
+                  ✨ Community review queue is clear! All discussions meet safety guidelines.
                 </div>
               ) : (
                 flaggedItems.map((flag) => (

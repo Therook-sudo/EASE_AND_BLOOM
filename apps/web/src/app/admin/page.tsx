@@ -227,7 +227,7 @@ export default function AdminDashboardPage() {
           <div className="w-16 h-16 rounded-full bg-[#F5ECE9] text-[#C86D51] flex items-center justify-center mx-auto mb-4">
             <Lock className="w-8 h-8" />
           </div>
-          <h1 className="font-serif text-2xl font-bold text-[#292524] mb-2">Sanctuary Admin Desk</h1>
+          <h1 className="font-serif text-2xl font-bold text-[#292524] mb-2">Community Admin Desk</h1>
           <p className="text-sm text-[#78716C] mb-6">
             This workspace is reserved exclusively for the founder and crisis response leads to protect community psychological safety and handle compassionate triage.
           </p>
@@ -261,7 +261,7 @@ export default function AdminDashboardPage() {
               <div className="flex items-center space-x-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#8BA888] animate-pulse" />
                 <h1 className="font-serif text-xl font-bold text-[#292524]">
-                  Sanctuary Admin & Safety Desk
+                  Community Admin & Safety Desk
                 </h1>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#F5ECE9] text-[#C86D51] font-semibold">
                   Founder Role

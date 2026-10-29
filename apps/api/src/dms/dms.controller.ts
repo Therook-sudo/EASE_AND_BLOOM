@@ -14,9 +14,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { QuizVerifiedGuard } from '../auth/guards/quiz-verified.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
-@ApiTags('Direct Messages (1-on-1 Sanctuary Chats)')
+@ApiTags('Direct Messages (1-on-1 Community Chats)')
 @Controller('dms')
-@UseGuards(JwtAuthGuard, QuizVerifiedGuard)
+@UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class DmsController {
   constructor(private readonly dmsService: DmsService) {}

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Bell,
   Pencil,
@@ -15,7 +17,6 @@ import { useAuthStore } from '../lib/auth-store';
 import { Post, CommunityNote } from '../lib/types';
 import { apiRequest } from '../lib/api';
 import AuthModal from '../components/auth/AuthModal';
-import SoftGateQuizModal from '../components/auth/SoftGateQuizModal';
 import ProfileModal from '../components/auth/ProfileModal';
 import CreatePostModal from '../components/feed/CreatePostModal';
 import PostCard from '../components/feed/PostCard';
@@ -27,9 +28,10 @@ import { DirectMessagesModal } from '../components/dms/DirectMessagesModal';
 import { AccountSettingsModal } from '../components/settings/AccountSettingsModal';
 import { ReportContentModal, BlockSisterModal } from '../components/modals/SafetyModals';
 import { BrandLogo } from '../components/brand/BrandLogo';
-import Link from 'next/link';
+import { NotificationDrawer } from '../components/notifications/NotificationDrawer';
 
 export default function HomeFeed() {
+  const router = useRouter();
   const { user, isAuthenticated, openAuthModal, openProfileModal, initialize, logout } =
     useAuthStore();
 
@@ -40,6 +42,7 @@ export default function HomeFeed() {
   const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
   const [activeThreadPost, setActiveThreadPost] = useState<Post | null>(null);
   const [isDMsOpen, setIsDMsOpen] = useState(false);
+  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [dmRecipientId, setDmRecipientId] = useState<string | null>(null);
   const [reportPost, setReportPost] = useState<Post | null>(null);
@@ -268,8 +271,11 @@ export default function HomeFeed() {
       openAuthModal('register');
       return;
     }
-    setDmRecipientId(recipientId || null);
-    setIsDMsOpen(true);
+    if (recipientId) {
+      router.push(`/messages?user=${recipientId}`);
+    } else {
+      router.push('/messages');
+    }
   };
 
   const handlePostCreated = (newPost: Post) => {
@@ -310,7 +316,6 @@ export default function HomeFeed() {
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col justify-between">
       {/* Modals Suite */}
       <AuthModal />
-      <SoftGateQuizModal />
       <ProfileModal />
       <AccountSettingsModal
         isOpen={isSettingsOpen}
@@ -375,7 +380,12 @@ export default function HomeFeed() {
         }}
       />
 
-      {/* Main Sanctuary Wrapper */}
+      <NotificationDrawer
+        isOpen={isNotificationOpen}
+        onClose={() => setIsNotificationOpen(false)}
+      />
+
+      {/* Main Community Wrapper */}
       <div className="w-full max-w-lg mx-auto bg-white min-h-screen border-x border-[#EBE5DF] flex flex-col shadow-sm pb-24">
         {/* Top Header */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
@@ -383,11 +393,12 @@ export default function HomeFeed() {
 
           <button
             type="button"
-            onClick={() => alert('All caught up! No new notifications right now.')}
-            className="p-1.5 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors"
+            onClick={() => setIsNotificationOpen(true)}
+            className="p-1.5 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors relative"
             aria-label="Notifications"
           >
             <Bell className="w-5 h-5 text-stone-700" />
+            <span className="w-2 h-2 rounded-full bg-[#FE6CC5] absolute top-1.5 right-1.5 ring-2 ring-white" />
           </button>
         </header>
 
@@ -435,7 +446,7 @@ export default function HomeFeed() {
         <div className="px-4 py-2 space-y-4">
           {loading ? (
             <div className="py-16 text-center text-xs text-stone-400">
-              Loading sanctuary discussions...
+              Loading community discussions...
             </div>
           ) : posts.length === 0 ? (
             <div className="py-16 text-center text-xs text-stone-400">

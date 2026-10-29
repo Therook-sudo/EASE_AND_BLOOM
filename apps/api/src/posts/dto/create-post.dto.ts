@@ -49,6 +49,17 @@ export class CreatePostDto {
   @IsString({ each: true })
   tags?: string[];
 
+  @ApiPropertyOptional({ example: ['Wellness'] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  tagNames?: string[];
+
+  @ApiPropertyOptional({ example: 'Wellness' })
+  @IsOptional()
+  @IsString()
+  topic?: string;
+
   @ApiPropertyOptional({ example: ['https://images.unsplash.com/photo-1506126613408-eca07ce68773'] })
   @IsOptional()
   @IsArray()

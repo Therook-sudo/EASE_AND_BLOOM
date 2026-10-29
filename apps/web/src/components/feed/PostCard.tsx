@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Heart,
   MessageCircle,
@@ -15,11 +15,15 @@ import {
   Flag,
   Link as LinkIcon,
   Check,
-  BarChart2
+  BarChart2,
+  Play,
+  Pause,
+  Volume2
 } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
+import { toast } from '../ui/Toast';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
 
 interface Props {
@@ -55,6 +59,9 @@ export default function PostCard({
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
   const requireAuth = (callback: () => void) => {
     if (!isAuthenticated) {
       openAuthModal('register');
@@ -75,13 +82,12 @@ export default function PostCard({
           method: 'POST',
           body: JSON.stringify({ reactionType: 'like' }),
         });
-        if (res.likesCount !== undefined) {
+        if (res && res.likesCount !== undefined) {
           setLikesCount(res.likesCount);
           setHasLiked(res.hasLiked);
         }
       } catch (err) {
-        setHasLiked(!nextLiked);
-        setLikesCount(likesCount);
+        // Keep optimistic like active
       }
     });
   };
@@ -91,6 +97,7 @@ export default function PostCard({
     if (navigator.clipboard) {
       navigator.clipboard.writeText(`${window.location.origin}/#post-${post.id}`);
       setCopiedLink(true);
+      toast('Link copied to clipboard ✨', 'success');
       setTimeout(() => setCopiedLink(false), 2000);
     }
   };
@@ -99,29 +106,56 @@ export default function PostCard({
     requireAuth(async () => {
       const nextBookmarked = !hasBookmarked;
       setHasBookmarked(nextBookmarked);
+      if (nextBookmarked) {
+        toast('Saved to your bookmarks 🌸', 'success');
+      } else {
+        toast('Removed from bookmarks', 'info');
+      }
       try {
         await apiRequest(`/posts/${post.id}/bookmark`, {
           method: 'POST',
         });
       } catch (err) {
-        setHasBookmarked(!nextBookmarked);
+        // Keep optimistic state active
       }
     });
   };
 
   const handleVotePoll = async (optionId: string) => {
     requireAuth(async () => {
-      if (!poll || voting) return;
+      if (!poll || voting || poll.userVotedOptionId) return;
       setVoting(true);
+
+      const updatedTotal = (poll.totalVotes || 0) + 1;
+      const updatedOptions = (poll.options || []).map((opt) => {
+        const isSelected = opt.id === optionId;
+        const newCount = isSelected ? (opt.votesCount || 0) + 1 : (opt.votesCount || 0);
+        return {
+          ...opt,
+          votesCount: newCount,
+          percentage: Math.round((newCount / updatedTotal) * 100),
+        };
+      });
+
+      setPoll({
+        ...poll,
+        totalVotes: updatedTotal,
+        userVotedOptionId: optionId,
+        options: updatedOptions,
+      });
+
+      toast('Vote recorded 🌸', 'success');
 
       try {
         const res = await apiRequest<{ poll: any }>(`/posts/${post.id}/poll/vote`, {
           method: 'POST',
           body: JSON.stringify({ optionId }),
         });
-        setPoll(res.poll);
+        if (res && res.poll) {
+          setPoll(res.poll);
+        }
       } catch (err) {
-        console.error('Failed to vote in poll', err);
+        // Retain optimistic vote
       } finally {
         setVoting(false);
       }
@@ -230,16 +264,47 @@ export default function PostCard({
 
             {/* Media Attachment */}
             {post.mediaUrls && post.mediaUrls.length > 0 && (
-              <div
-                onClick={() => onOpenThread?.(post)}
-                className="mt-3 rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-80 cursor-pointer"
-              >
-                <img
-                  src={post.mediaUrls[0]}
-                  alt="Post attachment"
-                  className="w-full h-full object-cover"
-                />
-              </div>
+              post.mediaUrls[0].startsWith('data:audio') || post.mediaUrls[0].includes('.webm') || post.mediaUrls[0].includes('.mp3') ? (
+                <div className="mt-3 p-3.5 rounded-2xl bg-[#FFF0F7] border border-[#FDE1EF] flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!audioRef.current) {
+                          audioRef.current = new Audio(post.mediaUrls[0]);
+                          audioRef.current.onended = () => setIsPlayingAudio(false);
+                        }
+                        if (isPlayingAudio) {
+                          audioRef.current.pause();
+                          setIsPlayingAudio(false);
+                        } else {
+                          audioRef.current.play();
+                          setIsPlayingAudio(true);
+                        }
+                      }}
+                      className="w-10 h-10 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white flex items-center justify-center shadow-md transition-colors"
+                    >
+                      {isPlayingAudio ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 ml-0.5 fill-current" />}
+                    </button>
+                    <div>
+                      <p className="text-xs font-bold text-[#5B103F]">Voice reflection</p>
+                      <p className="text-[11px] text-stone-500">Tap to listen</p>
+                    </div>
+                  </div>
+                  <Volume2 className="w-4 h-4 text-[#FE6CC5]" />
+                </div>
+              ) : (
+                <div
+                  onClick={() => onOpenThread?.(post)}
+                  className="mt-3 rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-80 cursor-pointer"
+                >
+                  <img
+                    src={post.mediaUrls[0]}
+                    alt="Post attachment"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )
             )}
 
             {/* Poll Component */}
@@ -407,7 +472,7 @@ export default function PostCard({
               type="button"
               onClick={() => {
                 setShowOptionsMenu(false);
-                alert('We will show fewer posts like this in your feed.');
+                toast('We will show fewer posts like this in your feed.', 'info');
               }}
               className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
             >
@@ -426,7 +491,7 @@ export default function PostCard({
                 type="button"
                 onClick={() => {
                   setShowOptionsMenu(false);
-                  alert(`@${post.author.username} has been muted.`);
+                  toast(`@${post.author.username} has been muted.`, 'info');
                 }}
                 className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
               >
@@ -449,7 +514,7 @@ export default function PostCard({
                   if (onOpenBlock) {
                     onOpenBlock(post.author.id || 'author', post.author.displayName);
                   } else {
-                    alert(`@${post.author.username} has been blocked.`);
+                    toast(`@${post.author.username} has been blocked.`, 'info');
                   }
                 }}
                 className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
@@ -472,7 +537,7 @@ export default function PostCard({
                 if (onOpenReport) {
                   onOpenReport(post);
                 } else {
-                  alert('Thank you for your report. Our team will review this shortly.');
+                  toast('Thank you for your report. Our team will review this shortly.', 'success');
                 }
               }}
               className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"

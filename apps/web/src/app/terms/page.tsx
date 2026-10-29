@@ -26,16 +26,6 @@ export default function TermsPage() {
           </p>
         </div>
 
-        {/* The short version */}
-        <div className="p-4 rounded-2xl bg-[#FFF0F7] border border-[#FDE1EF]">
-          <h2 className="text-xs font-bold text-[#FE6CC5] uppercase tracking-wider mb-1">
-            The short version
-          </h2>
-          <p className="text-xs text-stone-700 leading-relaxed">
-            Ease &amp; Bloom is a space for women aged 18 and over. Be kind, be honest, and keep each other safe. You own what you post. We never show ads or sell your data.
-          </p>
-        </div>
-
         {/* Sections */}
         <div className="space-y-5 text-xs sm:text-sm text-stone-700 leading-relaxed divide-y divide-stone-100">
           <section className="pt-3 space-y-1.5">

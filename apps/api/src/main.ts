@@ -2,11 +2,13 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   
   app.setGlobalPrefix('api');
+  app.useGlobalFilters(new AllExceptionsFilter());
   
   app.enableCors({
     origin: (origin, callback) => {
@@ -34,13 +36,13 @@ async function bootstrap() {
     new ValidationPipe({
       whitelist: true,
       transform: true,
-      forbidNonWhitelisted: true,
+      forbidNonWhitelisted: false,
     }),
   );
 
   const config = new DocumentBuilder()
     .setTitle('Ease & Bloom API')
-    .setDescription('Backend sanctuary API for women\'s wellness community')
+    .setDescription('Backend API for women\'s wellness community')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

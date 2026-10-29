@@ -11,6 +11,47 @@ const getBaseUrl = () => {
 const rawBaseUrl = getBaseUrl();
 const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
+function formatFriendlyErrorMessage(rawMsg: string, status: number): string {
+  const lower = rawMsg.toLowerCase();
+
+  if (status === 401 || lower.includes('unauthorized') || lower.includes('invalid email or password')) {
+    return 'Incorrect email or password. Please double-check your details and try again.';
+  }
+
+  if (status === 409 || lower.includes('already exists') || lower.includes('taken')) {
+    if (lower.includes('username')) {
+      return 'That username is already taken. Please choose another gentle handle.';
+    }
+    return 'An account with this email already exists. Please sign in instead.';
+  }
+
+  if (status === 403) {
+    return 'You do not have permission for this action.';
+  }
+
+  if (status === 404) {
+    return 'The requested post or item was not found.';
+  }
+
+  if (status >= 500 || lower.includes('internal server error')) {
+    return 'Our servers are taking a brief rest. Please try again in a moment.';
+  }
+
+  if (lower.includes('property') && lower.includes('should not exist')) {
+    return 'Please check the information you entered and try again.';
+  }
+
+  if (lower.includes('email must be an email')) {
+    return 'Please enter a valid email address.';
+  }
+
+  if (lower.includes('password must be longer')) {
+    return 'Your password must be at least 6 characters long.';
+  }
+
+  return rawMsg;
+}
+
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {},
@@ -25,17 +66,34 @@ export async function apiRequest<T>(
   }
 
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const response = await fetch(`${API_BASE_URL}${cleanEndpoint}`, {
-    ...options,
-    headers,
-  });
+  
+  try {
+    const response = await fetch(`${API_BASE_URL}${cleanEndpoint}`, {
+      ...options,
+      headers,
+    });
 
-  const data = await response.json();
+    let data: any = null;
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      data = await response.json().catch(() => null);
+    } else {
+      const text = await response.text().catch(() => '');
+      data = { message: text };
+    }
 
-  if (!response.ok) {
-    const errorMsg = data.message || data.error || 'An unexpected error occurred.';
-    throw new Error(Array.isArray(errorMsg) ? errorMsg.join(', ') : errorMsg);
+    if (!response.ok) {
+      const rawError = data?.message || data?.error || `Server responded with status ${response.status}`;
+      const messageString = Array.isArray(rawError) ? rawError.join(', ') : String(rawError);
+      throw new Error(formatFriendlyErrorMessage(messageString, response.status));
+    }
+
+    return data as T;
+  } catch (err: any) {
+    // If it's a network disconnect / offline
+    if (err.name === 'TypeError' && err.message?.includes('fetch')) {
+      throw new Error('Unable to connect to Ease & Bloom. Please check your internet connection.');
+    }
+    throw err;
   }
-
-  return data as T;
 }

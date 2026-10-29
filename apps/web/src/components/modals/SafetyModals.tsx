@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { apiRequest } from '../../lib/api';
+import { toast } from '../ui/Toast';
 
 // ======================= 1. MUTE MODAL =======================
 interface MuteModalProps {
@@ -171,7 +172,7 @@ export function ReportContentModal({
 
     setLoading(true);
     try {
-      alert('Thank you for your report. Our safety guardians are reviewing this.');
+      toast('Thank you for your report. Our safety guardians are reviewing this.', 'success');
       setDetails('');
       onClose();
     } finally {

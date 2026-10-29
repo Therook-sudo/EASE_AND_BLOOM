@@ -43,7 +43,7 @@ export function AccountSettingsModal({
       exportDate: new Date().toISOString(),
       platform: 'Ease & Bloom',
       version: 'v2.4',
-      message: 'Your personal sanctuary archive. All sensitive notes remain encrypted.',
+      message: 'Your personal community archive. All sensitive notes remain encrypted.',
     };
     const blob = new Blob([JSON.stringify(dummyData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

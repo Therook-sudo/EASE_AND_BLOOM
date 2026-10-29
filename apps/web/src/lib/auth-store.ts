@@ -53,15 +53,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   isProfileModalOpen: false,
 
   setAuth: (user, token) => {
+    const verifiedUser = { ...user, quizVerified: true };
     if (typeof window !== 'undefined') {
       localStorage.setItem('ease_bloom_token', token);
-      localStorage.setItem('ease_bloom_user', JSON.stringify(user));
+      localStorage.setItem('ease_bloom_user', JSON.stringify(verifiedUser));
     }
-    set({ user, token, isAuthenticated: true, isAuthModalOpen: false });
-    // If user is not quiz verified, automatically trigger the soft-gate quiz modal!
-    if (!user.quizVerified) {
-      set({ isQuizModalOpen: true });
-    }
+    set({ user: verifiedUser, token, isAuthenticated: true, isAuthModalOpen: false, isQuizModalOpen: false });
   },
 
   logout: () => {

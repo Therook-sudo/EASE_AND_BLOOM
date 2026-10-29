@@ -1,24 +1,34 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   X,
   Image as ImageIcon,
   BarChart2,
   Smile,
   Mic,
+  Square,
+  Play,
+  Pause,
   Trash2,
   Plus,
-  Check
+  Check,
+  Upload
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
+import { toast } from '../ui/Toast';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   onPostCreated: (newPost: any) => void;
 }
+
+const EMOJI_LIST = [
+  '🌸', '💕', '✨', '🫂', '💖', '🌿', '☕', '🕊️', '🤍', '🥰', '💐', '🫶',
+  '😊', '🥹', '🥺', '😴', '😭', '😌', '🧘‍♀️', '💆‍♀️', '🌻', '🌷', '🌙', '☀️'
+];
 
 export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Props) {
   const { user } = useAuthStore();
@@ -28,6 +38,20 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [showPollBuilder, setShowPollBuilder] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+
+  // File upload input ref
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Audio voice note state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerIntervalRef = useRef<any>(null);
+  const audioElementRef = useRef<HTMLAudioElement | null>(null);
 
   // Poll state
   const [pollQuestion, setPollQuestion] = useState('');
@@ -36,6 +60,15 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
   // Submission state
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -67,21 +100,116 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
     }
   };
 
+  // Image Upload Handlers
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setError('Please select an image file (JPEG, PNG, WebP).');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAttachedImage(reader.result as string);
+      setError(null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Voice Note Handlers
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setAudioUrl(reader.result as string);
+        };
+        reader.readAsDataURL(audioBlob);
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      recorder.start();
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      timerIntervalRef.current = setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+    } catch (err) {
+      setError('Microphone permission was denied. Please allow microphone access to record voice notes.');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    }
+  };
+
+  const deleteRecording = () => {
+    setAudioUrl(null);
+    setIsPlayingAudio(false);
+    setRecordingSeconds(0);
+  };
+
+  const togglePlayAudio = () => {
+    if (!audioUrl) return;
+    if (!audioElementRef.current) {
+      audioElementRef.current = new Audio(audioUrl);
+      audioElementRef.current.onended = () => setIsPlayingAudio(false);
+    }
+
+    if (isPlayingAudio) {
+      audioElementRef.current.pause();
+      setIsPlayingAudio(false);
+    } else {
+      audioElementRef.current.play();
+      setIsPlayingAudio(true);
+    }
+  };
+
+  const handleSelectEmoji = (emoji: string) => {
+    setContent((prev) => prev + emoji);
+    setShowEmojiPicker(false);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim() && !pollQuestion.trim()) return;
+    if (!content.trim() && !pollQuestion.trim() && !audioUrl && !attachedImage) return;
 
     setSubmitting(true);
     setError(null);
 
     try {
+      const mediaUrls: string[] = [];
+      if (attachedImage) mediaUrls.push(attachedImage);
+      if (audioUrl) mediaUrls.push(audioUrl);
+
       const payload: any = {
-        content: content.trim() || pollQuestion.trim(),
+        content: content.trim() || (audioUrl ? '🎙️ Voice note' : pollQuestion.trim()),
         isAnonymous,
-        contentWarning: contentWarning ? contentWarning.toUpperCase().replace(/\s+/g, '_') : null,
-        mediaUrls: attachedImage ? [attachedImage] : [],
-        tagNames: ['Wellness'],
+        tags: ['Wellness'],
+        mediaUrls,
       };
+
+      if (contentWarning) {
+        payload.contentWarning = contentWarning.toUpperCase().replace(/\s+/g, '_');
+      }
 
       if (showPollBuilder && pollQuestion.trim()) {
         payload.poll = {
@@ -96,10 +224,12 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
         body: JSON.stringify(payload),
       });
 
+      toast('Post published to community 🌸', 'success');
       onPostCreated(res.post);
       setContent('');
       setContentWarning('');
       setAttachedImage(null);
+      setAudioUrl(null);
       setShowPollBuilder(false);
       onClose();
     } catch (err: any) {
@@ -128,7 +258,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={submitting || (!content.trim() && !pollQuestion.trim())}
+            disabled={submitting || (!content.trim() && !pollQuestion.trim() && !audioUrl && !attachedImage)}
             className="px-4 py-1.5 bg-[#FE6CC5] hover:bg-[#E02885] text-white font-bold text-xs rounded-full shadow-sm transition-all disabled:opacity-50"
           >
             {submitting ? 'Posting...' : 'Post'}
@@ -197,13 +327,11 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
               <img
                 src={attachedImage}
                 alt="Attachment preview"
-                className="w-10 h-10 rounded-xl object-cover border border-stone-200"
+                className="w-12 h-12 rounded-xl object-cover border border-stone-200"
               />
               <div className="text-left">
-                <p className="text-xs font-semibold text-[#2C2623] truncate max-w-[180px]">
-                  attached_photo.jpg
-                </p>
-                <p className="text-[10px] text-stone-400">Attached</p>
+                <p className="text-xs font-semibold text-[#2C2623]">Photo attached</p>
+                <p className="text-[10px] text-stone-400">Ready to post</p>
               </div>
             </div>
             <button
@@ -216,16 +344,95 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
           </div>
         )}
 
+        {/* Active voice note recording / preview */}
+        {isRecording && (
+          <div className="my-2 p-3 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between animate-pulse">
+            <div className="flex items-center space-x-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+              <span className="text-xs font-bold text-rose-700">
+                Recording voice note... {recordingSeconds}s
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="px-3 py-1 bg-rose-600 text-white rounded-full text-xs font-bold flex items-center space-x-1 shadow-sm"
+            >
+              <Square className="w-3 h-3 fill-current" />
+              <span>Done</span>
+            </button>
+          </div>
+        )}
+
+        {audioUrl && !isRecording && (
+          <div className="my-2 p-3 bg-[#FFF0F7] border border-[#FDE1EF] rounded-2xl flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <button
+                type="button"
+                onClick={togglePlayAudio}
+                className="w-8 h-8 rounded-full bg-[#FE6CC5] text-white flex items-center justify-center shadow-sm"
+              >
+                {isPlayingAudio ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+              </button>
+              <div>
+                <p className="text-xs font-bold text-[#5B103F]">Voice note ready</p>
+                <p className="text-[10px] text-stone-500">Tap play to review</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={deleteRecording}
+              className="p-1.5 text-stone-400 hover:text-rose-600 rounded-full"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Emoji Picker Popover */}
+        {showEmojiPicker && (
+          <div className="my-2 p-3 bg-[#FAF7F5] border border-[#EBE5DF] rounded-2xl animate-in fade-in duration-150">
+            <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-200">
+              <span className="text-xs font-bold text-stone-700">Select an emoji</span>
+              <button
+                type="button"
+                onClick={() => setShowEmojiPicker(false)}
+                className="text-stone-400 hover:text-stone-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-8 gap-2 text-lg">
+              {EMOJI_LIST.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => handleSelectEmoji(emoji)}
+                  className="hover:scale-125 transition-transform p-1 rounded-lg hover:bg-white text-center"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Hidden File Input for Image Upload */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageSelect}
+          className="hidden"
+        />
+
         {/* Toolbar Icons */}
         <div className="flex items-center space-x-4 py-2 border-y border-[#F0ECE7] text-stone-500">
           <button
             type="button"
-            onClick={() => {
-              const url = prompt('Paste an image URL for your post:');
-              if (url) setAttachedImage(url);
-            }}
+            onClick={() => fileInputRef.current?.click()}
             className="p-1 hover:text-[#FE6CC5] transition-colors"
-            title="Add photo"
+            title="Upload photo"
           >
             <ImageIcon className="w-4 h-4" />
           </button>
@@ -239,17 +446,17 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
           </button>
           <button
             type="button"
-            onClick={() => setContent((c) => c + ' 🌸')}
-            className="p-1 hover:text-[#FE6CC5] transition-colors"
+            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+            className={`p-1 transition-colors ${showEmojiPicker ? 'text-[#FE6CC5]' : 'hover:text-[#FE6CC5]'}`}
             title="Add emoji"
           >
             <Smile className="w-4 h-4" />
           </button>
           <button
             type="button"
-            onClick={() => alert('Audio recording will be supported in upcoming release.')}
-            className="p-1 hover:text-[#FE6CC5] transition-colors"
-            title="Voice note"
+            onClick={isRecording ? stopRecording : startRecording}
+            className={`p-1 transition-colors ${isRecording ? 'text-rose-600 animate-pulse' : 'hover:text-[#FE6CC5]'}`}
+            title={isRecording ? 'Stop recording' : 'Record voice note'}
           >
             <Mic className="w-4 h-4" />
           </button>
@@ -266,63 +473,53 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
           <button
             type="button"
             onClick={() => setIsAnonymous(!isAnonymous)}
-            className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 ${
-              isAnonymous ? 'bg-[#6D2AA1]' : 'bg-stone-300'
+            className={`w-11 h-6 rounded-full transition-colors relative focus:outline-none p-0.5 ${
+              isAnonymous ? 'bg-[#5B103F]' : 'bg-stone-300'
             }`}
           >
             <div
-              className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+              className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
                 isAnonymous ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
           </button>
         </div>
 
-        {/* Poll Builder (Collapsible) */}
+        {/* Poll Builder Drawer */}
         {showPollBuilder && (
-          <div className="p-3.5 bg-[#FFF9F6] rounded-2xl border border-[#F5E6DC] space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold text-[#2C2623]">
-              <span className="flex items-center space-x-1.5">
-                <BarChart2 className="w-4 h-4 text-[#FE6CC5]" />
-                <span>Poll</span>
-              </span>
+          <div className="p-3 bg-[#FAF7F5] rounded-2xl border border-[#EBE5DF] space-y-3 mb-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#2C2623]">Create a poll</span>
               <button
                 type="button"
                 onClick={() => setShowPollBuilder(false)}
-                className="text-stone-400 hover:text-stone-700"
+                className="text-xs text-stone-400 hover:text-stone-600"
               >
-                <X className="w-3.5 h-3.5" />
+                Remove
               </button>
             </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                Your question
-              </label>
-              <input
-                type="text"
-                value={pollQuestion}
-                onChange={(e) => setPollQuestion(e.target.value)}
-                placeholder="How are we all feeling today, sisters?"
-                className="w-full px-3 py-2 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5]"
-              />
-            </div>
-
+            <input
+              type="text"
+              placeholder="Ask a community question..."
+              value={pollQuestion}
+              onChange={(e) => setPollQuestion(e.target.value)}
+              className="w-full text-xs p-2 rounded-xl border border-[#EBE5DF] bg-white focus:outline-none focus:border-[#FE6CC5]"
+            />
             <div className="space-y-1.5">
-              {pollOptions.map((opt, i) => (
-                <div key={i} className="flex items-center space-x-2">
+              {pollOptions.map((opt, idx) => (
+                <div key={idx} className="flex items-center space-x-1.5">
                   <input
                     type="text"
+                    placeholder={`Option ${idx + 1}`}
                     value={opt}
-                    onChange={(e) => handleUpdatePollOption(i, e.target.value)}
-                    placeholder={`Option ${i + 1}`}
-                    className="flex-1 px-3 py-1.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5]"
+                    onChange={(e) => handleUpdatePollOption(idx, e.target.value)}
+                    className="flex-1 text-xs p-2 rounded-xl border border-[#EBE5DF] bg-white focus:outline-none focus:border-[#FE6CC5]"
                   />
                   {pollOptions.length > 2 && (
                     <button
                       type="button"
-                      onClick={() => handleRemovePollOption(i)}
-                      className="text-stone-400 hover:text-rose-500"
+                      onClick={() => handleRemovePollOption(idx)}
+                      className="p-1.5 text-stone-400 hover:text-rose-500"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -330,12 +527,11 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
                 </div>
               ))}
             </div>
-
             {pollOptions.length < 4 && (
               <button
                 type="button"
                 onClick={handleAddPollOption}
-                className="text-xs font-semibold text-[#FE6CC5] hover:text-[#E02885] flex items-center space-x-1 pt-1"
+                className="w-full py-1.5 text-xs text-[#FE6CC5] font-bold rounded-xl border border-dashed border-[#FE6CC5]/40 hover:bg-[#FFF0F7] flex items-center justify-center space-x-1 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add option</span>

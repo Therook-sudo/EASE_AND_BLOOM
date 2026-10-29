@@ -18,6 +18,7 @@ import {
   CheckCheck
 } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
+import { toast } from '../ui/Toast';
 
 interface DirectMessagesModalProps {
   isOpen: boolean;
@@ -636,7 +637,7 @@ export function DirectMessagesModal({
                 type="button"
                 onClick={() => {
                   setShowChatOptionsMenu(false);
-                  alert(`Muted ${selectedConversation?.otherParticipant?.displayName}`);
+                  toast(`Muted @${selectedConversation?.otherParticipant?.username || 'member'}`, 'info');
                 }}
                 className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
               >
@@ -655,7 +656,7 @@ export function DirectMessagesModal({
                 type="button"
                 onClick={() => {
                   setShowChatOptionsMenu(false);
-                  alert(`Blocked ${selectedConversation?.otherParticipant?.displayName}`);
+                  toast(`Blocked @${selectedConversation?.otherParticipant?.username || 'member'}`, 'info');
                 }}
                 className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
               >
@@ -674,7 +675,7 @@ export function DirectMessagesModal({
                 type="button"
                 onClick={() => {
                   setShowChatOptionsMenu(false);
-                  alert(`Report submitted for ${selectedConversation?.otherParticipant?.displayName}`);
+                  toast('Thank you for your report. Our community team is reviewing this.', 'success');
                 }}
                 className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
               >

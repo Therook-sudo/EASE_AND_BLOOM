@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { apiRequest } from '../../lib/api';
+import { ToastProvider } from '../ui/Toast';
 
 const FALLBACK_DUMMY_ID = '1234567890-dummyclientidforbuild.apps.googleusercontent.com';
 
@@ -28,7 +29,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <GoogleOAuthProvider clientId={clientId || FALLBACK_DUMMY_ID}>
-      {children}
+      <ToastProvider>{children}</ToastProvider>
     </GoogleOAuthProvider>
   );
 }

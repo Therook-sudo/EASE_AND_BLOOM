@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useGoogleLogin, useGoogleOAuth } from '@react-oauth/google';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
+import { toast } from '../ui/Toast';
 
 interface Props {
   onSuccess?: () => void;
@@ -42,8 +43,9 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
 
   const handleClick = () => {
     if (!clientId || clientId.includes('dummy')) {
-      alert(
-        'Google Sign-In is configured in the codebase! Please add GOOGLE_CLIENT_ID to your server environment (.env).'
+      toast(
+        'Google Sign-In is configured! Please add GOOGLE_CLIENT_ID to your server environment (.env).',
+        'info'
       );
       return;
     }
