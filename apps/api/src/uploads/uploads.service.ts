@@ -1,0 +1,88 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { randomUUID } from 'crypto';
+
+@Injectable()
+export class UploadsService {
+  private readonly logger = new Logger(UploadsService.name);
+  private s3Client: S3Client | null = null;
+  private bucketName: string = '';
+  private publicDomain: string = '';
+
+  constructor(private readonly configService: ConfigService) {
+    this.initClient();
+  }
+
+  private initClient() {
+    const accountId = this.configService.get<string>('R2_ACCOUNT_ID');
+    const accessKeyId = this.configService.get<string>('R2_ACCESS_KEY_ID');
+    const secretAccessKey = this.configService.get<string>('R2_SECRET_ACCESS_KEY');
+    this.bucketName = this.configService.get<string>('R2_BUCKET_NAME') || '';
+    this.publicDomain = this.configService.get<string>('R2_PUBLIC_DOMAIN') || '';
+
+    if (accountId && accessKeyId && secretAccessKey && this.bucketName) {
+      this.s3Client = new S3Client({
+        region: 'auto',
+        endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+        credentials: {
+          accessKeyId,
+          secretAccessKey,
+        },
+      });
+      this.logger.log(`🌸 Cloudflare R2 Client initialized for bucket: ${this.bucketName}`);
+    } else {
+      this.logger.warn('Cloudflare R2 credentials not fully set. Media fallback is active.');
+    }
+  }
+
+  isConfigured(): boolean {
+    return this.s3Client !== null && Boolean(this.bucketName);
+  }
+
+  async getPresignedUploadUrl(filename: string, contentType: string, folder = 'posts') {
+    // Re-check client in case environment variables were loaded or updated
+    if (!this.s3Client) {
+      this.initClient();
+    }
+
+    if (!this.s3Client || !this.bucketName) {
+      return {
+        isConfigured: false,
+        uploadUrl: null,
+        publicUrl: null,
+        key: null,
+      };
+    }
+
+    const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '') || 'posts';
+    const ext = filename.split('.').pop()?.toLowerCase() || (contentType.includes('audio') ? 'webm' : 'jpg');
+    const key = `${cleanFolder}/${Date.now()}-${randomUUID()}.${ext}`;
+
+    const command = new PutObjectCommand({
+      Bucket: this.bucketName,
+      Key: key,
+      ContentType: contentType,
+    });
+
+    const uploadUrl = await getSignedUrl(this.s3Client, command, { expiresIn: 300 });
+
+    let publicUrl = '';
+    if (this.publicDomain) {
+      const cleanDomain = this.publicDomain.replace(/\/+$/, '');
+      const prefix = cleanDomain.startsWith('http') ? cleanDomain : `https://${cleanDomain}`;
+      publicUrl = `${prefix}/${key}`;
+    } else {
+      const accountId = this.configService.get<string>('R2_ACCOUNT_ID');
+      publicUrl = `https://${accountId}.r2.cloudflarestorage.com/${this.bucketName}/${key}`;
+    }
+
+    return {
+      isConfigured: true,
+      uploadUrl,
+      publicUrl,
+      key,
+    };
+  }
+}

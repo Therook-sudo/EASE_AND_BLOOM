@@ -18,6 +18,7 @@ import {
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
+import { uploadMediaAsset } from '../../lib/upload';
 
 interface Props {
   isOpen: boolean;
@@ -37,6 +38,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
   const [contentWarning, setContentWarning] = useState<string>('');
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [showPollBuilder, setShowPollBuilder] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
@@ -47,6 +49,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -110,6 +113,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
       return;
     }
 
+    setAttachedFile(file);
     const reader = new FileReader();
     reader.onload = () => {
       setAttachedImage(reader.result as string);
@@ -134,6 +138,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
 
       recorder.onstop = () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        setRecordedBlob(audioBlob);
         const reader = new FileReader();
         reader.onloadend = () => {
           setAudioUrl(reader.result as string);
@@ -163,6 +168,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
 
   const deleteRecording = () => {
     setAudioUrl(null);
+    setRecordedBlob(null);
     setIsPlayingAudio(false);
     setRecordingSeconds(0);
   };
@@ -197,8 +203,20 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
 
     try {
       const mediaUrls: string[] = [];
-      if (attachedImage) mediaUrls.push(attachedImage);
-      if (audioUrl) mediaUrls.push(audioUrl);
+
+      if (attachedFile) {
+        const uploadedImg = await uploadMediaAsset(attachedFile, 'posts');
+        mediaUrls.push(uploadedImg);
+      } else if (attachedImage) {
+        mediaUrls.push(attachedImage);
+      }
+
+      if (recordedBlob) {
+        const uploadedAudio = await uploadMediaAsset(recordedBlob, 'audio');
+        mediaUrls.push(uploadedAudio);
+      } else if (audioUrl) {
+        mediaUrls.push(audioUrl);
+      }
 
       const payload: any = {
         content: content.trim() || (audioUrl ? '🎙️ Voice note' : pollQuestion.trim()),
@@ -229,7 +247,9 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
       setContent('');
       setContentWarning('');
       setAttachedImage(null);
+      setAttachedFile(null);
       setAudioUrl(null);
+      setRecordedBlob(null);
       setShowPollBuilder(false);
       onClose();
     } catch (err: any) {
@@ -336,7 +356,10 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
             </div>
             <button
               type="button"
-              onClick={() => setAttachedImage(null)}
+              onClick={() => {
+                setAttachedImage(null);
+                setAttachedFile(null);
+              }}
               className="p-1 text-stone-400 hover:text-rose-600 rounded-full"
             >
               <X className="w-4 h-4" />

@@ -24,6 +24,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../../components/ui/Toast';
 import { BrandLogo } from '../../components/brand/BrandLogo';
+import { uploadMediaAsset } from '../../lib/upload';
 
 interface Participant {
   id: string;
@@ -72,6 +73,7 @@ function MessagesContent() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -197,6 +199,7 @@ function MessagesContent() {
 
       recorder.onstop = () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        setRecordedAudioBlob(audioBlob);
         const reader = new FileReader();
         reader.onloadend = () => {
           setAudioUrl(reader.result as string);
@@ -239,16 +242,25 @@ function MessagesContent() {
     setPlayingAudioId(id);
   };
 
-  const handleSendMessage = () => {
-    if (!messageText.trim() && !audioUrl) return;
+  const handleSendMessage = async () => {
+    if (!messageText.trim() && !audioUrl && !recordedAudioBlob) return;
     if (!selectedConvId) return;
+
+    let finalAudioUrl = audioUrl || undefined;
+    if (recordedAudioBlob) {
+      try {
+        finalAudioUrl = await uploadMediaAsset(recordedAudioBlob, 'audio');
+      } catch (e) {
+        console.warn('Audio upload fallback', e);
+      }
+    }
 
     const newMsg: MessageItem = {
       id: `msg-${Date.now()}`,
       senderId: user?.id || 'me',
       content: messageText.trim() || '🎙️ Voice note',
-      isAudio: Boolean(audioUrl),
-      audioUrl: audioUrl || undefined,
+      isAudio: Boolean(finalAudioUrl),
+      audioUrl: finalAudioUrl,
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       isMine: true,
     };
@@ -276,6 +288,7 @@ function MessagesContent() {
 
     setMessageText('');
     setAudioUrl(null);
+    setRecordedAudioBlob(null);
   };
 
   const filteredConversations = conversations.filter((c) => {
@@ -548,7 +561,10 @@ function MessagesContent() {
                     <span className="font-bold text-[#5B103F]">Voice note ready to send</span>
                   </div>
                   <button
-                    onClick={() => setAudioUrl(null)}
+                    onClick={() => {
+                      setAudioUrl(null);
+                      setRecordedAudioBlob(null);
+                    }}
                     className="p-1 text-stone-400 hover:text-rose-600"
                   >
                     <Trash2 className="w-4 h-4" />
