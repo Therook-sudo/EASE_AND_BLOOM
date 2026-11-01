@@ -11,41 +11,7 @@ interface Props {
 export function NotificationDrawer({ isOpen, onClose }: Props) {
   if (!isOpen) return null;
 
-  const mockNotifications = [
-    {
-      id: 'notif-1',
-      type: 'welcome',
-      icon: Sparkles,
-      iconColor: 'text-[#FE6CC5]',
-      iconBg: 'bg-[#FFF0F7]',
-      title: 'Welcome to the community',
-      description: 'Your gentle space for honest reflections and support is ready.',
-      time: 'Just now',
-      unread: true,
-    },
-    {
-      id: 'notif-2',
-      type: 'like',
-      icon: Heart,
-      iconColor: 'text-rose-500',
-      iconBg: 'bg-rose-50',
-      title: 'Amina sent you love',
-      description: 'Loved your post: "Today was heavier than I expected..."',
-      time: '2h ago',
-      unread: false,
-    },
-    {
-      id: 'notif-3',
-      type: 'comment',
-      icon: MessageCircle,
-      iconColor: 'text-purple-600',
-      iconBg: 'bg-purple-50',
-      title: 'Tolu replied to your question',
-      description: '"Ginger and chamomile tea worked wonders for my flare!"',
-      time: '5h ago',
-      unread: false,
-    },
-  ];
+  const notifications: any[] = [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-end sm:p-4 bg-black/30 backdrop-blur-xs animate-in fade-in duration-200">
@@ -72,38 +38,37 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
           </button>
         </div>
 
-        {/* List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-[#F7F4F0] p-2">
-          {mockNotifications.map((n) => {
-            const Icon = n.icon;
-            return (
-              <div
-                key={n.id}
-                className={`p-3 rounded-2xl flex items-start space-x-3 transition-colors ${
-                  n.unread ? 'bg-[#FFF9FC]' : 'hover:bg-stone-50'
-                }`}
-              >
-                <div className={`w-8 h-8 rounded-full ${n.iconBg} ${n.iconColor} flex items-center justify-center shrink-0 mt-0.5`}>
-                  <Icon className="w-4 h-4" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-[#2C2623] truncate">{n.title}</p>
-                    <span className="text-[10px] text-stone-400 shrink-0 ml-1">{n.time}</span>
-                  </div>
-                  <p className="text-[11px] text-stone-600 line-clamp-2 mt-0.5 leading-snug">
-                    {n.description}
-                  </p>
-                </div>
+        {/* List / Empty State */}
+        <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center justify-center text-center">
+          {notifications.length === 0 ? (
+            <div className="space-y-3 py-12 px-4">
+              <div className="w-12 h-12 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto">
+                🌸
               </div>
-            );
-          })}
+              <div>
+                <h3 className="font-serif text-sm font-bold text-[#2C2623]">
+                  All caught up for today
+                </h3>
+                <p className="text-xs text-stone-500 max-w-[240px] mx-auto mt-1 leading-relaxed">
+                  When sisters interact with your posts or replies, your gentle updates will appear here.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="w-full divide-y divide-[#F7F4F0]">
+              {notifications.map((n) => (
+                <div key={n.id} className="p-3">
+                  <p className="text-xs font-bold text-[#2C2623]">{n.title}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Footer */}
         <div className="p-3 border-t border-[#F0ECE7] bg-[#FAF7F5] flex items-center justify-center space-x-1.5 text-[11px] text-stone-500 font-medium">
           <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
-          <span>All caught up for today 🌸</span>
+          <span>All caught up 🌸</span>
         </div>
       </div>
     </div>

@@ -24,7 +24,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
   const loadQueue = async () => {
     try {
       setLoading(true);
-      const res = await apiRequest<CommunityNote[]>('/notes/review-queue');
+      const res = (await apiRequest<any>('/notes/review-queue')) as CommunityNote[];
       setNotes(res);
     } catch {
       setNotes([]);

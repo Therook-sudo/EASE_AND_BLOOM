@@ -37,6 +37,22 @@ export class PostsController {
     return this.postsService.getTags();
   }
 
+  @Get('user/bookmarks')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current user bookmarked posts' })
+  async getUserBookmarks(@CurrentUser() user: any) {
+    return this.postsService.getUserBookmarks(user.id);
+  }
+
+  @Get('user/my-posts')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current user published posts' })
+  async getUserPosts(@CurrentUser() user: any) {
+    return this.postsService.getUserPosts(user.id);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get post by ID' })
   async getPost(@Param('id') id: string, @Req() req: any) {

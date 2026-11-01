@@ -18,7 +18,8 @@ import {
   User,
   ShieldCheck,
   MessageCircle,
-  Plus
+  Plus,
+  X
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
@@ -68,6 +69,10 @@ function MessagesContent() {
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showNewMessageModal, setShowNewMessageModal] = useState(false);
+  const [mutualSisters, setMutualSisters] = useState<any[]>([]);
+  const [loadingConvs, setLoadingConvs] = useState(false);
+  const [loadingMsgs, setLoadingMsgs] = useState(false);
 
   // Audio voice note recording
   const [isRecording, setIsRecording] = useState(false);
@@ -82,106 +87,151 @@ function MessagesContent() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Mock initial conversations
-  const [conversations, setConversations] = useState<ConversationItem[]>([
-    {
-      id: 'conv-sarah',
-      otherParticipant: {
-        id: 'user-sarah',
-        displayName: 'Sarah M.',
-        username: 'sarahgrows',
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-        isMutual: true,
-      },
-      lastMessage: {
-        content: 'Try drinking ginger tea with honey tonight, it helped so much! 🌷',
-        createdAt: '2m ago',
-      },
-      unreadCount: 1,
-      timeAgo: '2m ago',
-    },
-    {
-      id: 'conv-tolu',
-      otherParticipant: {
-        id: 'user-tolu',
-        displayName: 'Tolu A.',
-        username: 'tolu.a',
-        avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-        isMutual: true,
-      },
-      lastMessage: {
-        content: 'Thinking of you after your flare yesterday 💕',
-        createdAt: '1h ago',
-      },
-      unreadCount: 0,
-      timeAgo: '1h ago',
-    },
-    {
-      id: 'conv-maya',
-      otherParticipant: {
-        id: 'user-maya',
-        displayName: 'Maya Patel',
-        username: 'mayawellness',
-        avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-        isMutual: false,
-      },
-      lastMessage: {
-        content: 'Hello sister, I loved your reflection on taking things slow.',
-        createdAt: '1d ago',
-      },
-      unreadCount: 0,
-      timeAgo: '1d ago',
-    },
-  ]);
+  // Live conversations and messages
+  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [messages, setMessages] = useState<Record<string, MessageItem[]>>({});
 
-  // Messages in active conversation
-  const [messages, setMessages] = useState<Record<string, MessageItem[]>>({
-    'conv-sarah': [
-      {
-        id: 'm1',
-        senderId: 'user-sarah',
-        content: 'Hey sister! Just checking in on you. How are your cramps feeling today?',
-        createdAt: '10:45 AM',
-        isMine: false,
-      },
-      {
-        id: 'm2',
-        senderId: user?.id || 'me',
-        content: 'A lot better thank you! Rested with a heat pad all morning.',
-        createdAt: '10:48 AM',
-        isMine: true,
-      },
-      {
-        id: 'm3',
-        senderId: 'user-sarah',
-        content: 'Try drinking ginger tea with honey tonight, it helped so much! 🌷',
-        createdAt: '10:50 AM',
-        isMine: false,
-      },
-    ],
-  });
+  const loadConversations = async () => {
+    if (!isAuthenticated) return;
+    setLoadingConvs(true);
+    try {
+      const data = await apiRequest<any[]>('/dms/conversations');
+      if (Array.isArray(data)) {
+        const mapped: ConversationItem[] = data.map((c) => ({
+          id: c.id,
+          otherParticipant: {
+            id: c.otherParticipant?.id || '',
+            displayName: c.otherParticipant?.displayName || 'Sister',
+            username: c.otherParticipant?.username || 'member',
+            avatarUrl: c.otherParticipant?.avatarUrl,
+            isMutual: c.otherParticipant?.isMutual ?? false,
+          },
+          lastMessage: c.lastMessage
+            ? {
+                content: c.lastMessage.content,
+                createdAt: new Date(c.lastMessage.createdAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+              }
+            : undefined,
+          unreadCount: c.unreadCount || 0,
+          timeAgo: c.lastMessageAt ? new Date(c.lastMessageAt).toLocaleDateString() : undefined,
+        }));
+        setConversations(mapped);
+      }
+    } catch {
+      setConversations([]);
+    } finally {
+      setLoadingConvs(false);
+    }
+  };
+
+  const loadMessages = async (convId: string) => {
+    setLoadingMsgs(true);
+    try {
+      const data = await apiRequest<{ messages: any[] }>(`/dms/conversations/${convId}/messages`);
+      if (data && Array.isArray(data.messages)) {
+        const mappedMsgs: MessageItem[] = data.messages.map((m) => ({
+          id: m.id,
+          senderId: m.senderId,
+          content: m.content,
+          isAudio: Boolean(m.mediaUrl && m.mediaUrl.match(/\.(webm|mp3|wav|ogg|m4a)/i)),
+          audioUrl: m.mediaUrl || undefined,
+          createdAt: new Date(m.createdAt).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          isMine: m.isMine,
+        }));
+        setMessages((prev) => ({
+          ...prev,
+          [convId]: mappedMsgs,
+        }));
+      }
+    } catch {
+      // Keep existing
+    } finally {
+      setLoadingMsgs(false);
+    }
+  };
+
+  const loadMutualSisters = async () => {
+    try {
+      const data = await apiRequest<any[]>('/users/connections/mutuals');
+      if (Array.isArray(data)) {
+        setMutualSisters(data);
+      }
+    } catch {
+      setMutualSisters([]);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadConversations();
+      loadMutualSisters();
+    }
+  }, [isAuthenticated]);
 
   // Check URL query for recipient
   useEffect(() => {
     const userParam = searchParams.get('user');
-    if (userParam) {
+    if (userParam && isAuthenticated) {
       const existing = conversations.find(
-        (c) => c.otherParticipant.username.toLowerCase() === userParam.toLowerCase() || c.otherParticipant.id === userParam
+        (c) =>
+          c.otherParticipant.username.toLowerCase() === userParam.toLowerCase() ||
+          c.otherParticipant.id === userParam
       );
       if (existing) {
         setSelectedConvId(existing.id);
+      } else {
+        // Start or get conversation via API
+        apiRequest<any>('/dms/conversations', {
+          method: 'POST',
+          body: JSON.stringify({ recipientId: userParam }),
+        })
+          .then((conv) => {
+            if (conv && conv.id) {
+              setSelectedConvId(conv.id);
+              loadConversations();
+            }
+          })
+          .catch(() => {});
       }
     } else if (conversations.length > 0 && window.innerWidth >= 768 && !selectedConvId) {
       setSelectedConvId(conversations[0].id);
     }
-  }, [searchParams, conversations]);
+  }, [searchParams, conversations, isAuthenticated]);
+
+  useEffect(() => {
+    if (selectedConvId) {
+      loadMessages(selectedConvId);
+    }
+  }, [selectedConvId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedConvId, messages]);
 
   const activeConversation = conversations.find((c) => c.id === selectedConvId);
-  const currentMessages = selectedConvId ? (messages[selectedConvId] || []) : [];
+  const currentMessages = selectedConvId ? messages[selectedConvId] || [] : [];
+
+  const startConversationWith = async (recipientId: string) => {
+    setShowNewMessageModal(false);
+    try {
+      const conv = await apiRequest<any>('/dms/conversations', {
+        method: 'POST',
+        body: JSON.stringify({ recipientId }),
+      });
+      if (conv && conv.id) {
+        await loadConversations();
+        setSelectedConvId(conv.id);
+      }
+    } catch (err: any) {
+      toast(err.message || 'Unable to open conversation.', 'error');
+    }
+  };
 
   // Audio Recording Handlers
   const startRecording = async () => {
@@ -246,6 +296,7 @@ function MessagesContent() {
     if (!messageText.trim() && !audioUrl && !recordedAudioBlob) return;
     if (!selectedConvId) return;
 
+    setSending(true);
     let finalAudioUrl = audioUrl || undefined;
     if (recordedAudioBlob) {
       try {
@@ -255,40 +306,57 @@ function MessagesContent() {
       }
     }
 
-    const newMsg: MessageItem = {
-      id: `msg-${Date.now()}`,
-      senderId: user?.id || 'me',
-      content: messageText.trim() || '🎙️ Voice note',
-      isAudio: Boolean(finalAudioUrl),
-      audioUrl: finalAudioUrl,
-      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      isMine: true,
-    };
+    try {
+      const payload: any = {
+        content: messageText.trim() || (finalAudioUrl ? '🎙️ Voice note' : '🌸'),
+      };
+      if (finalAudioUrl) {
+        payload.mediaUrl = finalAudioUrl;
+      }
 
-    setMessages((prev) => ({
-      ...prev,
-      [selectedConvId]: [...(prev[selectedConvId] || []), newMsg],
-    }));
+      const res = await apiRequest<any>(`/dms/conversations/${selectedConvId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
 
-    // Update conversation snippet
-    setConversations((prev) =>
-      prev.map((c) =>
-        c.id === selectedConvId
-          ? {
-              ...c,
-              lastMessage: {
-                content: newMsg.content,
-                createdAt: 'Just now',
-              },
-              timeAgo: 'Just now',
-            }
-          : c
-      )
-    );
+      const newMsg: MessageItem = {
+        id: res.id || `msg-${Date.now()}`,
+        senderId: user?.id || 'me',
+        content: res.content || payload.content,
+        isAudio: Boolean(finalAudioUrl),
+        audioUrl: finalAudioUrl,
+        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isMine: true,
+      };
 
-    setMessageText('');
-    setAudioUrl(null);
-    setRecordedAudioBlob(null);
+      setMessages((prev) => ({
+        ...prev,
+        [selectedConvId]: [...(prev[selectedConvId] || []), newMsg],
+      }));
+
+      // Update conversation snippet
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === selectedConvId
+            ? {
+                ...c,
+                lastMessage: {
+                  content: newMsg.content,
+                  createdAt: 'Just now',
+                },
+                timeAgo: 'Just now',
+              }
+            : c
+        )
+      );
+    } catch (err: any) {
+      toast(err.message || 'Failed to send message', 'error');
+    } finally {
+      setSending(false);
+      setMessageText('');
+      setAudioUrl(null);
+      setRecordedAudioBlob(null);
+    }
   };
 
   const filteredConversations = conversations.filter((c) => {
@@ -318,9 +386,14 @@ function MessagesContent() {
           <BrandLogo variant="header" />
         </div>
         <div className="flex items-center space-x-2">
-          <span className="text-xs font-bold text-[#5B103F] bg-[#FFF0F7] px-3 py-1 rounded-full border border-[#FDE1EF]">
-            Direct Messages
-          </span>
+          <button
+            type="button"
+            onClick={() => setShowNewMessageModal(true)}
+            className="px-3 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white font-semibold text-xs transition-colors flex items-center space-x-1 shadow-sm"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New message</span>
+          </button>
         </div>
       </header>
 
@@ -374,10 +447,26 @@ function MessagesContent() {
 
           {/* Conversation List */}
           <div className="flex-1 overflow-y-auto divide-y divide-[#F7F4F0]">
-            {filteredConversations.length === 0 ? (
-              <div className="p-8 text-center text-stone-400 space-y-2">
-                <MessageCircle className="w-8 h-8 mx-auto text-stone-300" />
-                <p className="text-xs font-medium">No messages found in this tab.</p>
+            {loadingConvs ? (
+              <div className="p-8 text-center text-xs text-stone-400">
+                Loading conversations...
+              </div>
+            ) : filteredConversations.length === 0 ? (
+              <div className="p-8 text-center text-stone-400 space-y-3">
+                <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
+                  🌸
+                </div>
+                <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
+                <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
+                  Start a gentle conversation with sisters in the community.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowNewMessageModal(true)}
+                  className="mt-1 px-3.5 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#e855b0] transition-colors"
+                >
+                  Start conversation
+                </button>
               </div>
             ) : (
               filteredConversations.map((c) => {
@@ -620,6 +709,62 @@ function MessagesContent() {
           )}
         </div>
       </div>
+
+      {/* New Message Dialog Modal */}
+      {showNewMessageModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl border border-[#EBE5DF] flex flex-col space-y-4 max-h-[85vh] overflow-hidden">
+            <div className="flex items-center justify-between pb-2 border-b border-[#F0ECE7]">
+              <div>
+                <h3 className="font-bold text-sm text-[#2C2623]">New conversation</h3>
+                <p className="text-[10px] text-stone-400">Message a mutual sister</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewMessageModal(false)}
+                className="text-stone-400 hover:text-stone-700 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2">
+              {mutualSisters.length === 0 ? (
+                <div className="py-8 text-center space-y-2">
+                  <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
+                    🌸
+                  </div>
+                  <p className="text-xs font-bold text-[#2C2623]">No mutual sisters yet</p>
+                  <p className="text-[11px] text-stone-500 max-w-[220px] mx-auto leading-relaxed">
+                    To keep conversations safe, you can direct message sisters who follow you back.
+                  </p>
+                </div>
+              ) : (
+                mutualSisters.map((sis) => (
+                  <button
+                    key={sis.userId}
+                    type="button"
+                    onClick={() => startConversationWith(sis.userId)}
+                    className="w-full p-2.5 rounded-2xl hover:bg-[#FAF7F5] border border-[#EBE5DF] flex items-center space-x-3 text-left transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#FFF0F7] overflow-hidden flex items-center justify-center text-xs font-bold text-[#FE6CC5] shrink-0 border border-[#EBE5DF]">
+                      {sis.avatarUrl ? (
+                        <img src={sis.avatarUrl} alt={sis.displayName} className="w-full h-full object-cover" />
+                      ) : (
+                        sis.displayName.charAt(0)
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-[#2C2623] truncate">{sis.displayName}</p>
+                      <p className="text-[10px] text-stone-400 truncate">@{sis.username}</p>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

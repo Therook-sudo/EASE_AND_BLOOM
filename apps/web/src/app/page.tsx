@@ -12,6 +12,7 @@ import {
   MessageCircle,
   User as UserIcon,
   Settings as SettingsIcon,
+  Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '../lib/auth-store';
 import { Post, CommunityNote } from '../lib/types';
@@ -65,194 +66,17 @@ export default function HomeFeed() {
     { id: 'AskTheCommunity', label: '#AskTheCommunity' },
   ];
 
-  // Seed posts strictly matching the Figma feed
-  const seedPosts: Post[] = [
-    {
-      id: 'figma-post-maya-1',
-      content:
-        '5 weeks postpartum and I finally slept 4 hours straight! Did anyone else get a second wind around month 2?',
-      isAnonymous: false,
-      author: {
-        id: 'maya-author-1',
-        displayName: 'Maya',
-        username: 'mayablooms',
-        avatarUrl:
-          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&h=150&fit=crop&crop=face',
-        isAnonymous: false,
-        quizVerified: true,
-      },
-      tags: [
-        { id: 't-mh', name: 'Motherhood', slug: 'motherhood' },
-        { id: 't-pc', name: 'PostpartumCare', slug: 'postpartumcare' },
-      ],
-      mediaUrls: [],
-      likesCount: 24,
-      commentsCount: 14,
-      sharesCount: 6,
-      hugsCount: 18,
-      bookmarksCount: 5,
-      hasLiked: false,
-      hasSentHug: false,
-      createdAt: new Date(Date.now() - 2 * 3600000).toISOString(),
-    },
-    {
-      id: 'figma-post-amina-1',
-      content:
-        "Any teas that help with endo flares?\n\nI need something soothing that won't upset my stomach. Chamomile and ginger has been okay so far. What works for you? 🍵",
-      isAnonymous: false,
-      author: {
-        id: 'amina-author-1',
-        displayName: 'Amina',
-        username: 'aminawellness',
-        avatarUrl:
-          'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150&h=150&fit=crop&crop=face',
-        isAnonymous: false,
-        quizVerified: true,
-        isVerified: true,
-      },
-      tags: [{ id: 't-ask', name: 'AskTheCommunity', slug: 'askthecommunity' }],
-      mediaUrls: [
-        'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=800&auto=format&fit=crop&q=80',
-      ],
-      likesCount: 24,
-      commentsCount: 14,
-      sharesCount: 6,
-      hugsCount: 29,
-      bookmarksCount: 8,
-      hasLiked: false,
-      hasSentHug: false,
-      createdAt: new Date(Date.now() - 4 * 3600000).toISOString(),
-    },
-    {
-      id: 'figma-post-sarah-poll',
-      content: 'How do you wind down after a really draining day?\n\nNo right or wrong answers. Just share what helps you.',
-      isAnonymous: false,
-      author: {
-        id: 'sarah-author-1',
-        displayName: 'Sarah',
-        username: 'sarahgrows',
-        avatarUrl:
-          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&h=150&fit=crop&crop=face',
-        isAnonymous: false,
-        quizVerified: true,
-      },
-      tags: [{ id: 't-well', name: 'Wellness', slug: 'wellness' }],
-      mediaUrls: [],
-      poll: {
-        id: 'poll-winddown',
-        question: 'How do you wind down after a hard day?',
-        expiresAt: new Date(Date.now() + 18 * 3600000).toISOString(),
-        totalVotes: 128,
-        hasEnded: false,
-        options: [
-          { id: 'opt-w1', optionText: 'Warm bath & magnesium oil', votesCount: 74, percentage: 58 },
-          { id: 'opt-w2', optionText: 'Reading with my phone off', votesCount: 35, percentage: 27 },
-          { id: 'opt-w3', optionText: 'Stretching and deep breaths', votesCount: 19, percentage: 15 },
-        ],
-      },
-      likesCount: 24,
-      commentsCount: 14,
-      sharesCount: 6,
-      hugsCount: 15,
-      bookmarksCount: 4,
-      hasLiked: false,
-      hasSentHug: false,
-      createdAt: new Date(Date.now() - 6 * 3600000).toISOString(),
-    },
-    {
-      id: 'figma-post-maya-note',
-      content:
-        'Ladies, stop spending money on doctors! Taking magnesium glycinate cures PCOS cysts in 3 weeks, trust me 🌿',
-      isAnonymous: false,
-      author: {
-        id: 'maya-author-1',
-        displayName: 'Maya',
-        username: 'mayablooms',
-        avatarUrl:
-          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&h=150&fit=crop&crop=face',
-        isAnonymous: false,
-        quizVerified: true,
-      },
-      tags: [
-        { id: 't-pcos', name: 'PCOS', slug: 'pcos' },
-        { id: 't-hh', name: 'HolisticHealing', slug: 'holistichealing' },
-      ],
-      mediaUrls: [],
-      communityNotes: [
-        {
-          id: 'note-magnesium',
-          postId: 'figma-post-maya-note',
-          summary:
-            'Magnesium can help with sleep and stress, but it does not cure PCOS or dissolve cysts. Talk to your doctor before taking high doses.',
-          sourceUrl: 'https://www.nhs.uk/conditions/polycystic-ovary-syndrome-pcos/',
-          classification: 'MISLEADING_MEDICAL_CLAIM',
-          status: 'CURRENTLY_RATED_HELPFUL',
-          helpfulScore: 94,
-          helpfulPercentage: 94,
-          somewhatPercentage: 6,
-          notHelpfulPercentage: 0,
-          totalRatings: 32,
-          helpfulCount: 30,
-          somewhatCount: 2,
-          notHelpfulCount: 0,
-          userRating: null,
-          userReasons: ['Evidence-based', 'Kind tone'],
-          createdAt: new Date(Date.now() - 3600000).toISOString(),
-        },
-      ],
-      likesCount: 24,
-      commentsCount: 14,
-      sharesCount: 6,
-      hugsCount: 9,
-      bookmarksCount: 2,
-      hasLiked: false,
-      hasSentHug: false,
-      createdAt: new Date(Date.now() - 3600000).toISOString(),
-    },
-    {
-      id: 'figma-post-anonymous-loss',
-      content:
-        "I miscarried at 10 weeks and I haven't told my family yet. The silence is the hardest part. If you've been here, how did you cope? Sending love to anyone going through this today. 💛",
-      isAnonymous: true,
-      contentWarning: 'PREGNANCY_LOSS',
-      author: {
-        id: 'anon-author',
-        displayName: 'Anonymous',
-        username: 'anonymous',
-        avatarUrl: null,
-        isAnonymous: true,
-        quizVerified: true,
-      },
-      tags: [
-        { id: 't-mother', name: 'Motherhood', slug: 'motherhood' },
-        { id: 't-ploss', name: 'PregnancyLoss', slug: 'pregnancyloss' },
-      ],
-      mediaUrls: [
-        'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?w=800&auto=format&fit=crop&q=80',
-      ],
-      likesCount: 24,
-      commentsCount: 14,
-      sharesCount: 6,
-      hugsCount: 42,
-      bookmarksCount: 11,
-      hasLiked: false,
-      hasSentHug: false,
-      createdAt: new Date(Date.now() - 4 * 3600000).toISOString(),
-    },
-  ];
+  // Seed posts removed - live data only
+
 
   const loadFeed = async (tag: string) => {
     setLoading(true);
     try {
       const endpoint = tag === 'MentalHealth' ? '/posts' : `/posts?tag=${tag}`;
       const res = await apiRequest<{ items: Post[] }>(endpoint);
-      if (res.items && res.items.length > 0) {
-        setPosts(res.items);
-      } else {
-        setPosts(seedPosts);
-      }
+      setPosts(res.items || []);
     } catch {
-      setPosts(seedPosts);
+      setPosts([]);
     } finally {
       setLoading(false);
     }
@@ -449,8 +273,25 @@ export default function HomeFeed() {
               Loading community discussions...
             </div>
           ) : posts.length === 0 ? (
-            <div className="py-16 text-center text-xs text-stone-400">
-              No discussions yet in this topic. Be the first sister to share!
+            <div className="py-16 px-4 text-center flex flex-col items-center justify-center space-y-3 bg-[#FAF7F5] rounded-3xl border border-[#EBE5DF] my-4">
+              <div className="w-12 h-12 rounded-full bg-[#FFF0F7] flex items-center justify-center text-xl text-[#FE6CC5]">
+                🌸
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-serif text-base font-bold text-[#2C2623]">
+                  The community is quiet right now
+                </h3>
+                <p className="text-xs text-stone-500 max-w-xs mx-auto leading-relaxed">
+                  This is your gentle space to share honest reflections, ask questions, or just say hello.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleComposeClick}
+                className="mt-2 px-5 py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white font-semibold text-xs transition-colors shadow-sm"
+              >
+                Create first post 🌸
+              </button>
             </div>
           ) : (
             posts.map((post) => (

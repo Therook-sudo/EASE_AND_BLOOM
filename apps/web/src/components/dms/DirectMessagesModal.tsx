@@ -43,103 +43,13 @@ export function DirectMessagesModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
-  const [hasPendingRequest, setHasPendingRequest] = useState(true);
+  const [hasPendingRequest, setHasPendingRequest] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Seed sample conversations matching Figma
-  const defaultConversations: any[] = [
-    {
-      id: 'conv-sarah',
-      otherParticipant: {
-        id: 'sarah-1',
-        displayName: 'Sarah M.',
-        username: 'sarahgrows',
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-        isMutual: true,
-      },
-      lastMessage: {
-        content: 'Anytime, babe! Try to eat something war...',
-        createdAt: new Date(Date.now() - 2 * 60000).toISOString(),
-      },
-      unreadCount: 1,
-      timeAgo: '2m ago',
-    },
-    {
-      id: 'conv-tolu',
-      otherParticipant: {
-        id: 'tolu-1',
-        displayName: 'Tolu A.',
-        username: 'tolu.a',
-        avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-        isMutual: true,
-      },
-      lastMessage: {
-        content: 'Thinking of you after yesterday 🌷',
-        createdAt: new Date(Date.now() - 60 * 60000).toISOString(),
-      },
-      unreadCount: 1,
-      timeAgo: '1h ago',
-    },
-    {
-      id: 'conv-chioma',
-      otherParticipant: {
-        id: 'chioma-1',
-        displayName: 'Chioma O.',
-        username: 'chioma_o',
-        avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-        isMutual: false,
-      },
-      lastMessage: {
-        content: 'Sending you so much love tonight',
-        createdAt: new Date(Date.now() - 24 * 3600000).toISOString(),
-      },
-      unreadCount: 0,
-      timeAgo: 'Yesterday',
-    },
-    {
-      id: 'conv-funmi',
-      otherParticipant: {
-        id: 'funmi-1',
-        displayName: 'Nurse Funmi',
-        username: 'nursefunmi',
-        avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-        isMutual: true,
-        isVerified: true,
-      },
-      lastMessage: {
-        content: 'So glad the tea tips helped, Maya! Be eas...',
-        createdAt: new Date(Date.now() - 3 * 24 * 3600000).toISOString(),
-      },
-      unreadCount: 0,
-      timeAgo: '3d ago',
-    },
-  ];
-
-  const defaultMessages: any[] = [
-    {
-      id: 'm1',
-      senderId: 'sarah-1',
-      content:
-        "Saw your post about finally getting 4 hours of sleep and I had to say it: you're doing so well, mama. 💛 Those first months are such a blur.",
-      createdAt: '9:14 AM',
-    },
-    {
-      id: 'm2',
-      senderId: 'current-user',
-      content:
-        'Sarah, this honestly made my day. Thank you. 🥹 I was so drained yesterday, I could barely keep my eyes open.',
-      createdAt: '9:18 AM',
-      isRead: true,
-    },
-    {
-      id: 'm3',
-      senderId: 'sarah-1',
-      content:
-        'Anytime, babe! Try to eat something warm today if you can. No need to reply. Rest first, always. 🌷',
-      createdAt: '9:21 AM',
-    },
-  ];
+  // Live state
+  const defaultConversations: any[] = [];
+  const defaultMessages: any[] = [];
 
   useEffect(() => {
     if (isOpen) {
@@ -159,80 +69,64 @@ export function DirectMessagesModal({
 
   const fetchConversations = async () => {
     try {
-      const data = await apiRequest<Conversation[]>('/dms/conversations');
-      if (data && data.length > 0) {
-        setConversations(data);
-      } else {
-        setConversations(defaultConversations);
-      }
+      const data = (await apiRequest<any>('/dms/conversations')) as Conversation[];
+      setConversations(Array.isArray(data) ? data : []);
     } catch {
-      setConversations(defaultConversations);
+      setConversations([]);
     }
   };
 
   const fetchMutualSisters = async () => {
     try {
-      const data = await apiRequest<MutualSister[]>('/users/connections/mutuals');
-      if (data && data.length > 0) {
-        setMutualSisters(data);
-      } else {
-        setMutualSisters([
-          {
-            id: 'sarah-1',
-            displayName: 'Sarah M.',
-            username: 'sarahgrows',
-            avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-            bio: 'Gentle mornings & wellness',
-          },
-          {
-            id: 'tolu-1',
-            displayName: 'Tolu A.',
-            username: 'tolu.a',
-            avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
-            bio: 'Mom of three · Self care advocate',
-          },
-          {
-            id: 'funmi-1',
-            displayName: 'Nurse Funmi',
-            username: 'nursefunmi',
-            avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-            bio: 'Maternal health nurse practitioner',
-          },
-        ]);
-      }
+      const data = (await apiRequest<any>('/users/connections/mutuals')) as MutualSister[];
+      setMutualSisters(Array.isArray(data) ? data : []);
     } catch {
-      setMutualSisters([
-        {
-          id: 'sarah-1',
-          displayName: 'Sarah M.',
-          username: 'sarahgrows',
-          avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          bio: 'Gentle mornings & wellness',
-        },
-      ]);
+      setMutualSisters([]);
     }
   };
 
-  const openChatWith = (conv: any) => {
+  const openChatWith = async (conv: any) => {
     setSelectedConversation(conv);
-    setMessages(defaultMessages);
     setActiveView('chat');
+    try {
+      const data = await apiRequest<{ messages: any[] }>(`/dms/conversations/${conv.id}/messages`);
+      if (data && Array.isArray(data.messages)) {
+        setMessages(data.messages);
+      } else {
+        setMessages([]);
+      }
+    } catch {
+      setMessages([]);
+    }
   };
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!messageText.trim()) return;
+    if (!messageText.trim() || !selectedConversation) return;
 
-    const newMsg = {
-      id: `msg-${Date.now()}`,
-      senderId: 'current-user',
-      content: messageText.trim(),
-      createdAt: 'Just now',
-      isRead: false,
-    };
-
-    setMessages((prev) => [...prev, newMsg]);
+    const text = messageText.trim();
     setMessageText('');
+
+    try {
+      const res = await apiRequest<any>(`/dms/conversations/${selectedConversation.id}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({ content: text }),
+      });
+
+      const newMsg: DirectMessage = {
+        id: res.id || `msg-${Date.now()}`,
+        conversationId: selectedConversation.id,
+        senderId: 'current-user',
+        content: res.content || text,
+        createdAt: 'Just now',
+        isMine: true,
+      };
+
+      setMessages((prev) => [...prev, newMsg]);
+      fetchConversations();
+    } catch (err: any) {
+      toast(err.message || 'Could not send message', 'error');
+    }
   };
 
   if (!isOpen) return null;
@@ -289,7 +183,7 @@ export function DirectMessagesModal({
                     : 'bg-[#FAF5F0] text-stone-700 border border-[#EBE5DF]'
                 }`}
               >
-                All 4
+                All {conversations.length}
               </button>
               <button
                 type="button"
@@ -300,7 +194,7 @@ export function DirectMessagesModal({
                     : 'bg-[#FAF5F0] text-stone-700 border border-[#EBE5DF]'
                 }`}
               >
-                Mutuals 3
+                Mutuals {conversations.filter((c) => c.otherParticipant?.isMutual).length}
               </button>
               <button
                 type="button"
@@ -311,78 +205,40 @@ export function DirectMessagesModal({
                     : 'bg-[#FAF5F0] text-stone-700 border border-[#EBE5DF]'
                 }`}
               >
-                Requests 1
+                Requests 0
               </button>
             </div>
 
             {/* Content Body */}
             <div className="flex-1 overflow-y-auto px-4 py-2 space-y-3">
-              {/* Message Request Banner */}
-              {hasPendingRequest && (activeTab === 'all' || activeTab === 'requests') && (
-                <div className="bg-white rounded-2xl p-4 border border-[#EBE5DF] space-y-3 shadow-sm">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center space-x-3">
-                      <img
-                        src="https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150&auto=format&fit=crop&q=80"
-                        alt="Amina N."
-                        className="w-10 h-10 rounded-full object-cover border border-[#EBE5DF]"
-                      />
-                      <div>
-                        <div className="flex items-center space-x-1.5">
-                          <p className="text-xs font-bold text-[#2C2623]">Amina N.</p>
-                          <p className="text-[11px] text-stone-500">@aminawellness</p>
-                        </div>
-                        <p className="text-[11px] text-stone-600 font-medium">Wants to message you</p>
-                      </div>
-                    </div>
-                    <span className="text-[11px] text-stone-400">Today</span>
-                  </div>
-
-                  <div className="flex items-center space-x-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHasPendingRequest(false);
-                        openChatWith({
-                          id: 'conv-amina',
-                          otherParticipant: {
-                            displayName: 'Amina N.',
-                            username: 'aminawellness',
-                            avatarUrl:
-                              'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=150&auto=format&fit=crop&q=80',
-                            isMutual: true,
-                          },
-                        });
-                      }}
-                      className="px-5 py-2 bg-[#FE6CC5] hover:bg-[#E02885] text-white text-xs font-bold rounded-full shadow-sm transition-all"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHasPendingRequest(false)}
-                      className="text-xs font-semibold text-stone-500 hover:text-stone-800 transition-colors"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                  <p className="text-[10px] text-stone-400">She won&apos;t know if you decline.</p>
-                </div>
-              )}
-
               {/* Recent Section */}
               <div className="space-y-1">
-                <h3 className="text-xs font-bold text-stone-400 px-1 uppercase tracking-wider">
-                  Recent
-                </h3>
                 <div className="space-y-1">
-                  {conversations
-                    .filter((c) => {
-                      if (activeTab === 'mutuals') return c.otherParticipant?.isMutual;
-                      if (activeTab === 'requests') return false;
-                      return true;
-                    })
-                    .map((conv) => (
+                  {conversations.length === 0 ? (
+                    <div className="py-12 px-4 text-center space-y-3">
+                      <div className="w-12 h-12 rounded-full bg-[#FFF0F7] flex items-center justify-center text-xl text-[#FE6CC5] mx-auto">
+                        🌸
+                      </div>
+                      <p className="font-serif text-sm font-bold text-[#2C2623]">No messages yet</p>
+                      <p className="text-xs text-stone-500 max-w-xs mx-auto">
+                        Your gentle one-on-one conversations with sisters will appear here.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setShowNewChatSheet(true)}
+                        className="mt-2 px-4 py-2 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#e855b0] transition-colors"
+                      >
+                        Start conversation
+                      </button>
+                    </div>
+                  ) : (
+                    conversations
+                      .filter((c) => {
+                        if (activeTab === 'mutuals') return c.otherParticipant?.isMutual;
+                        if (activeTab === 'requests') return false;
+                        return true;
+                      })
+                      .map((conv) => (
                       <div
                         key={conv.id}
                         onClick={() => openChatWith(conv)}
@@ -390,7 +246,7 @@ export function DirectMessagesModal({
                       >
                         <div className="flex items-center space-x-3 min-w-0">
                           <img
-                            src={conv.otherParticipant?.avatarUrl}
+                            src={conv.otherParticipant?.avatarUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150'}
                             alt={conv.otherParticipant?.displayName}
                             className="w-10 h-10 rounded-full object-cover border border-[#EBE5DF] shrink-0"
                           />
@@ -420,7 +276,8 @@ export function DirectMessagesModal({
                           ) : null}
                         </div>
                       </div>
-                    ))}
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -556,59 +413,70 @@ export function DirectMessagesModal({
           </>
         )}
 
-        {/* ===================== NEW MESSAGE BOTTOM SHEET ===================== */}
+        {/* ===================== NEW MESSAGE SHEET ===================== */}
         {showNewChatSheet && (
-          <div className="absolute inset-0 z-20 bg-black/40 backdrop-blur-sm flex items-end">
-            <div className="w-full bg-white rounded-t-3xl p-5 border-t border-[#EBE5DF] space-y-4 max-h-[80%] flex flex-col animate-in slide-in-from-bottom duration-200">
-              <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto" />
-              <div className="flex items-center justify-between">
+          <div className="absolute inset-0 z-30 bg-white flex flex-col p-5 space-y-4 animate-in fade-in duration-150">
+            <div className="flex items-center justify-between pb-2 border-b border-[#F0ECE7]">
+              <div>
                 <h3 className="font-bold text-sm text-[#2C2623]">New message</h3>
-                <button
-                  type="button"
-                  onClick={() => setShowNewChatSheet(false)}
-                  className="text-xs font-semibold text-stone-500 hover:text-stone-800"
-                >
-                  Cancel
-                </button>
+                <p className="text-[10px] text-stone-400">Select a sister to chat with</p>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowNewChatSheet(false)}
+                className="text-xs font-semibold text-stone-500 hover:text-stone-800"
+              >
+                Cancel
+              </button>
+            </div>
 
-              {/* Search input */}
-              <div className="relative">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-2.5" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by name or username"
-                  className="w-full pl-9 pr-3.5 py-2 bg-[#FAF7F5] border border-[#EBE5DF] rounded-full text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5]"
-                />
-              </div>
+            {/* Search input */}
+            <div className="relative">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-2.5" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by name or username"
+                className="w-full pl-9 pr-3.5 py-2 bg-[#FAF7F5] border border-[#EBE5DF] rounded-full text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5]"
+              />
+            </div>
 
-              {/* Mutual sisters list */}
-              <div className="flex-1 overflow-y-auto space-y-2">
-                {mutualSisters
+            {/* Mutual sisters list */}
+            <div className="flex-1 overflow-y-auto space-y-2">
+              {mutualSisters.length === 0 ? (
+                <div className="py-8 text-center space-y-2">
+                  <p className="text-xs font-bold text-[#2C2623]">No mutual sisters yet</p>
+                  <p className="text-[11px] text-stone-400 max-w-xs mx-auto">
+                    Follow other sisters and have them follow back to unlock safe 1-on-1 direct messaging.
+                  </p>
+                </div>
+              ) : (
+                mutualSisters
                   .filter((m) =>
-                    m.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    m.username.toLowerCase().includes(searchQuery.toLowerCase())
+                    (m.displayName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    (m.username || '').toLowerCase().includes(searchQuery.toLowerCase())
                   )
                   .map((sis) => (
                     <div
-                      key={sis.id}
-                      onClick={() => {
+                      key={sis.userId}
+                      onClick={async () => {
                         setShowNewChatSheet(false);
-                        openChatWith({
-                          id: `conv-${sis.id}`,
-                          otherParticipant: {
-                            ...sis,
-                            isMutual: true,
-                          },
-                        });
+                        try {
+                          const conv = await apiRequest<any>('/dms/conversations', {
+                            method: 'POST',
+                            body: JSON.stringify({ recipientId: sis.userId }),
+                          });
+                          openChatWith(conv);
+                        } catch (err: any) {
+                          toast(err.message || 'Could not open chat', 'error');
+                        }
                       }}
                       className="p-2.5 rounded-2xl hover:bg-[#FAF7F5] border border-[#EBE5DF] flex items-center justify-between cursor-pointer transition-colors"
                     >
                       <div className="flex items-center space-x-3">
                         <img
-                          src={sis.avatarUrl}
+                          src={sis.avatarUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150'}
                           alt={sis.displayName}
                           className="w-9 h-9 rounded-full object-cover border border-[#EBE5DF]"
                         />
@@ -621,8 +489,8 @@ export function DirectMessagesModal({
                         💜 Mutual
                       </span>
                     </div>
-                  ))}
-              </div>
+                  ))
+              )}
             </div>
           </div>
         )}

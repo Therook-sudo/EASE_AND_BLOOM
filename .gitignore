@@ -19,6 +19,7 @@ build/
 out/
 **/out/
 .turbo/
+*.tsbuildinfo
 
 
 # Logs & temporary files

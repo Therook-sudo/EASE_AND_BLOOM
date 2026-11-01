@@ -164,6 +164,95 @@ export class PostsService {
     };
   }
 
+  async getUserBookmarks(userId: string) {
+    const posts = await this.prisma.post.findMany({
+      where: {
+        status: 'published',
+        reactions: {
+          some: {
+            userId,
+            reactionType: 'bookmark',
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        author: {
+          select: {
+            id: true,
+            role: true,
+            quizVerified: true,
+            profile: true,
+          },
+        },
+        tags: {
+          include: { tag: true },
+        },
+        poll: {
+          include: {
+            options: {
+              orderBy: { orderIndex: 'asc' },
+            },
+            votes: {
+              where: { userId },
+            },
+          },
+        },
+        communityNotes: {
+          where: { status: 'CURRENTLY_RATED_HELPFUL' },
+          include: { ratings: true },
+        },
+        reactions: {
+          where: { userId },
+        },
+      },
+    });
+
+    return posts.map((p) => this.formatPostForClient(p, userId));
+  }
+
+  async getUserPosts(userId: string) {
+    const posts = await this.prisma.post.findMany({
+      where: {
+        authorId: userId,
+        status: 'published',
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        author: {
+          select: {
+            id: true,
+            role: true,
+            quizVerified: true,
+            profile: true,
+          },
+        },
+        tags: {
+          include: { tag: true },
+        },
+        poll: {
+          include: {
+            options: {
+              orderBy: { orderIndex: 'asc' },
+            },
+            votes: {
+              where: { userId },
+            },
+          },
+        },
+        communityNotes: {
+          where: { status: 'CURRENTLY_RATED_HELPFUL' },
+          include: { ratings: true },
+        },
+        reactions: {
+          where: { userId },
+        },
+      },
+    });
+
+    return posts.map((p) => this.formatPostForClient(p, userId));
+  }
+
   async getPostById(postId: string, currentUserId?: string) {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },

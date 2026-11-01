@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   ArrowLeft,
@@ -10,6 +10,10 @@ import {
   Settings as SettingsIcon,
   ChevronRight,
   LogOut,
+  Bookmark,
+  FileText,
+  Heart,
+  MessageCircle,
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
@@ -20,24 +24,48 @@ export default function ProfileModal() {
   const { user, isProfileModalOpen, closeProfileModal, updateProfile, logout } = useAuthStore();
 
   const [viewMode, setViewMode] = useState<'profile' | 'edit'>('profile');
+  const [profileTab, setProfileTab] = useState<'posts' | 'saved'>('posts');
   const [showSettings, setShowSettings] = useState(false);
-  const [displayName, setDisplayName] = useState(user?.profile?.displayName || 'Maya');
-  const [username, setUsername] = useState(user?.profile?.username || 'mayablooms');
-  const [bio, setBio] = useState(
-    user?.profile?.bio || 'Mum of two 🌿 PCOS warrior. Here for soft mornings, good tea and real talk.'
-  );
+  const [displayName, setDisplayName] = useState('');
+  const [username, setUsername] = useState('');
+  const [bio, setBio] = useState('');
   const [ringColor, setRingColor] = useState<'pink' | 'mint' | 'gold'>('pink');
   const [saving, setSaving] = useState(false);
 
-  React.useEffect(() => {
+  const [myPosts, setMyPosts] = useState<any[]>([]);
+  const [savedPosts, setSavedPosts] = useState<any[]>([]);
+  const [loadingContent, setLoadingContent] = useState(false);
+
+  useEffect(() => {
     if (user) {
-      setDisplayName(user.profile.displayName || 'Maya');
-      setUsername(user.profile.username || 'mayablooms');
-      setBio(
-        user.profile.bio || 'Mum of two 🌿 PCOS warrior. Here for soft mornings, good tea and real talk.'
-      );
+      setDisplayName(user.profile?.displayName || user.email?.split('@')[0] || 'Sister');
+      setUsername(user.profile?.username || user.email?.split('@')[0] || 'sister');
+      setBio(user.profile?.bio || 'Growing and healing gently 🌿');
     }
-  }, [user, isProfileModalOpen]);
+  }, [user]);
+
+  useEffect(() => {
+    if (isProfileModalOpen && user) {
+      loadProfileContent();
+    }
+  }, [isProfileModalOpen, user]);
+
+  const loadProfileContent = async () => {
+    setLoadingContent(true);
+    try {
+      const [postsRes, bookmarksRes] = await Promise.all([
+        apiRequest<any[]>('/posts/user/my-posts').catch(() => []),
+        apiRequest<any[]>('/posts/user/bookmarks').catch(() => []),
+      ]);
+      setMyPosts(Array.isArray(postsRes) ? postsRes : []);
+      setSavedPosts(Array.isArray(bookmarksRes) ? bookmarksRes : []);
+    } catch {
+      setMyPosts([]);
+      setSavedPosts([]);
+    } finally {
+      setLoadingContent(false);
+    }
+  };
 
   if (!isProfileModalOpen) return null;
 
@@ -170,43 +198,123 @@ export default function ProfileModal() {
 
                 {/* Stats Row */}
                 <div className="grid grid-cols-3 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setProfileTab('posts')}
+                    className={`border rounded-2xl p-3 text-center transition-all ${
+                      profileTab === 'posts'
+                        ? 'bg-[#FFF0F7] border-[#FE6CC5]'
+                        : 'bg-white border-[#EBE5DF] hover:bg-stone-50'
+                    }`}
+                  >
+                    <p className="font-serif text-lg font-bold text-[#5B103F]">{myPosts.length}</p>
+                    <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">My Posts</p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProfileTab('saved')}
+                    className={`border rounded-2xl p-3 text-center transition-all ${
+                      profileTab === 'saved'
+                        ? 'bg-[#FFF0F7] border-[#FE6CC5]'
+                        : 'bg-white border-[#EBE5DF] hover:bg-stone-50'
+                    }`}
+                  >
+                    <p className="font-serif text-lg font-bold text-[#5B103F]">{savedPosts.length}</p>
+                    <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Saved</p>
+                  </button>
                   <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 text-center">
-                    <p className="font-serif text-lg font-bold text-[#5B103F]">42</p>
-                    <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Posts</p>
-                  </div>
-                  <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 text-center">
-                    <p className="font-serif text-lg font-bold text-[#5B103F]">128</p>
-                    <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Hugs given</p>
-                  </div>
-                  <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 text-center">
-                    <p className="font-serif text-lg font-bold text-[#5B103F]">217</p>
-                    <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Hugs received</p>
+                    <p className="font-serif text-lg font-bold text-[#5B103F]">🌿</p>
+                    <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-wider">Community</p>
                   </div>
                 </div>
 
-                {/* User Posts in Profile */}
-                <div className="space-y-3 pt-2">
-                  <div className="bg-white rounded-2xl p-4 border border-[#EBE5DF] space-y-2 shadow-sm">
-                    <div className="flex items-center space-x-2.5">
-                      <img
-                        src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80"
-                        alt={displayName}
-                        className="w-8 h-8 rounded-full object-cover border border-[#EBE5DF]"
-                      />
-                      <div>
-                        <p className="text-xs font-bold text-[#2C2623]">{displayName}</p>
-                        <p className="text-[10px] text-stone-400">2h ago · Motherhood</p>
+                {/* Profile Tabs */}
+                <div className="flex bg-[#F0ECE7] p-1 rounded-full text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setProfileTab('posts')}
+                    className={`flex-1 py-1.5 rounded-full text-center transition-all flex items-center justify-center space-x-1.5 ${
+                      profileTab === 'posts' ? 'bg-white text-[#5B103F] shadow-sm' : 'text-stone-600'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>My Posts ({myPosts.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProfileTab('saved')}
+                    className={`flex-1 py-1.5 rounded-full text-center transition-all flex items-center justify-center space-x-1.5 ${
+                      profileTab === 'saved' ? 'bg-white text-[#5B103F] shadow-sm' : 'text-stone-600'
+                    }`}
+                  >
+                    <Bookmark className="w-3.5 h-3.5" />
+                    <span>Saved ({savedPosts.length})</span>
+                  </button>
+                </div>
+
+                {/* Tab Content */}
+                <div className="space-y-3 pt-1">
+                  {loadingContent ? (
+                    <div className="py-8 text-center text-xs text-stone-400">
+                      Loading {profileTab === 'posts' ? 'your posts' : 'saved posts'}...
+                    </div>
+                  ) : profileTab === 'posts' ? (
+                    myPosts.length === 0 ? (
+                      <div className="py-8 px-4 text-center bg-white rounded-2xl border border-[#EBE5DF] space-y-2">
+                        <p className="text-sm">🌸</p>
+                        <p className="text-xs font-bold text-[#2C2623]">No posts yet</p>
+                        <p className="text-[11px] text-stone-500">
+                          When you share reflections or questions, they will appear here.
+                        </p>
                       </div>
+                    ) : (
+                      myPosts.map((p) => (
+                        <div key={p.id} className="bg-white rounded-2xl p-4 border border-[#EBE5DF] space-y-2 shadow-sm">
+                          <p className="text-xs text-stone-800 leading-relaxed whitespace-pre-wrap">{p.content}</p>
+                          <div className="flex items-center space-x-3 pt-1 text-stone-400 text-xs">
+                            <span className="flex items-center space-x-1">
+                              <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
+                              <span>{p.likesCount || 0}</span>
+                            </span>
+                            <span className="flex items-center space-x-1">
+                              <MessageCircle className="w-3.5 h-3.5 text-stone-400" />
+                              <span>{p.commentsCount || 0}</span>
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                    )
+                  ) : savedPosts.length === 0 ? (
+                    <div className="py-8 px-4 text-center bg-white rounded-2xl border border-[#EBE5DF] space-y-2">
+                      <p className="text-sm">🔖</p>
+                      <p className="text-xs font-bold text-[#2C2623]">No saved posts yet</p>
+                      <p className="text-[11px] text-stone-500">
+                        Tap the bookmark icon on any post in the feed to save it here for later.
+                      </p>
                     </div>
-                    <p className="text-xs text-stone-800 leading-relaxed">
-                      5 weeks postpartum and I finally slept 4 hours straight! Did anyone else get a second wind around month 2?
-                    </p>
-                    <div className="flex items-center space-x-2 pt-1 text-stone-400 text-xs">
-                      <span>♥ 24</span>
-                      <span>💬 14</span>
-                      <span>🔗 6</span>
-                    </div>
-                  </div>
+                  ) : (
+                    savedPosts.map((p) => (
+                      <div key={p.id} className="bg-white rounded-2xl p-4 border border-[#EBE5DF] space-y-2 shadow-sm">
+                        <div className="flex items-center space-x-2">
+                          <span className="text-xs font-bold text-[#2C2623]">
+                            {p.author?.displayName || 'Sister'}
+                          </span>
+                          <span className="text-[10px] text-stone-400">@{p.author?.username}</span>
+                        </div>
+                        <p className="text-xs text-stone-800 leading-relaxed whitespace-pre-wrap">{p.content}</p>
+                        <div className="flex items-center space-x-3 pt-1 text-stone-400 text-xs">
+                          <span className="flex items-center space-x-1">
+                            <Heart className="w-3.5 h-3.5 text-rose-400" />
+                            <span>{p.likesCount || 0}</span>
+                          </span>
+                          <span className="flex items-center space-x-1">
+                            <Bookmark className="w-3.5 h-3.5 text-[#5B103F] fill-[#5B103F]" />
+                            <span>Saved</span>
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
 
                 {/* Settings & Sign Out Actions */}

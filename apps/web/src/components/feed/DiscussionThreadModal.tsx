@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Post, Comment } from '@/lib/types';
 import { apiRequest } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
 import { toast } from '../ui/Toast';
 import {
   ArrowLeft,
@@ -32,59 +33,12 @@ export function DiscussionThreadModal({
   onPostUpdated,
   onOpenNotesQueue,
 }: DiscussionThreadModalProps) {
+  const { isAuthenticated, openAuthModal } = useAuthStore();
   const [comments, setComments] = useState<any[]>([]);
   const [commentText, setCommentText] = useState('');
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string } | null>(null);
   const [isCwRevealed, setIsCwRevealed] = useState(false);
-
-  // Sample seed comments matching Figma
-  const defaultComments = [
-    {
-      id: 'c1',
-      author: {
-        displayName: 'Maya',
-        username: 'mayablooms',
-        avatarUrl:
-          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&h=150&fit=crop&crop=face',
-        isAnonymous: false,
-      },
-      content:
-        "I've been there too. Those 3am feeds are so lonely. It does get lighter, I promise. Sending you the biggest hug.",
-      createdAt: '2h ago',
-      topic: 'Motherhood',
-      likesCount: 24,
-      replies: [
-        {
-          id: 'c1-reply',
-          author: {
-            displayName: 'Anonymous',
-            username: 'anonymous',
-            avatarUrl: null,
-            isAnonymous: true,
-            isAuthor: true,
-          },
-          content: 'Thank you Maya, this made me cry in a good way 🥹',
-          createdAt: '45m ago',
-          likesCount: 6,
-        },
-      ],
-    },
-    {
-      id: 'c2',
-      author: {
-        displayName: 'Tolu A.',
-        username: 'tolu.a',
-        avatarUrl:
-          'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&h=150&fit=crop&crop=face',
-        isAnonymous: false,
-      },
-      content:
-        "Please be gentle with yourself. If the low days keep piling up, talk to your doctor too. You're doing an amazing job.",
-      createdAt: '30m ago',
-      likesCount: 24,
-      replies: [],
-    },
-  ];
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen && post) {
@@ -100,45 +54,49 @@ export function DiscussionThreadModal({
   const fetchComments = async () => {
     if (!post) return;
     try {
-      const data = await apiRequest<Comment[]>(`/posts/${post.id}/comments`);
-      if (data && data.length > 0) {
-        setComments(data);
-      } else {
-        setComments(defaultComments);
-      }
+      const data = (await apiRequest<any>(`/posts/${post.id}/comments`)) as Comment[];
+      setComments(Array.isArray(data) ? data : []);
     } catch {
-      setComments(defaultComments);
+      setComments([]);
     }
   };
 
   const handleSubmitComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!post || !commentText.trim()) return;
+    if (!post || !commentText.trim() || submitting) return;
 
-    const newC = {
-      id: `comm-${Date.now()}`,
-      author: {
-        displayName: 'You',
-        username: 'you',
-        avatarUrl: null,
-        isAnonymous: false,
-      },
-      content: commentText.trim(),
-      createdAt: 'Just now',
-      likesCount: 1,
-      replies: [],
-    };
-
-    if (replyingTo) {
-      setComments((prev) =>
-        prev.map((c) => (c.id === replyingTo.id ? { ...c, replies: [...(c.replies || []), newC] } : c))
-      );
-    } else {
-      setComments((prev) => [...prev, newC]);
+    if (!isAuthenticated) {
+      openAuthModal('login');
+      return;
     }
 
-    setCommentText('');
-    setReplyingTo(null);
+    setSubmitting(true);
+    const text = commentText.trim();
+
+    try {
+      await apiRequest<any>(`/posts/${post.id}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({
+          content: text,
+          parentCommentId: replyingTo?.id || undefined,
+        }),
+      });
+
+      setCommentText('');
+      setReplyingTo(null);
+      await fetchComments();
+      toast('Reply posted 🌸', 'success');
+      if (onPostUpdated) {
+        onPostUpdated({
+          ...post,
+          commentsCount: (post.commentsCount || 0) + 1,
+        });
+      }
+    } catch (err: any) {
+      toast(err.message || 'Failed to post reply.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (!isOpen || !post) return null;
@@ -283,7 +241,16 @@ export function DiscussionThreadModal({
             <h3 className="font-serif text-base font-bold text-[#2C2623] px-1">Comments</h3>
 
             <div className="space-y-3">
-              {comments.map((c) => (
+              {comments.length === 0 ? (
+                <div className="py-8 text-center space-y-2 bg-white rounded-2xl border border-[#EBE5DF]">
+                  <p className="text-base">🌸</p>
+                  <p className="text-xs font-bold text-[#2C2623]">No replies yet</p>
+                  <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto">
+                    Be the first sister to leave a gentle, supportive reply.
+                  </p>
+                </div>
+              ) : (
+                comments.map((c) => (
                 <div
                   key={c.id}
                   className="bg-white rounded-2xl p-4 border border-[#EBE5DF] space-y-2.5 shadow-sm"
@@ -364,7 +331,8 @@ export function DiscussionThreadModal({
                     </div>
                   )}
                 </div>
-              ))}
+              ))
+              )}
             </div>
           </div>
         </div>

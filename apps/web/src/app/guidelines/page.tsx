@@ -25,15 +25,7 @@ export default function GuidelinesPage() {
           </p>
         </div>
 
-        {/* Short Version Pink Card */}
-        <div className="bg-[#FFF0F7] rounded-2xl p-4 sm:p-5 border border-[#FCE7F3] space-y-1.5">
-          <h2 className="text-xs font-bold text-[#5B103F] uppercase tracking-wider">
-            The short version
-          </h2>
-          <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
-            Ease &amp; Bloom is a space where women can show up as they are and share the real stuff. Be kind, be honest, and keep each other safe.
-          </p>
-        </div>
+
 
         <div className="space-y-6 text-xs sm:text-sm text-stone-700 leading-relaxed divide-y divide-[#F0ECE7]">
           <section className="pt-4 first:pt-0 space-y-1.5">
