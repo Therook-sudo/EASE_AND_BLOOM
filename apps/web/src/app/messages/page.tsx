@@ -26,6 +26,7 @@ import { apiRequest } from '../../lib/api';
 import { toast } from '../../components/ui/Toast';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { uploadMediaAsset } from '../../lib/upload';
+import { EmojiPicker } from '../../components/ui/EmojiPicker';
 
 interface Participant {
   id: string;
@@ -55,8 +56,6 @@ interface ConversationItem {
   unreadCount?: number;
   timeAgo?: string;
 }
-
-const EMOJI_LIST = ['🌸', '💕', '✨', '🫂', '💖', '🌿', '☕', '🤍', '🥰', '💐', '🫶', '🧘‍♀️'];
 
 function MessagesContent() {
   const router = useRouter();
@@ -607,21 +606,14 @@ function MessagesContent() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Emoji Picker Popover */}
+              {/* Comprehensive Emoji Picker Popover */}
               {showEmojiPicker && (
-                <div className="p-2 border-t border-[#F0ECE7] bg-[#FAF7F5] flex items-center justify-around">
-                  {EMOJI_LIST.map((em) => (
-                    <button
-                      key={em}
-                      onClick={() => {
-                        setMessageText((prev) => prev + em);
-                        setShowEmojiPicker(false);
-                      }}
-                      className="text-lg hover:scale-125 transition-transform p-1"
-                    >
-                      {em}
-                    </button>
-                  ))}
+                <div className="p-2 border-t border-[#F0ECE7] bg-[#FAF7F5]">
+                  <EmojiPicker
+                    onSelectEmoji={(emoji) => setMessageText((prev) => prev + emoji)}
+                    onClose={() => setShowEmojiPicker(false)}
+                    className="max-w-md mx-auto"
+                  />
                 </div>
               )}
 

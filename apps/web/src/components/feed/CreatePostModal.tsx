@@ -19,17 +19,13 @@ import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
 import { uploadMediaAsset } from '../../lib/upload';
+import { EmojiPicker } from '../ui/EmojiPicker';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   onPostCreated: (newPost: any) => void;
 }
-
-const EMOJI_LIST = [
-  '🌸', '💕', '✨', '🫂', '💖', '🌿', '☕', '🕊️', '🤍', '🥰', '💐', '🫶',
-  '😊', '🥹', '🥺', '😴', '😭', '😌', '🧘‍♀️', '💆‍♀️', '🌻', '🌷', '🌙', '☀️'
-];
 
 export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Props) {
   const { user } = useAuthStore();
@@ -415,31 +411,13 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
           </div>
         )}
 
-        {/* Emoji Picker Popover */}
+        {/* Comprehensive Emoji Picker Popover */}
         {showEmojiPicker && (
-          <div className="my-2 p-3 bg-[#FAF7F5] border border-[#EBE5DF] rounded-2xl animate-in fade-in duration-150">
-            <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-200">
-              <span className="text-xs font-bold text-stone-700">Select an emoji</span>
-              <button
-                type="button"
-                onClick={() => setShowEmojiPicker(false)}
-                className="text-stone-400 hover:text-stone-600"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-8 gap-2 text-lg">
-              {EMOJI_LIST.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => handleSelectEmoji(emoji)}
-                  className="hover:scale-125 transition-transform p-1 rounded-lg hover:bg-white text-center"
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
+          <div className="my-2">
+            <EmojiPicker
+              onSelectEmoji={handleSelectEmoji}
+              onClose={() => setShowEmojiPicker(false)}
+            />
           </div>
         )}
 

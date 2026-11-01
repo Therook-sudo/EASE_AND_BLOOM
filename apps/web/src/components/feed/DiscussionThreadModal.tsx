@@ -5,6 +5,7 @@ import { Post, Comment } from '@/lib/types';
 import { apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { toast } from '../ui/Toast';
+import { EmojiPicker } from '../ui/EmojiPicker';
 import {
   ArrowLeft,
   Heart,
@@ -39,6 +40,7 @@ export function DiscussionThreadModal({
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string } | null>(null);
   const [isCwRevealed, setIsCwRevealed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   useEffect(() => {
     if (isOpen && post) {
@@ -48,6 +50,7 @@ export function DiscussionThreadModal({
       setComments([]);
       setCommentText('');
       setReplyingTo(null);
+      setShowEmojiPicker(false);
     }
   }, [isOpen, post?.id]);
 
@@ -337,6 +340,16 @@ export function DiscussionThreadModal({
           </div>
         </div>
 
+        {/* Emoji Picker Popover */}
+        {showEmojiPicker && (
+          <div className="p-2 bg-[#FAF7F5] border-t border-[#EBE5DF]">
+            <EmojiPicker
+              onSelectEmoji={(emoji) => setCommentText((prev) => prev + emoji)}
+              onClose={() => setShowEmojiPicker(false)}
+            />
+          </div>
+        )}
+
         {/* Comment Input Footer */}
         <form
           onSubmit={handleSubmitComment}
@@ -344,8 +357,11 @@ export function DiscussionThreadModal({
         >
           <button
             type="button"
-            onClick={() => setCommentText((prev) => prev + ' 💛')}
-            className="p-1.5 text-stone-400 hover:text-[#FE6CC5] transition-colors"
+            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+            className={`p-1.5 transition-colors ${
+              showEmojiPicker ? 'text-[#FE6CC5]' : 'text-stone-400 hover:text-[#FE6CC5]'
+            }`}
+            title="Add emoji"
           >
             <Smile className="w-5 h-5" />
           </button>

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
 import { toast } from '../ui/Toast';
+import { EmojiPicker } from '../ui/EmojiPicker';
 
 interface DirectMessagesModalProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ export function DirectMessagesModal({
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -379,6 +381,16 @@ export function DirectMessagesModal({
               <div ref={messagesEndRef} />
             </div>
 
+            {/* Emoji Picker Popover */}
+            {showEmojiPicker && (
+              <div className="p-2 bg-[#FAF7F5] border-t border-[#EBE5DF]">
+                <EmojiPicker
+                  onSelectEmoji={(emoji) => setMessageText((prev) => prev + emoji)}
+                  onClose={() => setShowEmojiPicker(false)}
+                />
+              </div>
+            )}
+
             {/* Chat Bottom Input */}
             <form
               onSubmit={handleSendMessage}
@@ -386,8 +398,10 @@ export function DirectMessagesModal({
             >
               <button
                 type="button"
-                onClick={() => setMessageText((prev) => prev + ' 🌸')}
-                className="p-1.5 text-stone-400 hover:text-[#FE6CC5] transition-colors"
+                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                className={`p-1.5 transition-colors ${
+                  showEmojiPicker ? 'text-[#FE6CC5]' : 'text-stone-400 hover:text-[#FE6CC5]'
+                }`}
                 aria-label="Add emoji"
               >
                 <Smile className="w-5 h-5" />
