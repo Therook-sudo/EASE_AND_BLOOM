@@ -103,7 +103,11 @@ export default function HomeFeed() {
   };
 
   const handlePostCreated = (newPost: Post) => {
-    setPosts([newPost, ...posts]);
+    if (newPost && newPost.id) {
+      setPosts((prev) => [newPost, ...prev.filter((p) => p && p.id !== newPost.id)]);
+    } else {
+      loadFeed(activeTab);
+    }
   };
 
   const handleNoteProposed = (newNote: CommunityNote) => {
@@ -294,7 +298,7 @@ export default function HomeFeed() {
               </button>
             </div>
           ) : (
-            posts.map((post) => (
+            posts.filter((p): p is Post => Boolean(p && p.id)).map((post) => (
               <PostCard
                 key={post.id}
                 post={post}
@@ -328,7 +332,7 @@ export default function HomeFeed() {
             </Link>
           </div>
           <p className="text-[11px] text-stone-400">
-            &copy; 2026 Ease &amp; Bloom. No ads. No algorithm games.
+            &copy; 2026 Ease &amp; Bloom.
           </p>
         </footer>
       </div>

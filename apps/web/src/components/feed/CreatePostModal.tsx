@@ -237,13 +237,16 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
         };
       }
 
-      const res = await apiRequest<{ post: any }>('/posts', {
+      const res = await apiRequest<any>('/posts', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
 
+      const newPost = res?.post || res;
       toast('Post published to community 🌸', 'success');
-      onPostCreated(res.post);
+      if (newPost && newPost.id) {
+        onPostCreated(newPost);
+      }
       setContent('');
       setContentWarning('');
       setAttachedImage(null);

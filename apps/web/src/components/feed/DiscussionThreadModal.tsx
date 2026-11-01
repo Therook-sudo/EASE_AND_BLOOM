@@ -220,15 +220,15 @@ export function DiscussionThreadModal({
                 <div className="flex items-center justify-between pt-3 border-t border-[#F0ECE7] text-stone-500 text-xs">
                   <span className="flex items-center space-x-1.5">
                     <Heart className="w-4 h-4 text-[#FE6CC5]" />
-                    <span>{post.likesCount || 24}</span>
+                    <span>{post.likesCount || 0}</span>
                   </span>
                   <span className="flex items-center space-x-1.5">
-                    <span className="font-semibold">{post.commentsCount || 14}</span>
+                    <span className="font-semibold">{post.commentsCount || 0}</span>
                     <span>comments</span>
                   </span>
                   <span className="flex items-center space-x-1.5">
                     <Share2 className="w-4 h-4" />
-                    <span>6</span>
+                    <span>{post.sharesCount || 0}</span>
                   </span>
                   <Bookmark className="w-4 h-4" />
                 </div>

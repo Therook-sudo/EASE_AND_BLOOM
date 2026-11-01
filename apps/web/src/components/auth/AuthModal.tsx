@@ -318,7 +318,7 @@ export default function AuthModal() {
         {/* Footer Guarantee */}
         <div className="mt-6 pt-3 text-center space-y-0.5">
           <p className="text-xs text-stone-500 font-medium">Built for women, by women.</p>
-          <p className="text-[11px] text-stone-400">&copy; 2026 Ease &amp; Bloom. No ads. No algorithm games.</p>
+          <p className="text-[11px] text-stone-400">&copy; 2026 Ease &amp; Bloom.</p>
         </div>
       </div>
     </div>

@@ -109,7 +109,7 @@ export default function GuidelinesPage() {
             </a>
           </p>
           <p className="text-[11px] text-stone-400">
-            &copy; 2026 Ease &amp; Bloom. No ads. No algorithm games.
+            &copy; 2026 Ease &amp; Bloom.
           </p>
         </div>
       </div>

@@ -52,7 +52,7 @@ export default function PostCard({
   const [isCwRevealed, setIsCwRevealed] = useState(!post.contentWarning);
   const [likesCount, setLikesCount] = useState(post.likesCount || 0);
   const [hasLiked, setHasLiked] = useState(post.hasLiked || false);
-  const [sharesCount, setSharesCount] = useState(post.sharesCount ?? 6);
+  const [sharesCount, setSharesCount] = useState(post.sharesCount ?? 0);
   const [hasBookmarked, setHasBookmarked] = useState(post.hasBookmarked || false);
   const [poll, setPoll] = useState(post.poll);
   const [voting, setVoting] = useState(false);

@@ -95,7 +95,7 @@ export default function TermsPage() {
         {/* Footer */}
         <div className="pt-6 border-t border-stone-100 text-center text-xs text-stone-400 space-y-1">
           <p>Questions? Email us at <a href="mailto:hello@easeandbloom.org" className="text-[#FE6CC5] underline">hello@easeandbloom.org</a></p>
-          <p>&copy; 2026 Ease &amp; Bloom. No ads. No algorithm games.</p>
+          <p>&copy; 2026 Ease &amp; Bloom.</p>
         </div>
       </div>
     </div>
