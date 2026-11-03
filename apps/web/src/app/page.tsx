@@ -305,6 +305,9 @@ export default function HomeFeed() {
                 onPostUpdated={(updated) => {
                   setPosts(posts.map((p) => (p.id === updated.id ? updated : p)));
                 }}
+                onDeletePost={(postId) => {
+                  setPosts((prev) => prev.filter((p) => p.id !== postId));
+                }}
                 onOpenProposeNote={(p) => setProposePost(p)}
                 onOpenRateNote={(n) => setRateNote(n)}
                 onOpenThread={(p) => setActiveThreadPost(p)}

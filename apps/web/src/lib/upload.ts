@@ -8,6 +8,60 @@ export interface PresignedUrlResponse {
 }
 
 /**
+ * Resizes an image file/blob to a max dimension to ensure fast uploading and avoid memory spikes.
+ */
+async function compressImageIfNeeded(fileOrBlob: File | Blob, maxDimension = 1280, quality = 0.85): Promise<Blob> {
+  if (!fileOrBlob.type.startsWith('image/') || fileOrBlob.type === 'image/gif' || fileOrBlob.type === 'image/svg+xml') {
+    return fileOrBlob;
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(fileOrBlob);
+
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+
+      if (width > maxDimension || height > maxDimension) {
+        if (width > height) {
+          height = Math.round((height * maxDimension) / width);
+          width = maxDimension;
+        } else {
+          width = Math.round((width * maxDimension) / height);
+          height = maxDimension;
+        }
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(fileOrBlob);
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          resolve(blob || fileOrBlob);
+        },
+        'image/jpeg',
+        quality
+      );
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(fileOrBlob);
+    };
+
+    img.src = url;
+  });
+}
+
+/**
  * Uploads a File or Blob directly to Cloudflare R2 via presigned URL.
  * If Cloudflare R2 is not yet configured, gracefully falls back to base64 data URL.
  */
@@ -16,11 +70,15 @@ export async function uploadMediaAsset(
   folder: 'posts' | 'audio' | 'avatars' = 'posts',
   filename?: string
 ): Promise<string> {
+  const processedBlob = folder !== 'audio' && fileOrBlob.type.startsWith('image/')
+    ? await compressImageIfNeeded(fileOrBlob)
+    : fileOrBlob;
+
   const name =
     filename ||
     (fileOrBlob instanceof File ? fileOrBlob.name : `recording-${Date.now()}.webm`);
   const contentType =
-    fileOrBlob.type || (folder === 'audio' ? 'audio/webm' : 'image/jpeg');
+    processedBlob.type || (folder === 'audio' ? 'audio/webm' : 'image/jpeg');
 
   try {
     // 1. Request presigned upload URL from backend
@@ -40,7 +98,7 @@ export async function uploadMediaAsset(
         headers: {
           'Content-Type': contentType,
         },
-        body: fileOrBlob,
+        body: processedBlob,
       });
 
       if (uploadRes.ok) {
@@ -57,6 +115,6 @@ export async function uploadMediaAsset(
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = (e) => reject(e);
-    reader.readAsDataURL(fileOrBlob);
+    reader.readAsDataURL(processedBlob);
   });
 }

@@ -18,7 +18,8 @@ import {
   BarChart2,
   Play,
   Pause,
-  Volume2
+  Volume2,
+  Trash2
 } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
@@ -29,6 +30,7 @@ import CommunityNoteCard from '../notes/CommunityNoteCard';
 interface Props {
   post: Post;
   onPostUpdated?: (updated: Post) => void;
+  onDeletePost?: (postId: string) => void;
   onOpenProposeNote?: (post: Post) => void;
   onOpenRateNote?: (note: CommunityNote) => void;
   onOpenThread?: (post: Post) => void;
@@ -40,6 +42,7 @@ interface Props {
 export default function PostCard({
   post,
   onPostUpdated,
+  onDeletePost,
   onOpenProposeNote,
   onOpenRateNote,
   onOpenThread,
@@ -48,6 +51,25 @@ export default function PostCard({
   onOpenBlock,
 }: Props) {
   const { user, isAuthenticated, openAuthModal } = useAuthStore();
+
+  const isMyPost = Boolean(
+    user && post.author && (
+      user.id === post.author.id ||
+      (user.profile?.username && post.author.username && user.profile.username.toLowerCase() === post.author.username.toLowerCase())
+    )
+  );
+
+  const handleDeletePost = async () => {
+    if (!window.confirm('Are you sure you want to delete this post?')) return;
+    try {
+      await apiRequest(`/posts/${post.id}`, { method: 'DELETE' });
+      toast('Post deleted 🌸', 'success');
+      setShowOptionsMenu(false);
+      onDeletePost?.(post.id);
+    } catch (err: any) {
+      toast(err.message || 'Could not delete post', 'error');
+    }
+  };
 
   const [isCwRevealed, setIsCwRevealed] = useState(!post.contentWarning);
   const [likesCount, setLikesCount] = useState(post.likesCount || 0);
@@ -449,124 +471,162 @@ export default function PostCard({
             {/* Header Handle */}
             <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto mb-3 sm:hidden" />
 
-            {/* Add a note */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowOptionsMenu(false);
-                requireAuth(() => onOpenProposeNote?.(post));
-              }}
-              className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
-            >
-              <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] shrink-0">
-                <FilePlus className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[#2C2623]">Add a note</p>
-                <p className="text-[11px] text-stone-500">Share helpful info about a health claim</p>
-              </div>
-            </button>
+            {isMyPost ? (
+              <>
+                {/* Author Option: Delete Post */}
+                <button
+                  type="button"
+                  onClick={handleDeletePost}
+                  className="w-full flex items-center space-x-3 p-3 hover:bg-rose-50 rounded-2xl text-left transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-full bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+                    <Trash2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-rose-600">Delete post</p>
+                    <p className="text-[11px] text-stone-500">Remove this post from your profile and community feed</p>
+                  </div>
+                </button>
 
-            {/* Not interested */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowOptionsMenu(false);
-                toast('We will show fewer posts like this in your feed.', 'info');
-              }}
-              className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
-            >
-              <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
-                <MinusCircle className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[#2C2623]">Not interested in this post</p>
-                <p className="text-[11px] text-stone-500">See fewer posts like this</p>
-              </div>
-            </button>
+                {/* Author Option: Copy Link */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleShare();
+                    setShowOptionsMenu(false);
+                  }}
+                  className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                    <LinkIcon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#2C2623]">Copy link</p>
+                  </div>
+                </button>
+              </>
+            ) : (
+              <>
+                {/* Add a note */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    requireAuth(() => onOpenProposeNote?.(post));
+                  }}
+                  className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] shrink-0">
+                    <FilePlus className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#2C2623]">Add a note</p>
+                    <p className="text-[11px] text-stone-500">Share helpful info about a health claim</p>
+                  </div>
+                </button>
 
-            {/* Mute */}
-            {!post.isAnonymous && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionsMenu(false);
-                  toast(`@${post.author.username} has been muted.`, 'info');
-                }}
-                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
-              >
-                <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
-                  <VolumeX className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-[#2C2623]">Mute @{post.author.username}</p>
-                  <p className="text-[11px] text-stone-500">Hide her posts without her knowing</p>
-                </div>
-              </button>
+                {/* Not interested */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    toast('We will show fewer posts like this in your feed.', 'info');
+                  }}
+                  className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                    <MinusCircle className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#2C2623]">Not interested in this post</p>
+                    <p className="text-[11px] text-stone-500">See fewer posts like this</p>
+                  </div>
+                </button>
+
+                {/* Mute */}
+                {!post.isAnonymous && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOptionsMenu(false);
+                      toast(`@${post.author.username} has been muted.`, 'info');
+                    }}
+                    className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                      <VolumeX className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-[#2C2623]">Mute @{post.author.username}</p>
+                      <p className="text-[11px] text-stone-500">Hide her posts without her knowing</p>
+                    </div>
+                  </button>
+                )}
+
+                {/* Block */}
+                {!post.isAnonymous && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowOptionsMenu(false);
+                      if (onOpenBlock) {
+                        onOpenBlock(post.author.id || 'author', post.author.displayName);
+                      } else {
+                        toast(`@${post.author.username} has been blocked.`, 'info');
+                      }
+                    }}
+                    className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                      <UserX className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-[#2C2623]">Block @{post.author.username}</p>
+                      <p className="text-[11px] text-stone-500">She won&apos;t be able to see or message you</p>
+                    </div>
+                  </button>
+                )}
+
+                {/* Report post */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    if (onOpenReport) {
+                      onOpenReport(post);
+                    } else {
+                      toast('Thank you for your report. Our team will review this shortly.', 'success');
+                    }
+                  }}
+                  className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-[#D12B58] shrink-0">
+                    <Flag className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#D12B58]">Report post</p>
+                    <p className="text-[11px] text-stone-500">Let our team know something is wrong</p>
+                  </div>
+                </button>
+
+                {/* Copy link */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleShare();
+                    setShowOptionsMenu(false);
+                  }}
+                  className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+                    <LinkIcon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#2C2623]">Copy link</p>
+                  </div>
+                </button>
+              </>
             )}
-
-            {/* Block */}
-            {!post.isAnonymous && (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowOptionsMenu(false);
-                  if (onOpenBlock) {
-                    onOpenBlock(post.author.id || 'author', post.author.displayName);
-                  } else {
-                    toast(`@${post.author.username} has been blocked.`, 'info');
-                  }
-                }}
-                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
-              >
-                <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
-                  <UserX className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-[#2C2623]">Block @{post.author.username}</p>
-                  <p className="text-[11px] text-stone-500">She won&apos;t be able to see or message you</p>
-                </div>
-              </button>
-            )}
-
-            {/* Report post */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowOptionsMenu(false);
-                if (onOpenReport) {
-                  onOpenReport(post);
-                } else {
-                  toast('Thank you for your report. Our team will review this shortly.', 'success');
-                }
-              }}
-              className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
-            >
-              <div className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-[#D12B58] shrink-0">
-                <Flag className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[#D12B58]">Report post</p>
-                <p className="text-[11px] text-stone-500">Let our team know something is wrong</p>
-              </div>
-            </button>
-
-            {/* Copy link */}
-            <button
-              type="button"
-              onClick={() => {
-                handleShare();
-                setShowOptionsMenu(false);
-              }}
-              className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
-            >
-              <div className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
-                <LinkIcon className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-[#2C2623]">Copy link</p>
-              </div>
-            </button>
 
             {/* Cancel */}
             <div className="pt-2">

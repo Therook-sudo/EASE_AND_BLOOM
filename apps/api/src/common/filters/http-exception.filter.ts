@@ -42,6 +42,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
           message = anyRes.message;
         }
       }
+    } else if ((exception as any)?.type === 'entity.too.large') {
+      status = HttpStatus.PAYLOAD_TOO_LARGE;
+      message = 'The uploaded photo or recording is too large. Please select a smaller file.';
     } else {
       this.logger.error('Unhandled system error:', exception);
     }

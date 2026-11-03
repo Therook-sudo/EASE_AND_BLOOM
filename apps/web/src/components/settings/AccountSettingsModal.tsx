@@ -378,21 +378,6 @@ export function AccountSettingsModal({
             </div>
           </div>
 
-          {/* Promise Quote Card */}
-          <div className="bg-[#FFF0F7] rounded-2xl p-4 border border-[#FCE7F3] flex items-center space-x-3.5">
-            <div className="w-12 h-12 rounded-xl bg-white border border-[#FCE7F3] flex items-center justify-center shrink-0 shadow-sm text-xl">
-              🍵
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-xs font-bold text-[#2C2623] leading-snug">
-                &ldquo;We never track you for ads, and you decide what we keep.&rdquo;
-              </p>
-              <p className="text-[11px] text-[#5B103F] font-medium">
-                The Ease &amp; Bloom promise
-              </p>
-            </div>
-          </div>
-
           {/* Footer Actions */}
           <div className="pt-2 pb-6 text-center space-y-3">
             <button
