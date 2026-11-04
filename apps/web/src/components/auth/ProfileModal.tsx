@@ -48,13 +48,17 @@ export default function ProfileModal() {
     if (user) {
       setDisplayName(user.profile?.displayName || user.email?.split('@')[0] || 'Sister');
       setUsername(user.profile?.username || user.email?.split('@')[0] || 'sister');
-      setBio(user.profile?.bio || 'Mum of two 🌿 PCOS warrior. Here for soft mornings, good tea and real talk.');
+      setBio(user.profile?.bio || '');
       setAvatarUrl(
         user.profile?.avatarUrl ||
         'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80'
       );
     }
   }, [user]);
+
+  const memberSince = (user as any)?.createdAt
+    ? new Date((user as any).createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    : '2026';
 
   useEffect(() => {
     if (isProfileModalOpen && user) {
@@ -244,12 +248,14 @@ export default function ProfileModal() {
                     <p className="text-xs text-stone-500 font-medium">@{username}</p>
                   </div>
 
-                  <p className="text-xs sm:text-sm text-stone-700 max-w-xs leading-relaxed">
-                    {bio}
-                  </p>
+                  {bio && (
+                    <p className="text-xs sm:text-sm text-stone-700 max-w-xs leading-relaxed">
+                      {bio}
+                    </p>
+                  )}
 
                   <p className="text-[11px] text-stone-400">
-                    Member since Jan 2026 · Lagos, Nigeria
+                    Member since {memberSince}
                   </p>
                 </div>
 
