@@ -243,11 +243,8 @@ export default function ProfileModal() {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-center space-x-1.5">
+                    <div className="flex items-center justify-center">
                       <h2 className="font-serif text-xl font-bold text-[#2C2623]">{displayName}</h2>
-                      <span className="w-4 h-4 rounded-full bg-[#6D2AA1] text-white flex items-center justify-center text-[9px] font-bold">
-                        ✓
-                      </span>
                     </div>
                     <p className="text-xs text-stone-500 font-medium">@{username}</p>
                   </div>

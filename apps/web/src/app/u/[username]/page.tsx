@@ -162,12 +162,6 @@ export default function PublicProfilePage() {
                     </span>
                   )}
                 </div>
-                <span
-                  className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#5B103F] text-white flex items-center justify-center text-[10px] shadow"
-                  title="Verified member"
-                >
-                  ✓
-                </span>
               </div>
               <h1 className="font-serif text-xl font-bold text-[#2C2623]">{profile.displayName}</h1>
               <p className="text-xs text-stone-500">@{profile.username}</p>
