@@ -20,14 +20,17 @@ import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
 import { uploadMediaAsset } from '../../lib/upload';
 import { EmojiPicker } from '../ui/EmojiPicker';
+import { pickAudioMimeType, buildRecordingBlob, audioExtension } from '../../lib/audio';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   onPostCreated: (newPost: any) => void;
+  /** The topic the member is browsing — becomes the post's real tag. */
+  activeTopic?: string;
 }
 
-export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Props) {
+export default function CreatePostModal({ isOpen, onClose, onPostCreated, activeTopic = 'Wellness' }: Props) {
   const { user } = useAuthStore();
 
   const [content, setContent] = useState('');
@@ -123,7 +126,11 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioChunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
+      const streamRef = stream;
+      const preferredMime = pickAudioMimeType();
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (event) => {
@@ -133,14 +140,16 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
       };
 
       recorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        // Preserve the browser's true recording format — iOS Safari yields MP4/AAC,
+        // and mislabelling it as webm makes the upload unplayable for everyone.
+        const audioBlob = buildRecordingBlob(audioChunksRef.current, recorder);
         setRecordedBlob(audioBlob);
         const reader = new FileReader();
         reader.onloadend = () => {
           setAudioUrl(reader.result as string);
         };
         reader.readAsDataURL(audioBlob);
-        stream.getTracks().forEach((track) => track.stop());
+        streamRef.getTracks().forEach((track) => track.stop());
       };
 
       recorder.start();
@@ -208,7 +217,11 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
       }
 
       if (recordedBlob) {
-        const uploadedAudio = await uploadMediaAsset(recordedBlob, 'audio');
+        const uploadedAudio = await uploadMediaAsset(
+          recordedBlob,
+          'audio',
+          `voice-note-${Date.now()}.${audioExtension(recordedBlob.type)}`,
+        );
         mediaUrls.push(uploadedAudio);
       } else if (audioUrl) {
         mediaUrls.push(audioUrl);
@@ -217,7 +230,8 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
       const payload: any = {
         content: content.trim() || (audioUrl ? '🎙️ Voice note' : pollQuestion.trim()),
         isAnonymous,
-        tags: ['Wellness'],
+        // Post into the topic the member is actually browsing — no hardcoded tag
+        tags: [activeTopic],
         mediaUrls,
       };
 
@@ -269,9 +283,10 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated }: Prop
           <button
             type="button"
             onClick={onClose}
-            className="text-xs font-semibold text-stone-500 hover:text-stone-800 transition-colors"
+            aria-label="Close composer"
+            className="p-1 -ml-1 text-stone-400 hover:text-stone-800 hover:bg-stone-100 rounded-full transition-colors"
           >
-            Cancel
+            <X className="w-4 h-4" />
           </button>
           <h2 className="text-sm font-bold text-[#2C2623]">New post</h2>
           <button

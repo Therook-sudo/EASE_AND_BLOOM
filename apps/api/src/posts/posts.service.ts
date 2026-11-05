@@ -97,10 +97,17 @@ export class PostsService {
 
   async getFeed(query: FeedQueryDto, currentUserId?: string) {
     const limit = query.limit || 20;
+    const trending = query.sort === 'trending';
 
     const whereClause: any = {
       status: 'published',
     };
+
+    if (trending) {
+      // Explore: engagement-led discovery over the last 7 days
+      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      whereClause.createdAt = { gte: weekAgo };
+    }
 
     if (query.tag && query.tag !== 'all') {
       const cleanTag = query.tag.toLowerCase().replace(/^#/, '');
@@ -115,10 +122,10 @@ export class PostsService {
 
     const posts = await this.prisma.post.findMany({
       where: whereClause,
-      take: limit,
-      skip: query.cursor ? 1 : 0,
-      cursor: query.cursor ? { id: query.cursor } : undefined,
-      orderBy: { createdAt: 'desc' },
+      take: trending ? 100 : limit,
+      skip: !trending && query.cursor ? 1 : 0,
+      cursor: !trending && query.cursor ? { id: query.cursor } : undefined,
+      orderBy: trending ? { createdAt: 'desc' } : ({ createdAt: 'desc' } as const),
       include: {
         author: {
           select: {
@@ -155,8 +162,24 @@ export class PostsService {
       },
     });
 
-    const items = posts.map((p) => this.formatPostForClient(p, currentUserId));
-    const nextCursor = posts.length === limit ? posts[posts.length - 1].id : null;
+    let resultPosts = posts;
+    let nextCursor: string | null = null;
+
+    if (trending) {
+      // Engagement score: loves outweigh replies, recent acts as the tiebreaker
+      resultPosts = [...posts]
+        .sort((a, b) => {
+          const scoreA = a.likesCount * 3 + a.commentsCount * 2 + a.hugsCount;
+          const scoreB = b.likesCount * 3 + b.commentsCount * 2 + b.hugsCount;
+          if (scoreB !== scoreA) return scoreB - scoreA;
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        })
+        .slice(0, limit);
+    } else {
+      nextCursor = posts.length === limit ? posts[posts.length - 1].id : null;
+    }
+
+    const items = resultPosts.map((p) => this.formatPostForClient(p, currentUserId));
 
     return {
       items,
@@ -449,6 +472,18 @@ export class PostsService {
       });
       if (reactionType === 'like') {
         await this.prisma.post.update({ where: { id: postId }, data: { likesCount: { increment: 1 } } });
+        // Gentle notification: let the author know she received love (batched on read)
+        if (post.authorId && post.authorId !== userId) {
+          await this.prisma.notification.create({
+            data: {
+              recipientId: post.authorId,
+              actorId: userId,
+              eventType: 'like_received',
+              entityType: 'post',
+              entityId: postId,
+            },
+          });
+        }
       } else if (reactionType === 'hug_support') {
         await this.prisma.post.update({ where: { id: postId }, data: { hugsCount: { increment: 1 } } });
       } else if (reactionType === 'bookmark') {
@@ -490,13 +525,15 @@ export class PostsService {
       throw new NotFoundException('Post not found.');
     }
 
+    let parent: { authorId: string; postId: string } | null = null;
     if (dto.parentCommentId) {
-      const parent = await this.prisma.comment.findUnique({
+      const existingParent = await this.prisma.comment.findUnique({
         where: { id: dto.parentCommentId },
       });
-      if (!parent || parent.postId !== postId) {
+      if (!existingParent || existingParent.postId !== postId) {
         throw new NotFoundException('Parent comment not found on this post.');
       }
+      parent = existingParent;
     }
 
     const comment = await this.prisma.comment.create({
@@ -523,7 +560,25 @@ export class PostsService {
       data: { commentsCount: { increment: 1 } },
     });
 
-    return this.formatComment(comment);
+    // Gentle notifications: tell the post author (and the parent reply's author) they got a reply
+    const notifyRecipients = new Set<string>();
+    if (post.authorId && post.authorId !== userId) notifyRecipients.add(post.authorId);
+    if (dto.parentCommentId && parent && parent.authorId !== userId && parent.authorId !== post.authorId) {
+      notifyRecipients.add(parent.authorId);
+    }
+    for (const recipientId of notifyRecipients) {
+      await this.prisma.notification.create({
+        data: {
+          recipientId,
+          actorId: userId,
+          eventType: 'reply_received',
+          entityType: 'comment',
+          entityId: comment.id,
+        },
+      });
+    }
+
+    return this.formatComment(comment, userId);
   }
 
   async getComments(postId: string, currentUserId?: string) {
@@ -552,7 +607,7 @@ export class PostsService {
       },
     });
 
-    const formatted = rawComments.map((c) => this.formatComment(c));
+    const formatted = rawComments.map((c) => this.formatComment(c, currentUserId));
 
     const topLevel: any[] = [];
     const repliesByParent: Record<string, any[]> = {};
@@ -594,7 +649,7 @@ export class PostsService {
     };
   }
 
-  private formatComment(comment: any) {
+  private formatComment(comment: any, currentUserId?: string) {
     const isAnonymous = comment.isAnonymous;
     const author = isAnonymous
       ? {
@@ -619,6 +674,7 @@ export class PostsService {
       parentCommentId: comment.parentCommentId,
       content: comment.content,
       isAnonymous,
+      isMine: Boolean(currentUserId && comment.authorId === currentUserId),
       author,
       likesCount: comment.likesCount,
       createdAt: comment.createdAt,
@@ -654,6 +710,10 @@ export class PostsService {
       id: post.id,
       content: post.content,
       contentWarning: post.contentWarning,
+      // Ownership hint: true only when the requesting user wrote this post.
+      // For anonymous posts the authorId is NEVER exposed — this flag is the
+      // only way the client knows it can offer "Delete my post".
+      isMine: Boolean(currentUserId && post.authorId === currentUserId),
       mediaUrls: post.mediaUrls,
       isAnonymous,
       author,

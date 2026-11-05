@@ -74,6 +74,8 @@ export interface Post {
   id: string;
   content: string;
   contentWarning?: string | null;
+  /** True only when the requesting member wrote this post (incl. anonymous). */
+  isMine?: boolean;
   mediaUrls: string[];
   isAnonymous: boolean;
   author: PostAuthor;

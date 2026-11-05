@@ -3,12 +3,12 @@ import './globals.css';
 import { AppProviders } from '../components/providers/AppProviders';
 
 export const metadata: Metadata = {
-  title: "Ease & Bloom — Women's Wellness Community",
+  title: "Ease & Bloom: Women's Wellness Community",
   description: "A mindful, safe community web app for women's mental and physical health.",
   manifest: '/manifest.json',
   metadataBase: new URL('https://app.easeandbloom.org'),
   openGraph: {
-    title: "Ease & Bloom — Women's Wellness Community",
+    title: "Ease & Bloom: Women's Wellness Community",
     description: "A mindful, safe community web app for women's mental and physical health.",
     url: 'https://app.easeandbloom.org',
     siteName: 'Ease & Bloom',
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: "Ease & Bloom — Women's Wellness Community",
+    title: "Ease & Bloom: Women's Wellness Community",
     description: "A mindful, safe community web app for women's mental and physical health.",
     images: ['/icons/icon-512x512.png'],
   },

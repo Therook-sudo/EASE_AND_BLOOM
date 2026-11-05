@@ -53,6 +53,12 @@ export class PostsController {
     return this.postsService.getUserPosts(user.id);
   }
 
+  @Get('by/:userId')
+  @ApiOperation({ summary: 'Get a member\'s published posts (public profile view)' })
+  async getPublicUserPosts(@Param('userId') userId: string) {
+    return this.postsService.getUserPosts(userId);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get post by ID' })
   async getPost(@Param('id') id: string, @Req() req: any) {

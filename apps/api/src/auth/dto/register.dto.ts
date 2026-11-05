@@ -8,7 +8,10 @@ export class RegisterDto {
 
   @ApiProperty({ example: 'Sisterhood2026!' })
   @IsString()
-  @MinLength(6, { message: 'Password must be at least 6 characters long' })
+  @MinLength(8, { message: 'Password must be at least 8 characters long' })
+  @Matches(/[a-z]/, { message: 'Password must contain at least one lowercase letter' })
+  @Matches(/[A-Z]/, { message: 'Password must contain at least one uppercase letter' })
+  @Matches(/[0-9]/, { message: 'Password must contain at least one number' })
   password: string;
 
   @ApiProperty({ example: 'Sarah Johnson' })

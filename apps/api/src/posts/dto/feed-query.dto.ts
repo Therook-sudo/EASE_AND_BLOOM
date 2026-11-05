@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsInt, Min, Max } from 'class-validator';
+import { IsOptional, IsString, IsInt, Min, Max, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -7,6 +7,16 @@ export class FeedQueryDto {
   @IsOptional()
   @IsString()
   tag?: string;
+
+  @ApiPropertyOptional({
+    enum: ['recent', 'trending'],
+    default: 'recent',
+    description:
+      'recent = newest first. trending = most-loved posts from the last 7 days (Explore page).',
+  })
+  @IsOptional()
+  @IsIn(['recent', 'trending'])
+  sort?: 'recent' | 'trending' = 'recent';
 
   @ApiPropertyOptional({ example: 20 })
   @IsOptional()

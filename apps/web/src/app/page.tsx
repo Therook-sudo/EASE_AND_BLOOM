@@ -30,6 +30,8 @@ import { AccountSettingsModal } from '../components/settings/AccountSettingsModa
 import { ReportContentModal, BlockSisterModal } from '../components/modals/SafetyModals';
 import { BrandLogo } from '../components/brand/BrandLogo';
 import { NotificationDrawer } from '../components/notifications/NotificationDrawer';
+import { AppSidebar } from '../components/layout/AppSidebar';
+import { AppRightRail } from '../components/layout/AppRightRail';
 
 export default function HomeFeed() {
   const router = useRouter();
@@ -141,7 +143,7 @@ export default function HomeFeed() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex flex-col justify-between">
+    <div className="min-h-screen bg-[#FAF7F5] flex">
       {/* Modals Suite */}
       <AuthModal />
       <ProfileModal />
@@ -154,6 +156,7 @@ export default function HomeFeed() {
         isOpen={isComposeOpen}
         onClose={() => setIsComposeOpen(false)}
         onPostCreated={handlePostCreated}
+        activeTopic={activeTab}
       />
       <ProposeNoteModal
         isOpen={Boolean(proposePost)}
@@ -213,8 +216,10 @@ export default function HomeFeed() {
         onClose={() => setIsNotificationOpen(false)}
       />
 
-      {/* Main Community Wrapper */}
-      <div className="w-full max-w-lg mx-auto bg-white min-h-screen border-x border-[#EBE5DF] flex flex-col shadow-sm pb-24">
+      {/* X-like shell: left sidebar + centered feed + right rail on desktop */}
+      <AppSidebar />
+
+      <div className="w-full max-w-2xl mx-auto lg:mx-0 lg:flex-1 bg-white min-h-screen lg:border-x border-[#EBE5DF] flex flex-col shadow-sm pb-24">
         {/* Top Header */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
           <BrandLogo variant="header" />
@@ -340,8 +345,10 @@ export default function HomeFeed() {
         </footer>
       </div>
 
-      {/* Fixed Bottom Navigation Bar */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EBE5DF]">
+      <AppRightRail />
+
+      {/* Fixed Bottom Navigation Bar (mobile; desktop uses AppSidebar) */}
+      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EBE5DF] lg:hidden">
         <div className="max-w-lg mx-auto flex items-center justify-around py-2 px-3 relative">
           {/* Home */}
           <button
@@ -356,10 +363,10 @@ export default function HomeFeed() {
             <span className="text-[10px] font-bold">Home</span>
           </button>
 
-          {/* Explore */}
+          {/* Explore — real discovery page now (X-style trending) */}
           <button
             type="button"
-            onClick={() => setActiveTab('Wellness')}
+            onClick={() => router.push('/explore')}
             className="flex flex-col items-center space-y-1 text-stone-500 hover:text-[#5B103F] transition-colors"
           >
             <Compass className="w-5 h-5" />

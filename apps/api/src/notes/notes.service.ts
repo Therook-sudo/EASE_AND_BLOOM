@@ -173,6 +173,19 @@ export class NotesService {
       },
     });
 
+    // Gentle notification: celebrate when a note reaches community consensus
+    if (newStatus === NoteStatus.CURRENTLY_RATED_HELPFUL && note.status !== newStatus) {
+      await this.prisma.notification.create({
+        data: {
+          recipientId: note.authorId,
+          actorId: raterId,
+          eventType: 'note_verified',
+          entityType: 'community_note',
+          entityId: noteId,
+        },
+      });
+    }
+
     return this.formatNote(updatedNote, raterId);
   }
 

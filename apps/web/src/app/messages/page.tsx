@@ -27,6 +27,14 @@ import { toast } from '../../components/ui/Toast';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { uploadMediaAsset } from '../../lib/upload';
 import { EmojiPicker } from '../../components/ui/EmojiPicker';
+import { realtimeDm } from '../../lib/socket';
+import {
+  pickAudioMimeType,
+  buildRecordingBlob,
+  audioExtension,
+  isAudioMediaUrl,
+} from '../../lib/audio';
+import { timeAgo } from '../../lib/time';
 
 interface Participant {
   id: string;
@@ -86,9 +94,64 @@ function MessagesContent() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Keep the selected conversation id readable inside socket callbacks
+  const selectedConvIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedConvIdRef.current = selectedConvId;
+  }, [selectedConvId]);
+
   // Live conversations and messages
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [messages, setMessages] = useState<Record<string, MessageItem[]>>({});
+
+  // Realtime: connect the DM socket while signed in and fold in incoming messages
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const token =
+      typeof window !== 'undefined' ? localStorage.getItem('ease_bloom_token') : null;
+    if (!token) return;
+
+    realtimeDm.connect(token);
+
+    const handleIncoming = ({ conversationId, message }: any) => {
+      if (!conversationId || !message?.id) return;
+      const mapped: MessageItem = {
+        id: message.id,
+        senderId: message.senderId,
+        content: message.content,
+        isAudio: isAudioMediaUrl(message.mediaUrl),
+        audioUrl: message.mediaUrl || undefined,
+        createdAt: new Date(message.createdAt).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        isMine: message.isMine,
+      };
+      setMessages((prev) => {
+        const existing = prev[conversationId] || [];
+        if (existing.some((m) => m.id === mapped.id)) return prev;
+        return { ...prev, [conversationId]: [...existing, mapped] };
+      });
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === conversationId
+            ? {
+                ...c,
+                lastMessage: { content: message.content, createdAt: 'Just now' },
+                timeAgo: 'Just now',
+                unreadCount:
+                  message.isMine || selectedConvIdRef.current === conversationId
+                    ? c.unreadCount
+                    : (c.unreadCount || 0) + 1,
+              }
+            : c,
+        ),
+      );
+    };
+
+    realtimeDm.onNewMessage(handleIncoming);
+    return () => realtimeDm.offNewMessage(handleIncoming);
+  }, [isAuthenticated]);
 
   const loadConversations = async () => {
     if (!isAuthenticated) return;
@@ -108,14 +171,11 @@ function MessagesContent() {
           lastMessage: c.lastMessage
             ? {
                 content: c.lastMessage.content,
-                createdAt: new Date(c.lastMessage.createdAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                }),
+                createdAt: timeAgo(c.lastMessage.createdAt),
               }
             : undefined,
           unreadCount: c.unreadCount || 0,
-          timeAgo: c.lastMessageAt ? new Date(c.lastMessageAt).toLocaleDateString() : undefined,
+          timeAgo: c.lastMessageAt ? timeAgo(c.lastMessageAt) : undefined,
         }));
         setConversations(mapped);
       }
@@ -135,7 +195,7 @@ function MessagesContent() {
           id: m.id,
           senderId: m.senderId,
           content: m.content,
-          isAudio: Boolean(m.mediaUrl && m.mediaUrl.match(/\.(webm|mp3|wav|ogg|m4a)/i)),
+          isAudio: isAudioMediaUrl(m.mediaUrl),
           audioUrl: m.mediaUrl || undefined,
           createdAt: new Date(m.createdAt).toLocaleTimeString([], {
             hour: '2-digit',
@@ -232,12 +292,15 @@ function MessagesContent() {
     }
   };
 
-  // Audio Recording Handlers
+  // Audio Recording Handlers — mime type picked from what this browser truly supports
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioChunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
+      const mimeType = pickAudioMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (event) => {
@@ -247,7 +310,9 @@ function MessagesContent() {
       };
 
       recorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        // Never force 'audio/webm' — iOS Safari records MP4/AAC and a mislabelled
+        // blob uploads unplayable for everyone (bug caught by client).
+        const audioBlob = buildRecordingBlob(audioChunksRef.current, recorder);
         setRecordedAudioBlob(audioBlob);
         const reader = new FileReader();
         reader.onloadend = () => {
@@ -296,58 +361,77 @@ function MessagesContent() {
     if (!selectedConvId) return;
 
     setSending(true);
-    let finalAudioUrl = audioUrl || undefined;
+    let finalAudioUrl: string | undefined = audioUrl || undefined;
+    let audioFileExtension: string | null = null;
     if (recordedAudioBlob) {
+      audioFileExtension = audioExtension(recordedAudioBlob.type);
       try {
-        finalAudioUrl = await uploadMediaAsset(recordedAudioBlob, 'audio');
+        finalAudioUrl = await uploadMediaAsset(
+          recordedAudioBlob,
+          'audio',
+          `voice-note-${Date.now()}.${audioFileExtension}`,
+        );
       } catch (e) {
         console.warn('Audio upload fallback', e);
       }
+    }
+    const mediaUrlForPayload = finalAudioUrl?.startsWith('data:') ? undefined : finalAudioUrl;
+    if (finalAudioUrl?.startsWith('data:')) {
+      toast('Voice note is too large to send right now. Please try a shorter recording.', 'error');
+      setSending(false);
+      return;
     }
 
     try {
       const payload: any = {
         content: messageText.trim() || (finalAudioUrl ? '🎙️ Voice note' : '🌸'),
       };
-      if (finalAudioUrl) {
-        payload.mediaUrl = finalAudioUrl;
+      if (mediaUrlForPayload) {
+        payload.mediaUrl = mediaUrlForPayload;
       }
 
-      const res = await apiRequest<any>(`/dms/conversations/${selectedConvId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-
-      const newMsg: MessageItem = {
-        id: res.id || `msg-${Date.now()}`,
-        senderId: user?.id || 'me',
-        content: res.content || payload.content,
-        isAudio: Boolean(finalAudioUrl),
-        audioUrl: finalAudioUrl,
-        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        isMine: true,
+      const appendMessage = (res: any) => {
+        const newMsg: MessageItem = {
+          id: res?.id || `msg-${Date.now()}`,
+          senderId: user?.id || 'me',
+          content: res?.content || payload.content,
+          isAudio: isAudioMediaUrl(mediaUrlForPayload),
+          audioUrl: mediaUrlForPayload,
+          createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isMine: true,
+        };
+        setMessages((prev) => {
+          const existing = prev[selectedConvId] || [];
+          if (existing.some((m) => m.id === newMsg.id)) return prev;
+          return { ...prev, [selectedConvId]: [...existing, newMsg] };
+        });
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === selectedConvId
+              ? {
+                  ...c,
+                  lastMessage: {
+                    content: newMsg.content,
+                    createdAt: 'Just now',
+                  },
+                  timeAgo: 'Just now',
+                }
+              : c
+          )
+        );
       };
 
-      setMessages((prev) => ({
-        ...prev,
-        [selectedConvId]: [...(prev[selectedConvId] || []), newMsg],
-      }));
-
-      // Update conversation snippet
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === selectedConvId
-            ? {
-                ...c,
-                lastMessage: {
-                  content: newMsg.content,
-                  createdAt: 'Just now',
-                },
-                timeAgo: 'Just now',
-              }
-            : c
-        )
-      );
+      // Prefer the realtime path (persists server-side and reaches other devices instantly)
+      const viaSocket = await realtimeDm.send(selectedConvId, payload.content, mediaUrlForPayload);
+      if (viaSocket) {
+        appendMessage(viaSocket);
+      } else {
+        const res = await apiRequest<any>(`/dms/conversations/${selectedConvId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        appendMessage(res);
+      }
     } catch (err: any) {
       toast(err.message || 'Failed to send message', 'error');
     } finally {

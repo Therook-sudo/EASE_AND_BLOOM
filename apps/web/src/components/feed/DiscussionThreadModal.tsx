@@ -15,9 +15,11 @@ import {
   Send,
   Smile,
   CornerDownRight,
-  EyeOff
+  EyeOff,
+  X
 } from 'lucide-react';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
+import { timeAgo } from '../../lib/time';
 
 interface DiscussionThreadModalProps {
   post: Post | null;
@@ -119,10 +121,11 @@ export function DiscussionThreadModal({
           </button>
           <button
             type="button"
-            onClick={() => toast('More options', 'info')}
-            className="p-1 text-stone-400 hover:text-stone-700 rounded-full"
+            onClick={onClose}
+            className="p-1 text-stone-400 hover:text-stone-700 rounded-full transition-colors"
+            aria-label="Close thread"
           >
-            <MoreHorizontal className="w-5 h-5" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
@@ -155,7 +158,7 @@ export function DiscussionThreadModal({
                 </p>
                 <p className="text-[11px] text-stone-500">
                   {!post.isAnonymous && `@${post.author.username} · `}
-                  2h ago · Motherhood
+                  {timeAgo(post.createdAt)}
                 </p>
               </div>
             </div>
@@ -276,9 +279,11 @@ export function DiscussionThreadModal({
                       <div>
                         <div className="flex items-center space-x-1.5">
                           <p className="text-xs font-bold text-[#2C2623]">{c.author.displayName}</p>
-                          <p className="text-[10px] text-stone-400">@{c.author.username}</p>
+                          {!c.isAnonymous && (
+                            <p className="text-[10px] text-stone-400">@{c.author.username}</p>
+                          )}
                         </div>
-                        <p className="text-[10px] text-stone-400">{c.createdAt} · Motherhood</p>
+                        <p className="text-[10px] text-stone-400">{timeAgo(c.createdAt)}</p>
                       </div>
                     </div>
                     <button type="button" className="text-stone-300 hover:text-stone-600">
@@ -319,7 +324,7 @@ export function DiscussionThreadModal({
                                 Author
                               </span>
                             )}
-                            <span className="text-[10px] text-stone-400">{reply.createdAt}</span>
+                            <span className="text-[10px] text-stone-400">{timeAgo(reply.createdAt)}</span>
                           </div>
                           <p className="text-xs text-stone-800">{reply.content}</p>
                           <div className="flex items-center space-x-3 text-xs text-stone-400 pt-0.5">

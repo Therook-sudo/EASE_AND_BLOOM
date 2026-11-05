@@ -123,7 +123,7 @@ export function AccountSettingsModal({
                 <div className="pr-3">
                   <p className="text-xs font-semibold text-[#2C2623]">Bundle my alerts</p>
                   <p className="text-[11px] text-stone-500">
-                    Get your hugs, replies and votes in one update every few hours, not one by one.
+                    Get your likes, replies and votes in one update every few hours, not one by one.
                   </p>
                 </div>
                 <button
@@ -211,7 +211,7 @@ export function AccountSettingsModal({
                 <div className="pr-3">
                   <p className="text-xs font-semibold text-[#2C2623]">Show my activity to mutuals</p>
                   <p className="text-[11px] text-stone-500">
-                    Your mutuals can see when you send hugs, or reply to posts.
+                    Your mutuals can see when you send likes, or reply to posts.
                   </p>
                 </div>
                 <button

@@ -41,6 +41,7 @@ export default function ProfileModal() {
   const [myPosts, setMyPosts] = useState<any[]>([]);
   const [savedPosts, setSavedPosts] = useState<any[]>([]);
   const [loadingContent, setLoadingContent] = useState(false);
+  const [stats, setStats] = useState<{ posts: number; likesGiven: number; likesReceived: number } | null>(null);
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
@@ -69,12 +70,15 @@ export default function ProfileModal() {
   const loadProfileContent = async () => {
     setLoadingContent(true);
     try {
-      const [postsRes, bookmarksRes] = await Promise.all([
+      const [postsRes, bookmarksRes, profileRes] = await Promise.all([
         apiRequest<any[]>('/posts/user/my-posts').catch(() => []),
         apiRequest<any[]>('/posts/user/bookmarks').catch(() => []),
+        apiRequest<any>('/users/profile/me').catch(() => null),
       ]);
       setMyPosts(Array.isArray(postsRes) ? postsRes : []);
       setSavedPosts(Array.isArray(bookmarksRes) ? bookmarksRes : []);
+      // Real stats from the API — no more mock "128 hugs given / 217 received".
+      if (profileRes?.stats) setStats(profileRes.stats);
     } catch {
       setMyPosts([]);
       setSavedPosts([]);
@@ -259,21 +263,25 @@ export default function ProfileModal() {
                   </p>
                 </div>
 
-                {/* 3 Stats Box (Posts, Hugs given, Hugs received - Verbatim Figma Screen 5) */}
+                {/* 3 Stats Box (Posts, Likes given, Likes received — real data) */}
                 <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3.5 flex items-center justify-around divide-x divide-[#FCE7F3]">
                   <div className="text-center px-2 flex-1">
                     <p className="font-serif text-lg font-bold text-[#5B103F]">
-                      {myPosts.length || 42}
+                      {stats ? stats.posts : myPosts.length}
                     </p>
                     <p className="text-[11px] font-semibold text-stone-600">Posts</p>
                   </div>
                   <div className="text-center px-2 flex-1">
-                    <p className="font-serif text-lg font-bold text-[#5B103F]">128</p>
-                    <p className="text-[11px] font-semibold text-stone-600">Hugs given</p>
+                    <p className="font-serif text-lg font-bold text-[#5B103F]">
+                      {stats ? stats.likesGiven : 0}
+                    </p>
+                    <p className="text-[11px] font-semibold text-stone-600">Likes given</p>
                   </div>
                   <div className="text-center px-2 flex-1">
-                    <p className="font-serif text-lg font-bold text-[#5B103F]">217</p>
-                    <p className="text-[11px] font-semibold text-stone-600">Hugs received</p>
+                    <p className="font-serif text-lg font-bold text-[#5B103F]">
+                      {stats ? stats.likesReceived : 0}
+                    </p>
+                    <p className="text-[11px] font-semibold text-stone-600">Likes received</p>
                   </div>
                 </div>
 

@@ -267,6 +267,20 @@ export class DmsService {
       }),
     ]);
 
+    // Urgent notification: 1-on-1 DMs are the only immediate, unbatched ping
+    const otherParticipant = conversation.participants.find((p) => p.userId !== senderId);
+    if (otherParticipant) {
+      await this.prisma.notification.create({
+        data: {
+          recipientId: otherParticipant.userId,
+          actorId: senderId,
+          eventType: 'new_message',
+          entityType: 'direct_message',
+          entityId: conversationId,
+        },
+      });
+    }
+
     return this.formatMessage(message, senderId);
   }
 

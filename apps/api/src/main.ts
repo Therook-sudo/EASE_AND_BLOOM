@@ -17,6 +17,7 @@ async function bootstrap() {
   
   app.enableCors({
     origin: (origin, callback) => {
+      // Allow same-origin/server-to-server calls (no Origin header, e.g. curl, mobile PWAs)
       if (!origin) return callback(null, true);
       const allowedOrigins = [
         'https://easeandbloom.org',
@@ -32,7 +33,8 @@ async function bootstrap() {
       ) {
         return callback(null, true);
       }
-      return callback(null, true);
+      // SECURITY: reject unknown origins instead of silently allowing them
+      return callback(null, false);
     },
     credentials: true,
   });

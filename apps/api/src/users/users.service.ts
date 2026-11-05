@@ -26,7 +26,23 @@ export class UsersService {
     if (!profile) {
       throw new NotFoundException('Profile not found.');
     }
-    return profile;
+
+    const [postsCount, likesGiven, likesReceived] = await Promise.all([
+      this.prisma.post.count({ where: { authorId: userId, status: 'published' } }),
+      this.prisma.reaction.count({ where: { userId, reactionType: 'like' } }),
+      this.prisma.reaction.count({
+        where: { reactionType: 'like', post: { authorId: userId } },
+      }),
+    ]);
+
+    return {
+      ...profile,
+      stats: {
+        posts: postsCount,
+        likesGiven,
+        likesReceived,
+      },
+    };
   }
 
   async updateMyProfile(userId: string, dto: UpdateProfileDto) {
@@ -76,6 +92,10 @@ export class UsersService {
       throw new NotFoundException(`Member @${username} not found.`);
     }
 
+    const likesReceived = await this.prisma.reaction.count({
+      where: { reactionType: 'like', post: { authorId: profile.user.id } },
+    });
+
     return {
       userId: profile.userId,
       username: profile.username,
@@ -86,7 +106,10 @@ export class UsersService {
       role: profile.user.role,
       quizVerified: profile.user.quizVerified,
       joinedAt: profile.user.createdAt,
-      stats: profile.user._count,
+      stats: {
+        ...profile.user._count,
+        likesReceived,
+      },
     };
   }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Heart,
   MessageCircle,
@@ -25,6 +26,8 @@ import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
+import { isAudioMediaUrl } from '../../lib/audio';
+import { timeAgo } from '../../lib/time';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
 
 interface Props {
@@ -51,13 +54,28 @@ export default function PostCard({
   onOpenBlock,
 }: Props) {
   const { user, isAuthenticated, openAuthModal } = useAuthStore();
+  const router = useRouter();
 
+  // Ownership: the API now sends `isMine` for every post (including anonymous
+  // ones), with a username fallback for older sessions.
   const isMyPost = Boolean(
-    user && post.author && (
-      user.id === post.author.id ||
-      (user.profile?.username && post.author.username && user.profile.username.toLowerCase() === post.author.username.toLowerCase())
-    )
+    post.isMine ||
+      (user &&
+        post.author &&
+        !post.isAnonymous &&
+        (user.id === post.author.id ||
+          (user.profile?.username &&
+            post.author.username &&
+            user.profile.username.toLowerCase() === post.author.username.toLowerCase()))),
   );
+
+  const openAuthorProfile = () => {
+    if (post.isAnonymous || !post.author?.username) {
+      onOpenThread?.(post);
+      return;
+    }
+    router.push(`/u/${post.author.username}`);
+  };
 
   const handleDeletePost = async () => {
     if (!window.confirm('Are you sure you want to delete this post?')) return;
@@ -184,7 +202,8 @@ export default function PostCard({
     });
   };
 
-  const topicName = post.tags?.[0]?.name || (post as any).topic || 'Wellness';
+  // Topic tags render as real chips in the body — the header shows only the
+  // member and time, so topics can never be mistaken for a content warning.
 
   return (
     <>
@@ -192,7 +211,12 @@ export default function PostCard({
         {/* Post Header */}
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-full overflow-hidden bg-[#FAF5F0] border border-[#EBE5DF] shrink-0">
+            <div
+              onClick={openAuthorProfile}
+              className={`w-10 h-10 rounded-full overflow-hidden bg-[#FAF5F0] border border-[#EBE5DF] shrink-0 ${
+                post.isAnonymous ? '' : 'cursor-pointer hover:opacity-85 transition-opacity'
+              }`}
+            >
               {post.isAnonymous ? (
                 <div className="w-full h-full flex items-center justify-center bg-purple-100 text-purple-700 text-base font-bold">
                   🎭
@@ -213,7 +237,7 @@ export default function PostCard({
             <div className="leading-tight">
               <div className="flex items-center space-x-1">
                 <span
-                  onClick={() => onOpenThread?.(post)}
+                  onClick={openAuthorProfile}
                   className="font-bold text-sm text-[#2C2623] hover:underline cursor-pointer"
                 >
                   {post.isAnonymous ? 'Anonymous' : post.author.displayName}
@@ -226,7 +250,7 @@ export default function PostCard({
               </div>
               <p className="text-xs text-stone-500">
                 {!post.isAnonymous && `@${post.author.username} · `}
-                2h ago · {topicName}
+                {timeAgo(post.createdAt)}
               </p>
             </div>
           </div>
@@ -286,7 +310,7 @@ export default function PostCard({
 
             {/* Media Attachment */}
             {post.mediaUrls && post.mediaUrls.length > 0 && (
-              post.mediaUrls[0].startsWith('data:audio') || post.mediaUrls[0].includes('.webm') || post.mediaUrls[0].includes('.mp3') ? (
+              isAudioMediaUrl(post.mediaUrls[0]) ? (
                 <div className="mt-3 p-3.5 rounded-2xl bg-[#FFF0F7] border border-[#FDE1EF] flex items-center justify-between">
                   <div className="flex items-center space-x-3">
                     <button
@@ -295,12 +319,19 @@ export default function PostCard({
                         if (!audioRef.current) {
                           audioRef.current = new Audio(post.mediaUrls[0]);
                           audioRef.current.onended = () => setIsPlayingAudio(false);
+                          audioRef.current.onerror = () => {
+                            setIsPlayingAudio(false);
+                            toast("This recording couldn't be played on your device.", 'error');
+                          };
                         }
                         if (isPlayingAudio) {
                           audioRef.current.pause();
                           setIsPlayingAudio(false);
                         } else {
-                          audioRef.current.play();
+                          audioRef.current.play().catch(() => {
+                            setIsPlayingAudio(false);
+                            toast("This recording couldn't be played on your device.", 'error');
+                          });
                           setIsPlayingAudio(true);
                         }
                       }}
