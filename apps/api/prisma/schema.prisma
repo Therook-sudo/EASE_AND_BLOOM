@@ -81,6 +81,9 @@ model User {
   conversations     ConversationParticipant[]
   notifications     Notification[]
   contentFlags      ContentFlag[]
+
+  communitiesOwned  Community[] @relation("CommunityCreator")
+  communityMemberships CommunityMembership[]
 }
 
 model Profile {
@@ -149,6 +152,9 @@ model Post {
   communityNotes    CommunityNote[]
   poll              Poll?
   flags             ContentFlag[]
+
+  communityId       String?
+  community         Community? @relation(fields: [communityId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
 }
@@ -259,6 +265,11 @@ model CommunityNoteRating {
 
 model Conversation {
   id                String                    @id @default(uuid())
+  // Instagram-style request flow: "accepted" = live chat, "pending" = waiting
+  // for the recipient to accept the request, "declined" = dismissed.
+  status            String                    @default("accepted")
+  requestedById     String?
+  declinedAt        DateTime?
   lastMessageAt     DateTime                  @default(now())
   createdAt         DateTime                  @default(now())
   participants      ConversationParticipant[]
@@ -328,4 +339,33 @@ model Notification {
   recipient         User        @relation(fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@index([recipientId, isRead, createdAt])
+}
+
+model Community {
+  id                String   @id @default(uuid())
+  name              String
+  slug              String   @unique
+  description       String?
+  guidelines        String   @default("")
+  iconEmoji         String   @default("🌸")
+  bannerColor       String   @default("#FE6CC5")
+  creatorId         String
+  creator           User     @relation("CommunityCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  memberships       CommunityMembership[]
+  posts             Post[]
+
+  @@index([isActive])
+}
+
+model CommunityMembership {
+  communityId String
+  userId      String
+  role        String   @default("member") // member | moderator | owner
+  joinedAt    DateTime @default(now())
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([communityId, userId])
 }

@@ -247,11 +247,17 @@ export function DirectMessagesModal({
                         className="bg-white hover:bg-[#FFF9F6] p-3 rounded-2xl border border-[#EBE5DF] flex items-center justify-between cursor-pointer transition-colors shadow-sm"
                       >
                         <div className="flex items-center space-x-3 min-w-0">
-                          <img
-                            src={conv.otherParticipant?.avatarUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150'}
-                            alt={conv.otherParticipant?.displayName}
-                            className="w-10 h-10 rounded-full object-cover border border-[#EBE5DF] shrink-0"
-                          />
+                          {conv.otherParticipant?.avatarUrl ? (
+                            <img
+                              src={conv.otherParticipant.avatarUrl}
+                              alt={conv.otherParticipant?.displayName}
+                              className="w-10 h-10 rounded-full object-cover border border-[#EBE5DF] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-full bg-[#FFF0F7] border border-[#FCE7F3] flex items-center justify-center text-sm font-bold text-[#5B103F] shrink-0">
+                              {(conv.otherParticipant?.displayName || '?').charAt(0).toUpperCase()}
+                            </div>
+                          )}
                           <div className="min-w-0">
                             <div className="flex items-center space-x-1.5">
                               <p className="text-xs font-bold text-[#2C2623] truncate">
@@ -299,14 +305,17 @@ export function DirectMessagesModal({
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <img
-                  src={
-                    selectedConversation?.otherParticipant?.avatarUrl ||
-                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
-                  }
-                  alt={selectedConversation?.otherParticipant?.displayName || 'Sarah M.'}
-                  className="w-9 h-9 rounded-full object-cover border border-[#EBE5DF]"
-                />
+                {selectedConversation?.otherParticipant?.avatarUrl ? (
+                  <img
+                    src={selectedConversation.otherParticipant.avatarUrl}
+                    alt={selectedConversation?.otherParticipant?.displayName || 'Sister'}
+                    className="w-9 h-9 rounded-full object-cover border border-[#EBE5DF]"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-[#FFF0F7] border border-[#FCE7F3] flex items-center justify-center text-xs font-bold text-[#5B103F]">
+                    {(selectedConversation?.otherParticipant?.displayName || '?').charAt(0).toUpperCase()}
+                  </div>
+                )}
                 <div>
                   <div className="flex items-center space-x-1.5">
                     <p className="text-xs font-bold text-[#2C2623]">
@@ -489,11 +498,17 @@ export function DirectMessagesModal({
                       className="p-2.5 rounded-2xl hover:bg-[#FAF7F5] border border-[#EBE5DF] flex items-center justify-between cursor-pointer transition-colors"
                     >
                       <div className="flex items-center space-x-3">
-                        <img
-                          src={sis.avatarUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150'}
-                          alt={sis.displayName}
-                          className="w-9 h-9 rounded-full object-cover border border-[#EBE5DF]"
-                        />
+                        {sis.avatarUrl ? (
+                          <img
+                            src={sis.avatarUrl}
+                            alt={sis.displayName}
+                            className="w-9 h-9 rounded-full object-cover border border-[#EBE5DF]"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-[#FFF0F7] border border-[#FCE7F3] flex items-center justify-center text-xs font-bold text-[#5B103F]">
+                            {sis.displayName.charAt(0).toUpperCase()}
+                          </div>
+                        )}
                         <div>
                           <p className="text-xs font-bold text-[#2C2623]">{sis.displayName}</p>
                           <p className="text-[11px] text-stone-400">@{sis.username}</p>

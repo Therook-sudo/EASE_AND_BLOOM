@@ -7,7 +7,7 @@ import {
   Compass,
   MessageCircle,
   User as UserIcon,
-  Bell,
+  Users as UsersIcon,
   Plus,
   LogOut,
 } from 'lucide-react';
@@ -27,6 +27,7 @@ export function AppSidebar() {
   const items = [
     { key: 'home', label: 'Home', href: '/', icon: HomeIcon },
     { key: 'explore', label: 'Explore', href: '/explore', icon: Compass },
+    { key: 'communities', label: 'Communities', href: '/communities', icon: UsersIcon },
     { key: 'messages', label: 'Messages', href: '/messages', icon: MessageCircle },
   ];
 
@@ -46,7 +47,8 @@ export function AppSidebar() {
 
       <nav className="flex flex-col space-y-1 mt-2">
         {items.map((item) => {
-          const active = pathname === item.href;
+          const active =
+            pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
           const Icon = item.icon;
           return (
             <button

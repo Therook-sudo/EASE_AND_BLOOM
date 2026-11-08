@@ -13,9 +13,10 @@ import {
   User as UserIcon,
   Settings as SettingsIcon,
   Sparkles,
+  Users as UsersIcon,
 } from 'lucide-react';
 import { useAuthStore } from '../lib/auth-store';
-import { Post, CommunityNote } from '../lib/types';
+import { Post, CommunityNote, CommunitySummary } from '../lib/types';
 import { apiRequest } from '../lib/api';
 import AuthModal from '../components/auth/AuthModal';
 import ProfileModal from '../components/auth/ProfileModal';
@@ -38,7 +39,10 @@ export default function HomeFeed() {
   const { user, isAuthenticated, openAuthModal, openProfileModal, initialize, logout } =
     useAuthStore();
 
-  const [activeTab, setActiveTab] = useState('MentalHealth');
+  // Communities strip takes the place of the old hardcoded hashtag pills (X-style)
+  const [myCommunities, setMyCommunities] = useState<CommunitySummary[]>([]);
+  const [activeCommunityId, setActiveCommunityId] = useState<string | null>(null);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [proposePost, setProposePost] = useState<Post | null>(null);
   const [rateNote, setRateNote] = useState<CommunityNote | null>(null);
@@ -55,26 +59,47 @@ export default function HomeFeed() {
 
   useEffect(() => {
     initialize();
-    loadFeed(activeTab);
-  }, [initialize, activeTab]);
+  }, [initialize]);
 
-  const topics = [
-    { id: 'MentalHealth', label: '#MentalHealth' },
-    { id: 'PhysicalHealth', label: '#PhysicalHealth' },
-    { id: 'Wellness', label: '#Wellness' },
-    { id: 'Motherhood', label: '#Motherhood' },
-    { id: 'PCOS-Fertility', label: '#PCOS & Fertility' },
-    { id: 'SelfCare', label: '#SelfCare' },
-    { id: 'AskTheCommunity', label: '#AskTheCommunity' },
-  ];
+  // Hashtags moved to Explore — the home feed is the general timeline,
+  // optionally scoped to one community via the strip below.
+  useEffect(() => {
+    loadFeed(activeCommunityId);
+  }, [activeCommunityId]);
 
-  // Seed posts removed - live data only
+  // Pink dot only when there is something genuinely unread
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    (async () => {
+      try {
+        const res = await apiRequest<{ unreadCount?: number }>('/notifications');
+        setUnreadNotifications(res?.unreadCount || 0);
+      } catch {
+        setUnreadNotifications(0);
+      }
+    })();
+  }, [isAuthenticated, isNotificationOpen]);
 
+  // Joined communities for the strip
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setMyCommunities([]);
+      return;
+    }
+    (async () => {
+      try {
+        const res = await apiRequest<CommunitySummary[]>('/communities/mine');
+        setMyCommunities(Array.isArray(res) ? res : []);
+      } catch {
+        setMyCommunities([]);
+      }
+    })();
+  }, [isAuthenticated]);
 
-  const loadFeed = async (tag: string) => {
+  const loadFeed = async (communityId?: string | null) => {
     setLoading(true);
     try {
-      const endpoint = tag === 'MentalHealth' ? '/posts' : `/posts?tag=${tag}`;
+      const endpoint = communityId ? `/posts?communityId=${communityId}` : '/posts';
       const res = await apiRequest<{ items: Post[] }>(endpoint);
       setPosts(res.items || []);
     } catch {
@@ -108,7 +133,7 @@ export default function HomeFeed() {
     if (newPost && newPost.id) {
       setPosts((prev) => [newPost, ...prev.filter((p) => p && p.id !== newPost.id)]);
     } else {
-      loadFeed(activeTab);
+      loadFeed(activeCommunityId);
     }
   };
 
@@ -156,7 +181,7 @@ export default function HomeFeed() {
         isOpen={isComposeOpen}
         onClose={() => setIsComposeOpen(false)}
         onPostCreated={handlePostCreated}
-        activeTopic={activeTab}
+        communityId={activeCommunityId || undefined}
       />
       <ProposeNoteModal
         isOpen={Boolean(proposePost)}
@@ -231,35 +256,61 @@ export default function HomeFeed() {
             aria-label="Notifications"
           >
             <Bell className="w-5 h-5 text-stone-700" />
-            <span className="w-2 h-2 rounded-full bg-[#FE6CC5] absolute top-1.5 right-1.5 ring-2 ring-white" />
+            {/* Pink dot only when there is something unread */}
+            {unreadNotifications > 0 && (
+              <span className="flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-[#FE6CC5] text-white text-[9px] font-bold absolute top-0.5 right-0.5 ring-2 ring-white">
+                {unreadNotifications > 9 ? '9+' : unreadNotifications}
+              </span>
+            )}
           </button>
         </header>
 
         {/* Heading: Your Feed */}
         <div className="px-5 pt-4 pb-2">
           <h1 className="font-sans font-bold text-2xl sm:text-3xl text-[#1A1A1A] tracking-tight">
-            Your feed
+            {activeCommunityId
+              ? (myCommunities.find((c) => c.id === activeCommunityId)?.name || 'Community')
+              : 'Your feed'}
           </h1>
         </div>
 
-        {/* Topic Filter Pills */}
+        {/* Communities strip — X-style tabs where the hashtag pills used to be */}
         <div className="flex items-center space-x-2 px-5 py-2 overflow-x-auto no-scrollbar">
-          {topics.map((t) => {
-            const active = activeTab === t.id;
+          <button
+            onClick={() => setActiveCommunityId(null)}
+            className={`px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition-all ${
+              !activeCommunityId
+                ? 'bg-[#FE6CC5] text-white font-bold shadow-sm'
+                : 'bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF]'
+            }`}
+          >
+            For you
+          </button>
+          {myCommunities.map((c) => {
+            const active = activeCommunityId === c.id;
             return (
               <button
-                key={t.id}
-                onClick={() => setActiveTab(t.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+                key={c.id}
+                onClick={() => setActiveCommunityId(c.id)}
+                title={c.description || c.name}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all flex items-center space-x-1 ${
                   active
                     ? 'bg-[#FE6CC5] text-white font-bold shadow-sm'
                     : 'bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF]'
                 }`}
               >
-                {t.label}
+                <span>{c.iconEmoji || '🌸'}</span>
+                <span className="max-w-[140px] truncate">{c.name}</span>
               </button>
             );
           })}
+          <Link
+            href="/communities"
+            className="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-transparent border border-[#EBE5DF] text-[#5B103F] hover:bg-[#FAF5F0] flex items-center space-x-1 transition-colors"
+          >
+            {isAuthenticated ? <Plus className="w-3.5 h-3.5" /> : <UsersIcon className="w-3.5 h-3.5" />}
+            <span>{isAuthenticated ? 'Create' : 'Communities'}</span>
+          </Link>
         </div>
 
         {/* Quick Compose Bar */}
@@ -291,7 +342,7 @@ export default function HomeFeed() {
                   The community is quiet right now
                 </h3>
                 <p className="text-xs text-stone-500 max-w-xs mx-auto leading-relaxed">
-                  This is your gentle space to share honest reflections, ask questions, or just say hello.
+                  This is your gentle space to share honest posts, ask questions, or just say hello.
                 </p>
               </div>
               <button
@@ -354,7 +405,7 @@ export default function HomeFeed() {
           <button
             type="button"
             onClick={() => {
-              setActiveTab('MentalHealth');
+              setActiveCommunityId(null);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             className="flex flex-col items-center space-y-1 text-[#FE6CC5]"

@@ -26,6 +26,11 @@ export class FeedQueryDto {
   @Max(50)
   limit?: number = 20;
 
+  @ApiPropertyOptional({ description: 'Feed scoped to one community' })
+  @IsOptional()
+  @IsString()
+  communityId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

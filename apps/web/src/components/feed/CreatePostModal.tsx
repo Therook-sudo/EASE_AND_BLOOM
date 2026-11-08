@@ -26,11 +26,11 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   onPostCreated: (newPost: any) => void;
-  /** The topic the member is browsing — becomes the post's real tag. */
-  activeTopic?: string;
+  /** Post into this community (when the composer is opened from a community page). */
+  communityId?: string;
 }
 
-export default function CreatePostModal({ isOpen, onClose, onPostCreated, activeTopic = 'Wellness' }: Props) {
+export default function CreatePostModal({ isOpen, onClose, onPostCreated, communityId }: Props) {
   const { user } = useAuthStore();
 
   const [content, setContent] = useState('');
@@ -230,10 +230,14 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, active
       const payload: any = {
         content: content.trim() || (audioUrl ? '🎙️ Voice note' : pollQuestion.trim()),
         isAnonymous,
-        // Post into the topic the member is actually browsing — no hardcoded tag
-        tags: [activeTopic],
+        // Hashtags now live inside the text itself (#YourHashtag) and are read
+        // from the content by the API — no forced default tag here.
         mediaUrls,
       };
+
+      if (communityId) {
+        payload.communityId = communityId;
+      }
 
       if (contentWarning) {
         payload.contentWarning = contentWarning.toUpperCase().replace(/\s+/g, '_');

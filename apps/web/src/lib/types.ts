@@ -80,6 +80,7 @@ export interface Post {
   isAnonymous: boolean;
   author: PostAuthor;
   tags: PostTag[];
+  communityId?: string | null;
   poll?: PostPoll | null;
   communityNotes?: CommunityNote[];
   likesCount: number;
@@ -91,6 +92,39 @@ export interface Post {
   hasSentHug?: boolean;
   hasBookmarked?: boolean;
   createdAt: string;
+}
+
+export interface TrendingHashtag {
+  name: string;
+  slug: string;
+  score: number;
+  postsCount: number;
+  likesCount: number;
+  trend: 'hot' | 'rising' | 'steady';
+}
+
+export interface CommunitySummary {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string | null;
+  guidelines?: string | undefined;
+  iconEmoji?: string;
+  bannerColor?: string;
+  memberCount: number;
+  postsCount: number;
+  isJoined: boolean;
+  isOwner: boolean;
+  creator: { username: string; displayName: string };
+}
+
+export interface FollowCard {
+  userId: string;
+  username: string;
+  displayName: string;
+  bio?: string;
+  avatarUrl?: string | null;
+  isMe: boolean;
 }
 
 export interface Comment {

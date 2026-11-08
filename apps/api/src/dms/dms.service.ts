@@ -25,7 +25,9 @@ export class DmsService {
       throw new NotFoundException('Sister not found.');
     }
 
-    // 1. Enforce Mutual-Follow Privacy Gate
+    // 1. Respect the recipient's DM privacy:
+    //    CLOSED stays closed, MUTUAL_FOLLOWS/EVERYONE flow through the request
+    //    gate decided below (eventually resolved automatically when appropriate).
     const privacy = recipient.profile?.dmPrivacy || 'MUTUAL_FOLLOWS';
     if (privacy === 'CLOSED') {
       throw new ForbiddenException(
@@ -54,12 +56,6 @@ export class DmsService {
 
     const isMutual = !!userFollowsRecipient && !!recipientFollowsUser;
 
-    if (privacy === 'MUTUAL_FOLLOWS' && !isMutual) {
-      throw new ForbiddenException(
-        'This sister only accepts messages from mutual connections. Follow each other to connect privately.',
-      );
-    }
-
     // 2. Check if a conversation between these two already exists
     const existing = await this.prisma.conversation.findFirst({
       where: {
@@ -87,9 +83,18 @@ export class DmsService {
       return this.formatConversation(existing, userId, isMutual);
     }
 
-    // 3. Create fresh conversation
+    // 3. Decide the request flow:
+    //    - OPEN inbox (EVERYONE): conversation starts live immediately.
+    //    - MUTUAL_FOLLOWS + already mutual: starts live immediately.
+    //    - MUTUAL_FOLLOWS without a mutual: starts as a pending request the
+    //      recipient must accept before she can read/reply (Instagram style).
+    const startsAccepted = privacy === 'EVERYONE' || isMutual;
+
+    // 4. Create fresh conversation
     const newConv = await this.prisma.conversation.create({
       data: {
+        status: startsAccepted ? 'accepted' : 'pending',
+        requestedById: startsAccepted ? null : userId,
         participants: {
           create: [{ userId }, { userId: recipientId }],
         },
@@ -112,6 +117,7 @@ export class DmsService {
   async getConversations(userId: string) {
     const conversations = await this.prisma.conversation.findMany({
       where: {
+        status: { not: 'declined' },
         participants: {
           some: { userId },
         },
@@ -135,6 +141,99 @@ export class DmsService {
     return Promise.all(
       conversations.map((c) => this.formatConversation(c, userId)),
     );
+  }
+
+  /**
+   * Incoming message requests: conversations where I am the recipient and
+   * have not accepted yet (requestedBy someone else, IG-style).
+   */
+  async getMessageRequests(userId: string) {
+    const conversations = await this.prisma.conversation.findMany({
+      where: {
+        status: 'pending',
+        requestedById: { not: userId },
+        participants: {
+          some: { userId },
+        },
+      },
+      orderBy: { lastMessageAt: 'desc' },
+      include: {
+        participants: {
+          include: {
+            user: {
+              include: { profile: true },
+            },
+          },
+        },
+        messages: {
+          take: 1,
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    return Promise.all(
+      conversations.map((c) => this.formatConversation(c, userId)),
+    );
+  }
+
+  async getConversationForUser(conversationId: string, userId: string) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      include: {
+        participants: {
+          include: {
+            user: {
+              include: { profile: true },
+            },
+          },
+        },
+      },
+    });
+
+    if (
+      !conversation ||
+      !conversation.participants.some((p) => p.userId === userId)
+    ) {
+      return null;
+    }
+    return conversation;
+  }
+
+  /** Recipient accepts the DM request — the conversation becomes live. */
+  async acceptMessageRequest(conversationId: string, userId: string) {
+    const conversation = await this.getConversationForUser(conversationId, userId);
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
+    if (conversation.requestedById === userId) {
+      throw new BadRequestException('You cannot accept your own request.');
+    }
+    if (conversation.status === 'pending') {
+      await this.prisma.conversation.update({
+        where: { id: conversationId },
+        data: { status: 'accepted' },
+      });
+    }
+    return { message: 'Request accepted — you can chat now 🌸', conversationId };
+  }
+
+  /** Recipient declines the request — hidden from both sides permanently. */
+  async declineMessageRequest(conversationId: string, userId: string) {
+    const conversation = await this.getConversationForUser(conversationId, userId);
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
+    if (conversation.requestedById === userId) {
+      throw new BadRequestException('You cannot decline your own request.');
+    }
+    if (conversation.status !== 'declined') {
+      await this.prisma.conversation.update({
+        where: { id: conversationId },
+        data: { status: 'declined', declinedAt: new Date() },
+      });
+    }
+    return { message: 'Request declined.', conversationId };
   }
 
   async getConversationMessages(conversationId: string, userId: string) {
@@ -245,6 +344,20 @@ export class DmsService {
       throw new ForbiddenException('You cannot send messages to this conversation.');
     }
 
+    // Request-flow gate: while pending, only the requester may keep talking;
+    // the recipient must accept the request before she can reply.
+    if (conversation.status === 'declined') {
+      throw new ForbiddenException('This conversation was declined and is closed.');
+    }
+    if (
+      conversation.status === 'pending' &&
+      conversation.requestedById !== senderId
+    ) {
+      throw new ForbiddenException(
+        'Accept the message request before you can continue this conversation.',
+      );
+    }
+
     const [message] = await this.prisma.$transaction([
       this.prisma.message.create({
         data: {
@@ -332,6 +445,13 @@ export class DmsService {
     return {
       id: conv.id,
       lastMessageAt: conv.lastMessageAt,
+      // Message-request fields (Instagram-style flow)
+      status: conv.status || 'accepted',
+      requestedById: conv.requestedById || null,
+      isPending:
+        (conv.status || 'accepted') === 'pending' && conv.requestedById !== currentUserId,
+      isWaitingForAccept:
+        (conv.status || 'accepted') === 'pending' && conv.requestedById === currentUserId,
       unreadCount,
       otherParticipant: otherUser
         ? {

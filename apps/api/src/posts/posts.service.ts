@@ -14,10 +14,29 @@ export class PostsService {
   ) {}
 
   async create(userId: string, dto: CreatePostDto) {
-    // 1. Process tags (find or create)
+    // 1. Process tags + hashtags (find or create).
+    //    Tags may come from the composer, AND hashtags are derived from the
+    //    post text itself — "#MentalHealth" in a post is a real hashtag.
+    const incoming: string[] = [...(dto.tags || dto.tagNames || [])];
+    if (dto.topic) incoming.push(dto.topic);
+
+    // Parse hashtags out of the content: #word, #word-2, #word_3
+    const hashtagMatches = (dto.content || '').match(/#[a-zA-Z][a-zA-Z0-9_-]{1,30}/g) || [];
+    for (const raw of hashtagMatches) {
+      incoming.push(raw.replace(/^#/, ''));
+    }
+
+    // De-duplicate case-insensitively; NO hardcoded default tag anymore.
+    const seen = new Set<string>();
+    const incomingTags = incoming.filter((t) => {
+      const key = t.toLowerCase().trim();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
     const tagConnects: { tagId: string }[] = [];
-    const incomingTags = dto.tags || dto.tagNames || (dto.topic ? [dto.topic] : ['Wellness']);
-    if (incomingTags && incomingTags.length > 0) {
+    if (incomingTags.length > 0) {
       for (const tagName of incomingTags) {
         const cleanName = tagName.replace(/^#/, '').trim();
         const slug = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-');
@@ -36,7 +55,17 @@ export class PostsService {
       }
     }
 
-    // 2. Initial Post Creation
+    // 2. Initial Post Creation (communityId only allowed when the member belongs)
+    let communityId: string | null = null;
+    if (dto.communityId) {
+      const membership = await this.prisma.communityMembership.findUnique({
+        where: { communityId_userId: { communityId: dto.communityId, userId } },
+      });
+      if (membership) {
+        communityId = dto.communityId;
+      }
+    }
+
     const post = await this.prisma.post.create({
       data: {
         authorId: userId,
@@ -45,6 +74,7 @@ export class PostsService {
         contentWarning: dto.contentWarning || null,
         mediaUrls: dto.mediaUrls || [],
         status: 'published',
+        communityId,
         tags: {
           create: tagConnects.map((t) => ({ tagId: t.tagId })),
         },
@@ -118,6 +148,12 @@ export class PostsService {
           },
         },
       };
+    }
+
+    if (query.communityId) {
+      whereClause.communityId = query.communityId;
+      // Community feeds show all time (not the trending window) unless asked
+      if (!trending) whereClause.createdAt = undefined;
     }
 
     const posts = await this.prisma.post.findMany({

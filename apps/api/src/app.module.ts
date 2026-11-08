@@ -9,7 +9,7 @@ import { NotesModule } from './notes/notes.module';
 import { DmsModule } from './dms/dms.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { NotificationsModule } from './notifications/notifications.module';
-
+import { CommunitiesModule } from './communities/communities.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -24,6 +24,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     DmsModule,
     UploadsModule,
     NotificationsModule,
+    CommunitiesModule,
   ],
 })
 export class AppModule {}

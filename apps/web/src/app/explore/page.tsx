@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Compass, TrendingUp, Search } from 'lucide-react';
-import { Post } from '../../lib/types';
+import { ArrowLeft, Compass, TrendingUp, Search, Flame } from 'lucide-react';
+import { Post, TrendingHashtag } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import PostCard from '../../components/feed/PostCard';
 import { BrandLogo } from '../../components/brand/BrandLogo';
@@ -13,16 +13,6 @@ import AuthModal from '../../components/auth/AuthModal';
 import { AppSidebar } from '../../components/layout/AppSidebar';
 import { AppRightRail } from '../../components/layout/AppRightRail';
 
-const topics = [
-  { id: 'MentalHealth', label: '#MentalHealth' },
-  { id: 'PhysicalHealth', label: '#PhysicalHealth' },
-  { id: 'Wellness', label: '#Wellness' },
-  { id: 'Motherhood', label: '#Motherhood' },
-  { id: 'PCOS-Fertility', label: '#PCOS & Fertility' },
-  { id: 'SelfCare', label: '#SelfCare' },
-  { id: 'AskTheCommunity', label: '#AskTheCommunity' },
-];
-
 /**
  * Explore — X-style discovery surface.
  * Home = chronological conversations. Explore = what the community is loving
@@ -30,6 +20,8 @@ const topics = [
  */
 export default function ExplorePage() {
   const [activeTag, setActiveTag] = useState('all');
+  const [trendingTags, setTrendingTags] = useState<TrendingHashtag[]>([]);
+  const [loadingTags, setLoadingTags] = useState(true);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeThreadPost, setActiveThreadPost] = useState<Post | null>(null);
@@ -40,6 +32,20 @@ export default function ExplorePage() {
     loadTrending();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTag]);
+
+  // The hashtag trends engine — real usage only, nothing hardcoded.
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiRequest<{ items: TrendingHashtag[] }>('/hashtags/trending');
+        setTrendingTags(Array.isArray(res?.items) ? res.items : []);
+      } catch {
+        setTrendingTags([]);
+      } finally {
+        setLoadingTags(false);
+      }
+    })();
+  }, []);
 
   const loadTrending = async () => {
     setLoading(true);
@@ -87,27 +93,68 @@ export default function ExplorePage() {
           </span>
         </header>
 
-        {/* Tag filter pills */}
-        <div className="flex items-center space-x-2 px-5 py-2.5 border-b border-[#F0ECE7] overflow-x-auto no-scrollbar">
-          {[
-            { id: 'all', label: 'Everything' },
-            ...topics,
-          ].map((t) => {
-            const active = activeTag === t.id;
-            return (
+        {/* Trends for you — user-created hashtags ranked by the trending engine */}
+        <div className="border-b border-[#F0ECE7] bg-[#FAF7F5]/60">
+          <div className="px-4 pt-3 pb-2">
+            <h2 className="font-sans font-bold text-base text-[#1A1A1A] tracking-tight flex items-center space-x-1.5">
+              <Flame className="w-4 h-4 text-[#FE6CC5]" />
+              Trends for you
+            </h2>
+          </div>
+          {loadingTags ? (
+            <div className="px-4 py-4 text-xs text-stone-400">Checking the pulse of the community…</div>
+          ) : trendingTags.length === 0 ? (
+            <div className="px-4 py-4 text-xs text-stone-500 leading-relaxed">
+              <p className="font-semibold text-[#2C2623] text-xs pb-1">No hashtags trending yet</p>
+              Hashtags are created by the community itself — just add <span className="font-bold">#YourHashtag</span>{' '}
+              inside a post and it can start trending.
+            </div>
+          ) : (
+            <ul className="divide-y divide-[#F0ECE7] pb-1">
+              {trendingTags.map((t, i) => (
+                <li key={t.slug}>
+                  <button
+                    onClick={() => setActiveTag(t.slug)}
+                    className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors ${
+                      activeTag === t.slug ? 'bg-[#FFF0F7]' : 'hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-start space-x-3 min-w-0">
+                      <span className="text-xs font-bold text-stone-300 w-4 pt-0.5">{i + 1}</span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#2C2623] truncate">#{t.name}</p>
+                        <p className="text-[10px] text-stone-400">
+                          {t.postsCount} {t.postsCount === 1 ? 'post' : 'posts'} ·{' '}
+                          {t.likesCount} likes this week
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full shrink-0 ${
+                        t.trend === 'hot'
+                          ? 'bg-rose-100 text-rose-700'
+                          : t.trend === 'rising'
+                          ? 'bg-amber-100 text-amber-700'
+                          : 'bg-stone-100 text-stone-500'
+                      }`}
+                    >
+                      {t.trend}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {activeTag !== 'all' && (
+            <div className="px-4 pb-3">
               <button
-                key={t.id}
-                onClick={() => setActiveTag(t.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
-                  active
-                    ? 'bg-[#FE6CC5] text-white font-bold shadow-sm'
-                    : 'bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF]'
-                }`}
+                onClick={() => setActiveTag('all')}
+                className="text-[11px] font-semibold text-[#FE6CC5] hover:text-[#e855b0]"
               >
-                {t.label}
+                Clear filter — show everything
               </button>
-            );
-          })}
+            </div>
+          )}
         </div>
 
         {/* Trending posts */}

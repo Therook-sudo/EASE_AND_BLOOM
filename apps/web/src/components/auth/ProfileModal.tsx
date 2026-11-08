@@ -41,7 +41,13 @@ export default function ProfileModal() {
   const [myPosts, setMyPosts] = useState<any[]>([]);
   const [savedPosts, setSavedPosts] = useState<any[]>([]);
   const [loadingContent, setLoadingContent] = useState(false);
-  const [stats, setStats] = useState<{ posts: number; likesGiven: number; likesReceived: number } | null>(null);
+  const [stats, setStats] = useState<{
+    posts: number;
+    likesGiven: number;
+    likesReceived: number;
+    followers?: number;
+    following?: number;
+  } | null>(null);
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
@@ -50,10 +56,8 @@ export default function ProfileModal() {
       setDisplayName(user.profile?.displayName || user.email?.split('@')[0] || 'Sister');
       setUsername(user.profile?.username || user.email?.split('@')[0] || 'sister');
       setBio(user.profile?.bio || '');
-      setAvatarUrl(
-        user.profile?.avatarUrl ||
-        'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80'
-      );
+      // No stock-photo default — the DP stays blank and shows initials until a real photo is uploaded.
+      setAvatarUrl(user.profile?.avatarUrl || '');
     }
   }, [user]);
 
@@ -227,39 +231,55 @@ export default function ProfileModal() {
                 </div>
               </div>
 
-              {/* Profile Scrollable Content */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-5">
-                {/* Avatar + Info */}
-                <div className="flex flex-col items-center text-center space-y-2">
-                  <div className="relative">
-                    <img
-                      src={avatarUrl}
-                      alt={displayName}
-                      className={`w-24 h-24 rounded-full object-cover shadow-sm ${ringStyles[ringColor]}`}
-                    />
+              {/* Profile scroll area — Twitter/X layout: banner, overlapping avatar, identity stack */}
+              <div className="flex-1 overflow-y-auto">
+                <div className="h-28 w-full bg-gradient-to-br from-[#FE6CC5] via-[#F9A8C9] to-[#FFF0F7]" />
+                <div className="px-4 pb-3">
+                  <div className="relative -mt-10 mb-2">
+                    {avatarUrl ? (
+                      <img
+                        src={avatarUrl}
+                        alt={displayName}
+                        className={`w-20 h-20 rounded-full object-cover border-4 border-white shadow-sm ${ringStyles[ringColor]}`}
+                      />
+                    ) : (
+                      <div
+                        className={`w-20 h-20 rounded-full border-4 border-white shadow-sm bg-[#FFF0F7] flex items-center justify-center text-2xl font-serif font-bold text-[#5B103F] ${ringStyles[ringColor]}`}
+                      >
+                        {displayName.charAt(0).toUpperCase()}
+                      </div>
+                    )}
                     <div className="absolute bottom-0.5 right-0.5 w-6 h-6 rounded-full bg-[#3D7858] text-white flex items-center justify-center text-xs shadow-md border-2 border-white">
                       🌿
                     </div>
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-center">
-                      <h2 className="font-serif text-xl font-bold text-[#2C2623]">{displayName}</h2>
-                    </div>
-                    <p className="text-xs text-stone-500 font-medium">@{username}</p>
-                  </div>
-
+                  {/* Identity: X-style stacked name / @handle / bio / joined */}
+                  <h2 className="font-serif text-lg font-bold text-[#2C2623]">{displayName}</h2>
+                  <p className="text-xs text-stone-500 font-medium">@{username}</p>
                   {bio && (
-                    <p className="text-xs sm:text-sm text-stone-700 max-w-xs leading-relaxed">
+                    <p className="text-xs sm:text-sm text-stone-700 max-w-sm leading-relaxed pt-1.5">
                       {bio}
                     </p>
                   )}
-
-                  <p className="text-[11px] text-stone-400">
-                    Member since {memberSince}
+                  <p className="text-[11px] text-stone-400 pt-1.5">
+                    🌷 Member since {memberSince}
                   </p>
+
+                  {/* Follower counts row, X-style */}
+                  <div className="flex items-center space-x-4 pt-2 text-xs">
+                    <span className="text-stone-600">
+                      <strong className="font-bold text-[#2C2623]">{stats?.following ?? 0}</strong>{' '}
+                      Following
+                    </span>
+                    <span className="text-stone-600">
+                      <strong className="font-bold text-[#2C2623]">{stats?.followers ?? 0}</strong>{' '}
+                      Followers
+                    </span>
+                  </div>
                 </div>
 
+                <div className="p-5 space-y-5">
                 {/* 3 Stats Box (Posts, Likes given, Likes received — real data) */}
                 <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3.5 flex items-center justify-around divide-x divide-[#FCE7F3]">
                   <div className="text-center px-2 flex-1">
@@ -318,7 +338,7 @@ export default function ProfileModal() {
                         <p className="text-base">🌸</p>
                         <p className="text-xs font-bold text-[#2C2623]">No posts yet</p>
                         <p className="text-[11px] text-stone-500">
-                          When you share reflections or questions, they will appear here.
+                          When you share posts or questions, they will appear here.
                         </p>
                       </div>
                     ) : (
@@ -355,6 +375,7 @@ export default function ProfileModal() {
                     <LogOut className="w-4 h-4" />
                     <span>Sign out</span>
                   </button>
+                </div>
                 </div>
               </div>
             </>

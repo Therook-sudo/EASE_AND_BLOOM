@@ -12,6 +12,7 @@ export class RegisterDto {
   @Matches(/[a-z]/, { message: 'Password must contain at least one lowercase letter' })
   @Matches(/[A-Z]/, { message: 'Password must contain at least one uppercase letter' })
   @Matches(/[0-9]/, { message: 'Password must contain at least one number' })
+  @Matches(/[^A-Za-z0-9\s]/, { message: 'Password must contain at least one special character (e.g. ! @ # $)' })
   password: string;
 
   @ApiProperty({ example: 'Sarah Johnson' })

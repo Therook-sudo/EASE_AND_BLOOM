@@ -27,13 +27,16 @@ export class UsersService {
       throw new NotFoundException('Profile not found.');
     }
 
-    const [postsCount, likesGiven, likesReceived] = await Promise.all([
-      this.prisma.post.count({ where: { authorId: userId, status: 'published' } }),
-      this.prisma.reaction.count({ where: { userId, reactionType: 'like' } }),
-      this.prisma.reaction.count({
-        where: { reactionType: 'like', post: { authorId: userId } },
-      }),
-    ]);
+    const [postsCount, likesGiven, likesReceived, followersCount, followingCount] =
+      await Promise.all([
+        this.prisma.post.count({ where: { authorId: userId, status: 'published' } }),
+        this.prisma.reaction.count({ where: { userId, reactionType: 'like' } }),
+        this.prisma.reaction.count({
+          where: { reactionType: 'like', post: { authorId: userId } },
+        }),
+        this.prisma.follow.count({ where: { followingId: userId } }),
+        this.prisma.follow.count({ where: { followerId: userId } }),
+      ]);
 
     return {
       ...profile,
@@ -41,6 +44,8 @@ export class UsersService {
         posts: postsCount,
         likesGiven,
         likesReceived,
+        followers: followersCount,
+        following: followingCount,
       },
     };
   }
@@ -110,6 +115,49 @@ export class UsersService {
         ...profile.user._count,
         likesReceived,
       },
+    };
+  }
+
+  async getFollowers(targetUserId: string, currentUserId?: string) {
+    const targetUser = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!targetUser) {
+      throw new NotFoundException('Sister not found.');
+    }
+
+    const follows = await this.prisma.follow.findMany({
+      where: { followingId: targetUserId },
+      orderBy: { createdAt: 'desc' },
+      include: { follower: { include: { profile: true } } },
+      take: 100,
+    });
+
+    return Promise.all(follows.map((f) => this.formatFollowCard(f.follower, currentUserId)));
+  }
+
+  async getFollowing(targetUserId: string, currentUserId?: string) {
+    const targetUser = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!targetUser) {
+      throw new NotFoundException('Sister not found.');
+    }
+
+    const follows = await this.prisma.follow.findMany({
+      where: { followerId: targetUserId },
+      orderBy: { createdAt: 'desc' },
+      include: { following: { include: { profile: true } } },
+      take: 100,
+    });
+
+    return Promise.all(follows.map((f) => this.formatFollowCard(f.following, currentUserId)));
+  }
+
+  private async formatFollowCard(user: any, currentUserId?: string) {
+    return {
+      userId: user.id,
+      username: user.profile?.username || 'sister',
+      displayName: user.profile?.displayName || 'Sister',
+      bio: user.profile?.bio || '',
+      avatarUrl: user.profile?.avatarUrl || null,
+      isMe: user.id === currentUserId,
     };
   }
 

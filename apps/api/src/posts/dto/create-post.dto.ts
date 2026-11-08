@@ -66,6 +66,13 @@ export class CreatePostDto {
   @IsString({ each: true })
   mediaUrls?: string[];
 
+  @ApiPropertyOptional({
+    description: 'Post into one of your communities. Ignored if you are not a member.',
+  })
+  @IsOptional()
+  @IsString()
+  communityId?: string;
+
   @ApiPropertyOptional({ type: CreatePollDto })
   @IsOptional()
   @ValidateNested()

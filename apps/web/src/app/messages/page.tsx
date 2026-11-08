@@ -63,6 +63,12 @@ interface ConversationItem {
   };
   unreadCount?: number;
   timeAgo?: string;
+  /** Message-request flow: pending = waiting on the recipient, accepted = live chat */
+  status?: 'accepted' | 'pending' | 'declined';
+  /** True when another sister sent ME this request (I must accept to chat) */
+  isPending?: boolean;
+  /** True when I sent the request and it still awaits acceptance */
+  isWaitingForAccept?: boolean;
 }
 
 function MessagesContent() {
@@ -78,6 +84,8 @@ function MessagesContent() {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showNewMessageModal, setShowNewMessageModal] = useState(false);
   const [mutualSisters, setMutualSisters] = useState<any[]>([]);
+  const [messageRequests, setMessageRequests] = useState<ConversationItem[]>([]);
+  const [actioningRequestId, setActioningRequestId] = useState<string | null>(null);
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
 
@@ -132,8 +140,14 @@ function MessagesContent() {
         if (existing.some((m) => m.id === mapped.id)) return prev;
         return { ...prev, [conversationId]: [...existing, mapped] };
       });
-      setConversations((prev) =>
-        prev.map((c) =>
+      setConversations((prev) => {
+        if (!prev.some((c) => c.id === conversationId)) {
+          // Unknown conversation = a brand-new message request — refresh the list
+          loadConversations();
+          loadMessageRequests();
+          return prev;
+        }
+        return prev.map((c) =>
           c.id === conversationId
             ? {
                 ...c,
@@ -145,13 +159,76 @@ function MessagesContent() {
                     : (c.unreadCount || 0) + 1,
               }
             : c,
-        ),
-      );
+        );
+      });
     };
 
     realtimeDm.onNewMessage(handleIncoming);
     return () => realtimeDm.offNewMessage(handleIncoming);
   }, [isAuthenticated]);
+
+  const loadMessageRequests = async () => {
+    if (!isAuthenticated) return;
+    try {
+      const data = await apiRequest<any[]>('/dms/requests');
+      if (Array.isArray(data)) {
+        setMessageRequests(
+          data.map((c) => ({
+            id: c.id,
+            otherParticipant: {
+              id: c.otherParticipant?.id || '',
+              displayName: c.otherParticipant?.displayName || 'Sister',
+              username: c.otherParticipant?.username || 'member',
+              avatarUrl: c.otherParticipant?.avatarUrl,
+              isMutual: c.otherParticipant?.isMutual ?? false,
+            },
+            lastMessage: c.lastMessage
+              ? {
+                  content: c.lastMessage.content,
+                  createdAt: timeAgo(c.lastMessage.createdAt),
+                }
+              : undefined,
+            unreadCount: (c.unreadCount || 0) > 0 ? 1 : 0,
+            timeAgo: c.lastMessageAt ? timeAgo(c.lastMessageAt) : undefined,
+            status: 'pending' as const,
+            isPending: true,
+            isWaitingForAccept: false,
+          })),
+        );
+      }
+    } catch {
+      setMessageRequests([]);
+    }
+  };
+
+  const handleAcceptRequest = async (convId: string) => {
+    setActioningRequestId(convId);
+    try {
+      await apiRequest(`/dms/conversations/${convId}/accept`, { method: 'POST' });
+      setMessageRequests((prev) => prev.filter((r) => r.id !== convId));
+      await loadConversations();
+      setSelectedConvId(convId);
+      setActiveTab('all');
+    } catch {
+      // keep the card so the sister can retry
+    } finally {
+      setActioningRequestId(null);
+    }
+  };
+
+  const handleDeclineRequest = async (convId: string) => {
+    setActioningRequestId(convId);
+    try {
+      await apiRequest(`/dms/conversations/${convId}/decline`, { method: 'POST' });
+      setMessageRequests((prev) => prev.filter((r) => r.id !== convId));
+      await loadConversations();
+      if (selectedConvIdRef.current === convId) setSelectedConvId(null);
+    } catch {
+      // keep the card so the sister can retry
+    } finally {
+      setActioningRequestId(null);
+    }
+  };
 
   const loadConversations = async () => {
     if (!isAuthenticated) return;
@@ -176,6 +253,9 @@ function MessagesContent() {
             : undefined,
           unreadCount: c.unreadCount || 0,
           timeAgo: c.lastMessageAt ? timeAgo(c.lastMessageAt) : undefined,
+          status: c.status || 'accepted',
+          isPending: Boolean(c.isPending),
+          isWaitingForAccept: Boolean(c.isWaitingForAccept),
         }));
         setConversations(mapped);
       }
@@ -230,6 +310,7 @@ function MessagesContent() {
     if (isAuthenticated) {
       loadConversations();
       loadMutualSisters();
+      loadMessageRequests();
     }
   }, [isAuthenticated]);
 
@@ -359,6 +440,13 @@ function MessagesContent() {
   const handleSendMessage = async () => {
     if (!messageText.trim() && !audioUrl && !recordedAudioBlob) return;
     if (!selectedConvId) return;
+    // Request flow: I can't talk in a pending conversation I did *not* create,
+    // and my own outbound request stays restricted until accepted.
+    const currentConv = conversations.find((c) => c.id === selectedConvId);
+    if (currentConv?.isPending || currentConv?.status === 'declined') {
+      toast('Accept the message request before replying 🌸', 'error');
+      return;
+    }
 
     setSending(true);
     let finalAudioUrl: string | undefined = audioUrl || undefined;
@@ -442,18 +530,27 @@ function MessagesContent() {
     }
   };
 
-  const filteredConversations = conversations.filter((c) => {
-    if (activeTab === 'mutuals' && !c.otherParticipant.isMutual) return false;
-    if (activeTab === 'requests' && c.otherParticipant.isMutual) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return (
-        c.otherParticipant.displayName.toLowerCase().includes(q) ||
-        c.otherParticipant.username.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  const filteredConversations =
+    activeTab === 'requests'
+      ? messageRequests.filter((c) => {
+          if (!searchQuery.trim()) return true;
+          const q = searchQuery.toLowerCase();
+          return (
+            c.otherParticipant.displayName.toLowerCase().includes(q) ||
+            c.otherParticipant.username.toLowerCase().includes(q)
+          );
+        })
+      : conversations.filter((c) => {
+          if (activeTab === 'mutuals' && !c.otherParticipant.isMutual) return false;
+          if (searchQuery.trim()) {
+            const q = searchQuery.toLowerCase();
+            return (
+              c.otherParticipant.displayName.toLowerCase().includes(q) ||
+              c.otherParticipant.username.toLowerCase().includes(q)
+            );
+          }
+          return true;
+        });
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
@@ -519,11 +616,16 @@ function MessagesContent() {
               </button>
               <button
                 onClick={() => setActiveTab('requests')}
-                className={`flex-1 py-1 rounded-full text-center transition-all ${
+                className={`flex-1 py-1 rounded-full text-center transition-all flex items-center justify-center space-x-1 ${
                   activeTab === 'requests' ? 'bg-white text-[#5B103F] shadow-sm' : 'text-stone-600'
                 }`}
               >
-                Requests
+                <span>Requests</span>
+                {messageRequests.length > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-[#FE6CC5] text-white text-[9px] font-bold flex items-center justify-center">
+                    {messageRequests.length}
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -537,68 +639,139 @@ function MessagesContent() {
             ) : filteredConversations.length === 0 ? (
               <div className="p-8 text-center text-stone-400 space-y-3">
                 <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
-                  🌸
+                  {activeTab === 'requests' ? '📩' : '🌸'}
                 </div>
-                <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
-                <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
-                  Start a gentle conversation with sisters in the community.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowNewMessageModal(true)}
-                  className="mt-1 px-3.5 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#e855b0] transition-colors"
-                >
-                  Start conversation
-                </button>
+                {activeTab === 'requests' ? (
+                  <>
+                    <p className="text-xs font-bold text-[#2C2623]">No message requests</p>
+                    <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
+                      New message requests from sisters will appear here for you to accept or decline.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
+                    <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
+                      Start a gentle conversation with sisters in the community.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewMessageModal(true)}
+                      className="mt-1 px-3.5 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#e855b0] transition-colors"
+                    >
+                      Start conversation
+                    </button>
+                  </>
+                )}
               </div>
             ) : (
               filteredConversations.map((c) => {
                 const isSelected = c.id === selectedConvId;
                 return (
-                  <div
-                    key={c.id}
-                    onClick={() => setSelectedConvId(c.id)}
-                    className={`p-3.5 flex items-center space-x-3 cursor-pointer transition-colors ${
-                      isSelected ? 'bg-[#FFF0F7]' : 'hover:bg-[#FAF7F5]'
-                    }`}
-                  >
-                    <div className="relative w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
-                      {c.otherParticipant.avatarUrl ? (
-                        <img
-                          src={c.otherParticipant.avatarUrl}
-                          alt={c.otherParticipant.displayName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
-                          {c.otherParticipant.displayName.charAt(0)}
+                  <div key={c.id}>
+                    <div
+                      onClick={() => setSelectedConvId(c.id)}
+                      className={`p-3.5 flex items-center space-x-3 cursor-pointer transition-colors ${
+                        isSelected ? 'bg-[#FFF0F7]' : 'hover:bg-[#FAF7F5]'
+                      }`}
+                    >
+                      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
+                        {c.otherParticipant.avatarUrl ? (
+                          <img
+                            src={c.otherParticipant.avatarUrl}
+                            alt={c.otherParticipant.displayName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
+                            {c.otherParticipant.displayName.charAt(0)}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-1.5 truncate">
+                            <span className="text-xs font-bold text-[#2C2623] truncate">
+                              {c.otherParticipant.displayName}
+                            </span>
+                            {c.otherParticipant.isMutual && (
+                              <span className="px-1.5 py-0.2 text-[9px] bg-emerald-50 text-emerald-700 font-semibold rounded-full border border-emerald-200">
+                                Mutual
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-stone-400 shrink-0 ml-1">{c.timeAgo}</span>
                         </div>
+                        <p className="text-xs text-stone-500 truncate mt-0.5">
+                          {c.status === 'pending'
+                            ? 'Wants to connect with you'
+                            : c.lastMessage?.content || 'Started a conversation'}
+                        </p>
+                      </div>
+                      {Boolean(c.unreadCount) && (
+                        <span className="w-2 h-2 rounded-full bg-[#FE6CC5] shrink-0" />
                       )}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-1.5 truncate">
-                          <span className="text-xs font-bold text-[#2C2623] truncate">
-                            {c.otherParticipant.displayName}
-                          </span>
-                          {c.otherParticipant.isMutual && (
-                            <span className="px-1.5 py-0.2 text-[9px] bg-emerald-50 text-emerald-700 font-semibold rounded-full border border-emerald-200">
-                              Mutual
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-stone-400 shrink-0 ml-1">{c.timeAgo}</span>
+                    {activeTab === 'requests' && (
+                      <div className="px-3.5 pb-3 flex items-center space-x-2">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAcceptRequest(c.id);
+                          }}
+                          disabled={actioningRequestId === c.id}
+                          className="flex-1 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
+                        >
+                          Accept
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeclineRequest(c.id);
+                          }}
+                          disabled={actioningRequestId === c.id}
+                          className="flex-1 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
+                        >
+                          Decline
+                        </button>
                       </div>
-                      <p className="text-xs text-stone-500 truncate mt-0.5">
-                        {c.lastMessage?.content || 'Started a conversation'}
-                      </p>
-                    </div>
-                    {Boolean(c.unreadCount) && (
-                      <span className="w-2 h-2 rounded-full bg-[#FE6CC5] shrink-0" />
                     )}
                   </div>
                 );
               })
+            )}
+
+          {/* Show my own pending requests too, under the inbox list */}
+          {activeTab === 'all' &&
+            conversations.some((c) => c.isWaitingForAccept) && (
+              <div className="px-3.5 py-2.5 border-t border-[#F0ECE7] bg-[#FFF9FC]">
+                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wide pb-2">
+                  Sent requests awaiting acceptance
+                </p>
+                <div className="space-y-2">
+                  {conversations
+                    .filter((c) => c.isWaitingForAccept)
+                    .slice(0, 3)
+                    .map((c) => (
+                      <div key={c.id} className="flex items-center space-x-2.5">
+                        <div className="w-8 h-8 rounded-full bg-[#FFF0F7] border border-[#FCE7F3] flex items-center justify-center text-xs font-bold text-[#5B103F] overflow-hidden shrink-0">
+                          {c.otherParticipant.avatarUrl ? (
+                            <img src={c.otherParticipant.avatarUrl} alt={c.otherParticipant.displayName} className="w-full h-full object-cover" />
+                          ) : (
+                            c.otherParticipant.displayName.charAt(0)
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[11px] font-bold text-[#2C2623] truncate">
+                            {c.otherParticipant.displayName}
+                          </p>
+                          <p className="text-[10px] text-stone-400">Request sent · awaiting acceptance</p>
+                        </div>
+                        <span className="text-[10px] text-amber-500 font-semibold shrink-0">⏳ Pending</span>
+                      </div>
+                    ))}
+                </div>
+              </div>
             )}
           </div>
         </div>
@@ -643,12 +816,54 @@ function MessagesContent() {
                   </div>
                 </div>
                 <div className="flex items-center space-x-1">
-                  <span className="text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 font-semibold flex items-center space-x-1">
-                    <ShieldCheck className="w-3 h-3" />
-                    <span>Safe Chat</span>
-                  </span>
+                  {activeConversation.otherParticipant.isMutual && (
+                    <span className="text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 font-semibold flex items-center space-x-1">
+                      <ShieldCheck className="w-3 h-3" />
+                      <span>Safe Chat</span>
+                    </span>
+                  )}
+                  {activeConversation.isPending && (
+                    <span className="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
+                      Message request
+                    </span>
+                  )}
+                  {activeConversation.isWaitingForAccept && (
+                    <span className="text-[10px] bg-[#FFF0F7] text-[#5B103F] border border-[#FCE7F3] px-2 py-0.5 rounded-full font-semibold">
+                      ⏳ Awaiting acceptance
+                    </span>
+                  )}
                 </div>
               </div>
+
+              {/* Pending request banner (recipient view) */}
+              {activeConversation.isPending && (
+                <div className="px-4 py-3 bg-[#FFF9FC] border-b border-[#FCE7F3] flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-[#2C2623]">
+                      {activeConversation.otherParticipant.displayName} wants to connect
+                    </p>
+                    <p className="text-[10px] text-stone-500">
+                      Accept the request to see future messages and reply.
+                    </p>
+                  </div>
+                  <div className="flex items-center space-x-2 shrink-0">
+                    <button
+                      onClick={() => handleAcceptRequest(activeConversation.id)}
+                      disabled={actioningRequestId === activeConversation.id}
+                      className="px-3 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      onClick={() => handleDeclineRequest(activeConversation.id)}
+                      disabled={actioningRequestId === activeConversation.id}
+                      className="px-3 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Message History */}
               <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAF7F5]">
@@ -737,7 +952,23 @@ function MessagesContent() {
                 </div>
               )}
 
-              {/* Message Input Box */}
+              {/* Message Input Box — locked until a pending request is accepted */}
+              {activeConversation.isWaitingForAccept ? (
+                <div className="p-4 border-t border-[#F0ECE7] bg-[#FFF9FC] text-center">
+                  <p className="text-xs font-semibold text-[#5B103F]">
+                    Request sent to {activeConversation.otherParticipant.displayName} 🌸
+                  </p>
+                  <p className="text-[10px] text-stone-500 pt-0.5">
+                    She can reply once she accepts your message request.
+                  </p>
+                </div>
+              ) : activeConversation.isPending ? (
+                <div className="p-4 border-t border-[#F0ECE7] bg-[#FFF9FC] text-center">
+                  <p className="text-xs font-semibold text-[#2C2623]">
+                    Accept the request above to reply
+                  </p>
+                </div>
+              ) : (
               <div className="p-3 border-t border-[#F0ECE7] bg-white flex items-center space-x-2">
                 <button
                   type="button"
@@ -775,6 +1006,7 @@ function MessagesContent() {
                   <Send className="w-3.5 h-3.5 fill-current ml-0.5" />
                 </button>
               </div>
+              )}
             </>
           ) : (
             <div className="text-center p-8 text-stone-400 space-y-2">
