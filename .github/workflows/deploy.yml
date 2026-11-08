@@ -81,6 +81,9 @@ jobs:
     needs: [build-api, build-web]
     runs-on: ubuntu-latest
     steps:
+      # Schema changes ship with `prisma db push` (this repo has no prisma/migrations folder).
+      # It runs from the new image before the app restarts. --accept-data-loss is left off on
+      # purpose: a change that would drop data fails this step and stops the deploy.
       - name: Deploy pre-built GHCR images to AWS EC2 via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -105,11 +108,11 @@ jobs:
             echo "⚡ [Ease & Bloom Deploy] Pulling pre-built images from GHCR..."
             docker compose -f docker-compose.prod.yml pull api web
 
+            echo "🗄️ [Ease & Bloom Deploy] Syncing database schema..."
+            docker compose -f docker-compose.prod.yml run --rm --no-deps -T api npx prisma db push --schema=apps/api/prisma/schema.prisma --skip-generate
+
             echo "🚀 [Ease & Bloom Deploy] Starting updated application containers..."
             docker compose -f docker-compose.prod.yml up -d --remove-orphans
-
-            echo "🗄️ [Ease & Bloom Deploy] Applying database migrations..."
-            docker compose -f docker-compose.prod.yml exec -T api sh -c "npx prisma migrate deploy --schema=apps/api/prisma/schema.prisma 2>/dev/null || npx prisma db push --schema=apps/api/prisma/schema.prisma --accept-data-loss"
 
             echo "🧹 [Ease & Bloom Deploy] Pruning old dangling images..."
             docker image prune -f
