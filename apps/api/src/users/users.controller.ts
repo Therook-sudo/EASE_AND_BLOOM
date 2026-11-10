@@ -75,9 +75,13 @@ export class UsersController {
   @Get('connections/suggestions')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Suggest sisters to connect with (follow) so you can message them' })
-  async getSuggestions(@CurrentUser() user: any, @Query('limit') limit?: string) {
-    return this.usersService.getConnectionSuggestions(user.id, Number(limit) || 6);
+  @ApiOperation({ summary: 'Suggest sisters to connect with (or search by name) so you can message them' })
+  async getSuggestions(
+    @CurrentUser() user: any,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+  ) {
+    return this.usersService.getConnectionSuggestions(user.id, Number(limit) || 6, q);
   }
 
   @Get(':username')

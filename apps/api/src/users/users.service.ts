@@ -195,6 +195,15 @@ export class UsersService {
         },
       });
       isFollowing = false;
+      // Drop the "followed you" ping if she hasn't seen it yet
+      await this.prisma.notification.deleteMany({
+        where: {
+          recipientId: targetUserId,
+          actorId: followerId,
+          eventType: 'follow_received',
+          isRead: false,
+        },
+      });
     } else {
       await this.prisma.follow.create({
         data: {
@@ -203,6 +212,19 @@ export class UsersService {
         },
       });
       isFollowing = true;
+      // One "followed you" notification per follower, even after re-follows
+      await this.prisma.notification.deleteMany({
+        where: { recipientId: targetUserId, actorId: followerId, eventType: 'follow_received' },
+      });
+      await this.prisma.notification.create({
+        data: {
+          recipientId: targetUserId,
+          actorId: followerId,
+          eventType: 'follow_received',
+          entityType: 'user',
+          entityId: followerId,
+        },
+      });
     }
 
     const isFollowedBy = await this.prisma.follow.findUnique({
@@ -301,27 +323,44 @@ export class UsersService {
   }
 
   /**
-   * Sisters the user doesn't follow yet, best matches first:
-   * 1. sisters who already follow her (one tap makes it mutual),
+   * Sisters to connect with, best matches first:
+   * 1. sisters who follow her,
    * 2. sisters followed by people she follows,
    * 3. other recently joined sisters.
+   * Without a search, sisters she already has a conversation (or request) with are left out.
+   * With `q`, everyone matching the name/username is returned with her connection status.
    * Skips suspended accounts and closed inboxes.
    */
-  async getConnectionSuggestions(userId: string, limit = 6) {
+  async getConnectionSuggestions(userId: string, limit = 6, q?: string) {
     const take = Math.min(Math.max(limit, 1), 20);
+    const search = q?.trim().replace(/^@/, '');
 
-    const [following, followers] = await Promise.all([
+    const [following, followers, conversations] = await Promise.all([
       this.prisma.follow.findMany({ where: { followerId: userId }, select: { followingId: true } }),
       this.prisma.follow.findMany({ where: { followingId: userId }, select: { followerId: true } }),
+      this.prisma.conversation.findMany({
+        where: { participants: { some: { userId } } },
+        select: { id: true, status: true, requestedById: true, participants: { select: { userId: true } } },
+      }),
     ]);
-    const followingIds = following.map((f) => f.followingId);
-    const excluded = new Set([userId, ...followingIds]);
+    const followingIds = new Set(following.map((f) => f.followingId));
     const followsMe = new Set(followers.map((f) => f.followerId));
 
+    // Connection status with each sister I already have a conversation with
+    const connectionWith = new Map<string, { status: 'connected' | 'requested' | 'incoming' | 'declined'; conversationId: string }>();
+    for (const c of conversations) {
+      const other = c.participants.find((p) => p.userId !== userId)?.userId;
+      if (!other) continue;
+      let status: 'connected' | 'requested' | 'incoming' | 'declined' = 'connected';
+      if (c.status === 'declined') status = 'declined';
+      else if (c.status === 'pending') status = c.requestedById === userId ? 'requested' : 'incoming';
+      connectionWith.set(other, { status, conversationId: c.id });
+    }
+
     // Friends-of-friends: who do the sisters I follow follow?
-    const secondDegree = followingIds.length
+    const secondDegree = followingIds.size
       ? await this.prisma.follow.findMany({
-          where: { followerId: { in: followingIds }, followingId: { notIn: [...excluded] } },
+          where: { followerId: { in: [...followingIds] }, followingId: { not: userId } },
           select: { followingId: true, follower: { select: { profile: { select: { displayName: true } } } } },
         })
       : [];
@@ -336,34 +375,60 @@ export class UsersService {
 
     const candidates = await this.prisma.user.findMany({
       where: {
-        id: { notIn: [...excluded] },
+        id: { not: userId },
         isSuspended: false,
-        profile: { is: { dmPrivacy: { not: 'CLOSED' } } },
+        profile: {
+          is: {
+            dmPrivacy: { not: 'CLOSED' },
+            ...(search
+              ? {
+                  OR: [
+                    { displayName: { contains: search, mode: 'insensitive' } },
+                    { username: { contains: search, mode: 'insensitive' } },
+                  ],
+                }
+              : {}),
+          },
+        },
       },
       include: { profile: true },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
 
-    const scored = candidates.map((u) => {
-      const shared = sharedCount.get(u.id) || 0;
-      const followsYou = followsMe.has(u.id);
-      const isNew = Date.now() - u.createdAt.getTime() < 30 * 24 * 60 * 60 * 1000;
-      let reason = isNew ? 'New to the sanctuary' : 'Suggested for you';
-      if (followsYou) reason = 'Follows you';
-      else if (shared > 1) reason = `Followed by ${sharedName.get(u.id)} and ${shared - 1} other${shared > 2 ? 's' : ''}`;
-      else if (shared === 1) reason = `Followed by ${sharedName.get(u.id)}`;
-      return {
-        userId: u.id,
-        username: u.profile?.username || 'sister',
-        displayName: u.profile?.displayName || 'Sister',
-        avatarUrl: u.profile?.avatarUrl || null,
-        bio: u.profile?.bio || '',
-        followsYou,
-        reason,
-        score: (followsYou ? 1000 : 0) + shared * 10,
-      };
-    });
+    const scored = candidates
+      .filter((u) => {
+        const conn = connectionWith.get(u.id);
+        if (conn?.status === 'declined') return false;
+        // Plain suggestions only list sisters she isn't talking to yet
+        return search ? true : !conn;
+      })
+      .map((u) => {
+        const shared = sharedCount.get(u.id) || 0;
+        const followsYou = followsMe.has(u.id);
+        const isMutual = followsYou && followingIds.has(u.id);
+        const conn = connectionWith.get(u.id);
+        const isNew = Date.now() - u.createdAt.getTime() < 30 * 24 * 60 * 60 * 1000;
+        let reason = isNew ? 'New to the sanctuary' : 'Suggested for you';
+        if (followsYou) reason = 'Follows you';
+        else if (shared > 1) reason = `Followed by ${sharedName.get(u.id)} and ${shared - 1} other${shared > 2 ? 's' : ''}`;
+        else if (shared === 1) reason = `Followed by ${sharedName.get(u.id)}`;
+        return {
+          userId: u.id,
+          username: u.profile?.username || 'sister',
+          displayName: u.profile?.displayName || 'Sister',
+          avatarUrl: u.profile?.avatarUrl || null,
+          bio: u.profile?.bio || '',
+          followsYou,
+          reason,
+          /** none = can send a connect request; requested = waiting on her; incoming = she asked you; connected = chat is open */
+          connection: (conn?.status || 'none') as 'none' | 'requested' | 'incoming' | 'connected',
+          conversationId: conn?.conversationId || null,
+          /** True when a new conversation would open straight away (no request needed) */
+          canMessageNow: !conn && (isMutual || u.profile?.dmPrivacy === 'EVERYONE'),
+          score: (followsYou ? 1000 : 0) + shared * 10,
+        };
+      });
 
     // Stable sort keeps "newest first" among equal scores
     return scored

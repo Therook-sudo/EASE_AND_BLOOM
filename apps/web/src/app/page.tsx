@@ -26,7 +26,6 @@ import ProposeNoteModal from '../components/notes/ProposeNoteModal';
 import NoteRatingModal from '../components/notes/NoteRatingModal';
 import ReviewQueueModal from '../components/notes/ReviewQueueModal';
 import { DiscussionThreadModal } from '../components/feed/DiscussionThreadModal';
-import { DirectMessagesModal } from '../components/dms/DirectMessagesModal';
 import { AccountSettingsModal } from '../components/settings/AccountSettingsModal';
 import { ReportContentModal, BlockSisterModal } from '../components/modals/SafetyModals';
 import { BrandLogo } from '../components/brand/BrandLogo';
@@ -48,10 +47,8 @@ export default function HomeFeed() {
   const [rateNote, setRateNote] = useState<CommunityNote | null>(null);
   const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
   const [activeThreadPost, setActiveThreadPost] = useState<Post | null>(null);
-  const [isDMsOpen, setIsDMsOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [dmRecipientId, setDmRecipientId] = useState<string | null>(null);
   const [reportPost, setReportPost] = useState<Post | null>(null);
   const [blockSister, setBlockSister] = useState<{ id: string; name: string } | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -68,16 +65,20 @@ export default function HomeFeed() {
   }, [activeCommunityId]);
 
   // Pink dot only when there is something genuinely unread
+  // Refreshes every minute so new follows and connect requests show without a reload
   useEffect(() => {
     if (!isAuthenticated) return;
-    (async () => {
+    const refresh = async () => {
       try {
         const res = await apiRequest<{ unreadCount?: number }>('/notifications');
         setUnreadNotifications(res?.unreadCount || 0);
       } catch {
         setUnreadNotifications(0);
       }
-    })();
+    };
+    refresh();
+    const timer = setInterval(refresh, 60_000);
+    return () => clearInterval(timer);
   }, [isAuthenticated, isNotificationOpen]);
 
   // Joined communities for the strip
@@ -209,14 +210,6 @@ export default function HomeFeed() {
           setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
         }}
         onOpenNotesQueue={() => setIsReviewQueueOpen(true)}
-      />
-      <DirectMessagesModal
-        isOpen={isDMsOpen}
-        onClose={() => {
-          setIsDMsOpen(false);
-          setDmRecipientId(null);
-        }}
-        initialRecipientId={dmRecipientId}
       />
       <ReportContentModal
         isOpen={Boolean(reportPost)}

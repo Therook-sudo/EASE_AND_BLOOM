@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Bell, Heart, MessageCircle, Sparkles, CheckCheck, Clock } from 'lucide-react';
+import Link from 'next/link';
+import { X, Bell, Heart, MessageCircle, Sparkles, CheckCheck, Clock, UserPlus } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { timeAgo } from '../../lib/time';
@@ -17,6 +18,9 @@ interface NotificationItem {
   createdAt: string;
   entityType: string;
   entityId: string;
+  eventType?: string;
+  /** Where tapping it goes (follows open her profile, connect requests open the chat) */
+  href?: string;
 }
 
 interface Props {
@@ -77,6 +81,9 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
   };
 
   const iconFor = (item: NotificationItem) => {
+    if (item.eventType === 'follow_received' || item.eventType === 'connect_request') {
+      return <UserPlus className="w-4 h-4 text-[#FE6CC5]" />;
+    }
     if (item.entityType === 'direct_message') {
       return <MessageCircle className="w-4 h-4 text-[#FE6CC5]" />;
     }
@@ -84,6 +91,19 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
       return <Sparkles className="w-4 h-4 text-amber-500" />;
     }
     return <Heart className="w-4 h-4 text-[#FE6CC5]" />;
+  };
+
+  /** Mark one item read and close the drawer before navigating. */
+  const openItem = (item: NotificationItem) => {
+    if (!item.isRead && item.type === 'urgent') {
+      setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)));
+      setUnreadCount((c) => Math.max(0, c - 1));
+      apiRequest('/notifications/mark-read', {
+        method: 'POST',
+        body: JSON.stringify({ id: item.id }),
+      }).catch(() => {});
+    }
+    onClose();
   };
 
   if (!isOpen) return null;
@@ -135,7 +155,7 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
                     All caught up for today
                   </h3>
                   <p className="text-xs text-stone-500 max-w-[240px] mx-auto mt-1 leading-relaxed">
-                    When sisters interact with your posts or replies, your gentle updates will appear here.
+                    When sisters follow you, ask to connect, or reply to your posts, you'll see it here.
                   </p>
                 </div>
               </div>
@@ -143,11 +163,13 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
           ) : (
             <div className="w-full divide-y divide-[#F7F4F0]">
               {items.map((n) => (
-                <div
+                <NotificationRow
                   key={n.id}
+                  href={n.href}
+                  onOpen={() => openItem(n)}
                   className={`flex items-start space-x-2.5 p-3 rounded-2xl transition-colors ${
                     n.isRead ? '' : 'bg-[#FFF0F7]/60'
-                  }`}
+                  } ${n.href ? 'hover:bg-[#FAF7F5] cursor-pointer' : ''}`}
                 >
                   <div className="w-8 h-8 rounded-full bg-white border border-[#EBE5DF] flex items-center justify-center shrink-0 mt-0.5">
                     {iconFor(n)}
@@ -175,7 +197,7 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
                   {!n.isRead && (
                     <span className="w-2 h-2 rounded-full bg-[#FE6CC5] shrink-0 mt-2" />
                   )}
-                </div>
+                </NotificationRow>
               ))}
             </div>
           )}
@@ -202,5 +224,25 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
         </div>
       </div>
     </div>
+  );
+}
+
+/** A notification row: a link when it has somewhere to go, plain otherwise. */
+function NotificationRow({
+  href,
+  onOpen,
+  className,
+  children,
+}: {
+  href?: string;
+  onOpen: () => void;
+  className: string;
+  children: React.ReactNode;
+}) {
+  if (!href) return <div className={className}>{children}</div>;
+  return (
+    <Link href={href} onClick={onOpen} className={className}>
+      {children}
+    </Link>
   );
 }
