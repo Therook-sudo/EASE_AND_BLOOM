@@ -8,6 +8,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo } from '../brand/BrandLogo';
 import { GoogleAuthButton } from './GoogleAuthButton';
+import { SignupConsent, ConsentState, NO_CONSENT, consentGiven, CONSENT_MISSING } from './SignupConsent';
 import { toast } from '../ui/Toast';
 
 export default function AuthModal() {
@@ -20,7 +21,7 @@ export default function AuthModal() {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
-  const [agreedWomanhood, setAgreedWomanhood] = useState(true);
+  const [consent, setConsent] = useState<ConsentState>(NO_CONSENT);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,8 +36,8 @@ export default function AuthModal() {
     e.preventDefault();
     setError(null);
 
-    if (tab === 'register' && !agreedWomanhood) {
-      setError('Please confirm the community sisterhood pledge to continue.');
+    if (tab === 'register' && !consentGiven(consent)) {
+      setError(CONSENT_MISSING);
       return;
     }
 
@@ -51,6 +52,7 @@ export default function AuthModal() {
             password,
             displayName: displayName.trim() || username.trim() || 'Sister',
             username: username.trim() || email.split('@')[0],
+            ...consent,
           }),
         });
         setAuth(res.user, res.token);
@@ -126,6 +128,7 @@ export default function AuthModal() {
             {/* Social Buttons */}
             <div className="grid grid-cols-2 gap-2.5">
               <GoogleAuthButton
+                consent={consent}
                 onSuccess={({ isNewUser }) => {
                   closeAuthModal();
                   if (isNewUser) showWelcomeInstall();
@@ -196,42 +199,16 @@ export default function AuthModal() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5] focus:ring-1 focus:ring-[#FE6CC5] transition-all"
               />
             </div>
 
-            {/* Pink Womanhood Checkbox Card */}
-            <div
-              onClick={() => setAgreedWomanhood(!agreedWomanhood)}
-              className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 flex items-start space-x-2.5 cursor-pointer select-none"
-            >
-              <div
-                className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 transition-colors ${
-                  agreedWomanhood ? 'bg-[#FE6CC5] text-white' : 'border border-stone-300 bg-white'
-                }`}
-              >
-                {agreedWomanhood && <Check className="w-3 h-3 stroke-[3]" />}
-              </div>
-              <p className="text-xs text-[#2C2623] leading-snug">
-                I&apos;m a woman, and I&apos;ll help keep this space kind, honest and safe for every sister here.
-              </p>
-            </div>
-
-            {/* Terms & Privacy Note */}
-            <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-              By creating an account, you agree to our{' '}
-              <Link href="/terms" onClick={closeAuthModal} className="text-[#FE6CC5] underline hover:text-[#E02885]">
-                Terms of Service
-              </Link>{' '}
-              and{' '}
-              <Link href="/privacy" onClick={closeAuthModal} className="text-[#FE6CC5] underline hover:text-[#E02885]">
-                Privacy Policy
-              </Link>.
-            </p>
+            {/* Both boxes must be ticked to sign up */}
+            <SignupConsent value={consent} onChange={setConsent} />
 
             {/* Continue Button */}
             <button
@@ -267,7 +244,7 @@ export default function AuthModal() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder="Your password"
                 className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5] focus:ring-1 focus:ring-[#FE6CC5] transition-all"
               />
             </div>

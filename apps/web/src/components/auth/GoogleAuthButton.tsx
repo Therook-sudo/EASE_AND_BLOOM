@@ -8,11 +8,13 @@ import { toast } from '../ui/Toast';
 
 interface Props {
   onSuccess?: (info: { isNewUser: boolean }) => void;
+  /** On Create Account: both boxes must be ticked before Google can make an account */
+  consent?: { acceptedTerms: boolean; acceptedDataConsent: boolean };
   onError?: (err: string) => void;
   className?: string;
 }
 
-export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) {
+export function GoogleAuthButton({ onSuccess, onError, consent, className = '' }: Props) {
   const { setAuth } = useAuthStore();
   const [loading, setLoading] = useState(false);
   const { clientId } = useGoogleOAuth();
@@ -25,6 +27,8 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
           method: 'POST',
           body: JSON.stringify({
             credential: tokenResponse.access_token,
+            acceptedTerms: consent?.acceptedTerms === true,
+            acceptedDataConsent: consent?.acceptedDataConsent === true,
           }),
         });
 
@@ -42,6 +46,10 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
   });
 
   const handleClick = () => {
+    if (consent && !(consent.acceptedTerms && consent.acceptedDataConsent)) {
+      onError?.('Please tick both boxes below to create your account.');
+      return;
+    }
     if (!clientId || clientId.includes('dummy')) {
       toast(
         'Google Sign-In is configured! Please add GOOGLE_CLIENT_ID to your server environment (.env).',

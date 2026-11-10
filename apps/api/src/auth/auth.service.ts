@@ -16,6 +16,9 @@ const MINUTE = 60 * 1000;
 // Compared against when an email has no account, so a wrong email takes as long as a wrong password
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-ease-and-bloom', 10);
 
+/** Bump when the Terms or Privacy Policy change, so we know which version each member agreed to. */
+export const TERMS_VERSION = '2026-11-10';
+
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 export interface QuizQuestion {
@@ -107,6 +110,9 @@ export class AuthService {
       data: {
         email: dto.email.toLowerCase(),
         passwordHash,
+        termsAcceptedAt: new Date(),
+        termsVersion: TERMS_VERSION,
+        dataConsentAt: new Date(),
         quizVerified: true,
         quizCompletedAt: new Date(),
         profile: {
@@ -157,7 +163,11 @@ export class AuthService {
     };
   }
 
-  async googleAuth(credential: string, fallbackProfile?: { displayName?: string; avatarUrl?: string }) {
+  async googleAuth(
+    credential: string,
+    fallbackProfile?: { displayName?: string; avatarUrl?: string },
+    consent: { acceptedTerms: boolean; acceptedDataConsent: boolean } = { acceptedTerms: false, acceptedDataConsent: false },
+  ) {
     let email: string | undefined;
     let name: string | undefined = fallbackProfile?.displayName;
     let picture: string | null = fallbackProfile?.avatarUrl || null;
@@ -214,6 +224,13 @@ export class AuthService {
 
     const isNewUser = !user;
     if (!user) {
+      // New accounts must agree first (existing members just sign in)
+      if (!consent.acceptedTerms || !consent.acceptedDataConsent) {
+        throw new BadRequestException(
+          'To create an account, go to Create Account and tick both boxes first.',
+        );
+      }
+
       // 4. Create new user & profile
       const salt = await bcrypt.genSalt(10);
       const passwordHash = await bcrypt.hash(`google-oauth-${Date.now()}-${Math.random()}`, salt);
@@ -238,6 +255,9 @@ export class AuthService {
           email,
           passwordHash,
           hasPassword: false,
+          termsAcceptedAt: new Date(),
+          termsVersion: TERMS_VERSION,
+          dataConsentAt: new Date(),
           quizVerified: true,
           quizCompletedAt: new Date(),
           profile: {

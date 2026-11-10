@@ -9,6 +9,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { GoogleAuthButton } from '../../components/auth/GoogleAuthButton';
+import { SignupConsent, ConsentState, NO_CONSENT, consentGiven, CONSENT_MISSING } from '../../components/auth/SignupConsent';
 import { toast } from '../../components/ui/Toast';
 
 export default function RegisterPage() {
@@ -18,7 +19,7 @@ export default function RegisterPage() {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [agreedWomanhood, setAgreedWomanhood] = useState(true);
+  const [consent, setConsent] = useState<ConsentState>(NO_CONSENT);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,8 +27,8 @@ export default function RegisterPage() {
     e.preventDefault();
     setError(null);
 
-    if (!agreedWomanhood) {
-      setError('Please confirm the community sisterhood pledge to continue.');
+    if (!consentGiven(consent)) {
+      setError(CONSENT_MISSING);
       return;
     }
 
@@ -39,6 +40,7 @@ export default function RegisterPage() {
         body: JSON.stringify({
           displayName: displayName.trim() || username.trim() || 'Sister',
           username: username.trim() || email.split('@')[0],
+            ...consent,
           email,
           password,
         }),
@@ -83,6 +85,7 @@ export default function RegisterPage() {
         {/* Social Buttons */}
         <div className="grid grid-cols-2 gap-2.5 mb-4">
           <GoogleAuthButton
+            consent={consent}
             onSuccess={({ isNewUser }) => {
               router.push('/');
               if (isNewUser) showWelcomeInstall();
@@ -185,34 +188,8 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          {/* Pink Womanhood Checkbox Card */}
-          <div
-            onClick={() => setAgreedWomanhood(!agreedWomanhood)}
-            className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 flex items-start space-x-2.5 cursor-pointer select-none"
-          >
-            <div
-              className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 transition-colors ${
-                agreedWomanhood ? 'bg-[#FE6CC5] text-white' : 'border border-stone-300 bg-white'
-              }`}
-            >
-              {agreedWomanhood && <Check className="w-3 h-3 stroke-[3]" />}
-            </div>
-            <p className="text-xs text-[#2C2623] leading-snug">
-              I&apos;m a woman, and I&apos;ll help keep this space kind, honest and safe for every sister here.
-            </p>
-          </div>
-
-          {/* Terms & Privacy Note */}
-          <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-            By creating an account, you agree to our{' '}
-            <Link href="/terms" className="text-[#FE6CC5] underline hover:text-[#E02885]">
-              Terms of Service
-            </Link>{' '}
-            and{' '}
-            <Link href="/privacy" className="text-[#FE6CC5] underline hover:text-[#E02885]">
-              Privacy Policy
-            </Link>.
-          </p>
+          {/* Both boxes must be ticked to sign up */}
+          <SignupConsent value={consent} onChange={setConsent} />
 
           <button
             type="submit"

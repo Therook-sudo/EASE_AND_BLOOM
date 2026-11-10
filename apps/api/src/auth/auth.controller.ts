@@ -67,7 +67,10 @@ export class AuthController {
   @ApiOperation({ summary: 'Authenticate with Google ID Token or Access Token' })
   @ApiResponse({ status: 200, description: 'Google authentication successful' })
   async googleAuth(@Body() dto: GoogleAuthDto) {
-    return this.authService.googleAuth(dto.credential, dto.profile);
+    return this.authService.googleAuth(dto.credential, dto.profile, {
+      acceptedTerms: dto.acceptedTerms === true,
+      acceptedDataConsent: dto.acceptedDataConsent === true,
+    });
   }
 
   @Get('google/client-id')
