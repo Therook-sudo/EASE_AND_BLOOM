@@ -268,7 +268,7 @@ export default function HomeFeed() {
           </h1>
         </div>
 
-        {/* Communities strip — X-style tabs where the hashtag pills used to be */}
+        {/* Two tabs: For you, and Communities (which opens My Communities) */}
         <div className="flex items-center space-x-2 px-5 py-2 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setActiveCommunityId(null)}
@@ -280,27 +280,10 @@ export default function HomeFeed() {
           >
             For you
           </button>
-          {myCommunities.map((c) => {
-            const active = activeCommunityId === c.id;
-            return (
-              <button
-                key={c.id}
-                onClick={() => setActiveCommunityId(c.id)}
-                title={c.description || c.name}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all flex items-center space-x-1 ${
-                  active
-                    ? 'bg-[#FE6CC5] text-white font-bold shadow-sm'
-                    : 'bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF]'
-                }`}
-              >
-                <span>{c.iconEmoji || '💬'}</span>
-                <span className="max-w-[140px] truncate">{c.name}</span>
-              </button>
-            );
-          })}
+          {/* Opens the Communities screen on the ones she has joined */}
           <Link
-            href="/communities"
-            className="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-transparent border border-[#EBE5DF] text-[#5B103F] hover:bg-[#FAF5F0] flex items-center space-x-1 transition-colors"
+            href="/communities?tab=mine"
+            className="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF] flex items-center space-x-1 transition-colors"
           >
             <UsersIcon className="w-3.5 h-3.5" />
             <span>Communities</span>

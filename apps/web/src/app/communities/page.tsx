@@ -21,7 +21,17 @@ type Tab = 'all' | 'mine';
 export default function CommunitiesPage() {
   const router = useRouter();
   const { isAuthenticated, openAuthModal } = useAuthStore();
+  // "?tab=mine" (from the home feed) opens My Communities
   const [activeTab, setActiveTab] = useState<Tab>('all');
+  const [openedOnMine, setOpenedOnMine] = useState(false);
+  const openedOnMineRef = useRef(false);
+  openedOnMineRef.current = openedOnMine || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'mine');
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'mine') {
+      setActiveTab('mine');
+      setOpenedOnMine(true);
+    }
+  }, []);
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [busySlug, setBusySlug] = useState<string | null>(null);
@@ -36,7 +46,13 @@ export default function CommunitiesPage() {
     let cancelled = false;
     setLoading(true);
     apiRequest<CommunitySummary[]>('/communities')
-      .then((res) => !cancelled && setCommunities(Array.isArray(res) ? res : []))
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res) ? res : [];
+        setCommunities(list);
+        // Opened from home but hasn't joined any yet: show them all to pick from
+        if (openedOnMineRef.current && !list.some((c) => c.isJoined)) setActiveTab('all');
+      })
       .catch(() => !cancelled && setCommunities([]))
       .finally(() => !cancelled && setLoading(false));
     return () => {
