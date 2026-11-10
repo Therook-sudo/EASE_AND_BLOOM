@@ -7,6 +7,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CurrentUserOptional } from '../auth/decorators/current-user-optional.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 
 class ListCommunitiesQuery {
   @ApiPropertyOptional({ description: "Set to 'mine' to list only joined communities." })
@@ -21,9 +23,12 @@ export class CommunitiesController {
   constructor(private readonly communitiesService: CommunitiesService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SUPER_ADMIN')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a community with its own guidelines' })
+  @ApiOperation({
+    summary: 'Create a community (admins only; members join the official list instead)',
+  })
   async create(@CurrentUser() user: any, @Body() dto: CreateCommunityDto) {
     return this.communitiesService.create(user.id, dto);
   }
@@ -70,6 +75,14 @@ export class CommunitiesController {
   @ApiOperation({ summary: 'Join a community (agreeing to its guidelines)' })
   async join(@Param('idOrSlug') idOrSlug: string, @CurrentUser() user: any) {
     return this.communitiesService.join(idOrSlug, user.id);
+  }
+
+  @Post(':idOrSlug/hide')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Hide a community from your list (\"We won't show this one\")" })
+  async hide(@Param('idOrSlug') idOrSlug: string, @CurrentUser() user: any) {
+    return this.communitiesService.hide(idOrSlug, user.id);
   }
 
   @Post(':idOrSlug/leave')

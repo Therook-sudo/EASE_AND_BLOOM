@@ -111,7 +111,8 @@ export interface CommunitySummary {
   guidelines?: string | undefined;
   iconEmoji?: string;
   bannerColor?: string;
-  memberCount: number;
+  /** Heading this community sits under in the list, e.g. "Ease and Bloom Specials" */
+  section?: string | null;
   postsCount: number;
   isJoined: boolean;
   isOwner: boolean;

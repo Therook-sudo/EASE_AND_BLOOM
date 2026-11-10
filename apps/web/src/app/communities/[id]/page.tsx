@@ -137,7 +137,7 @@ export default function CommunityDetailPage() {
                 {community?.name || 'Community'}
               </p>
               <p className="text-[10px] text-stone-400">
-                {community ? `${community.memberCount} members · ${community.postsCount} posts` : 'Loading…'}
+                {community ? community.description || 'Community' : 'Loading…'}
               </p>
             </div>
           </div>
@@ -213,15 +213,6 @@ export default function CommunityDetailPage() {
 
               {/* Meta row: members, guidelines, posts */}
               <div className="flex items-center space-x-4 pt-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setShowMembers(true)}
-                  className="text-stone-600 hover:underline flex items-center space-x-1"
-                >
-                  <UsersIcon className="w-3.5 h-3.5 text-stone-400" />
-                  <strong className="font-bold text-[#2C2623]">{community.memberCount}</strong>
-                  <span>Members</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => setShowGuidelines(true)}

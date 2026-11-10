@@ -84,6 +84,7 @@ model User {
 
   communitiesOwned  Community[] @relation("CommunityCreator")
   communityMemberships CommunityMembership[]
+  hiddenCommunities CommunityHide[]
 }
 
 model Profile {
@@ -352,11 +353,28 @@ model Community {
   creatorId         String
   creator           User     @relation("CommunityCreator", fields: [creatorId], references: [id], onDelete: Cascade)
   isActive          Boolean  @default(true)
+  // Official Ease & Bloom communities are the only ones listed; members can't create their own
+  isOfficial        Boolean  @default(false)
+  sortOrder         Int      @default(0)
+  section           String?  // e.g. "Ease and Bloom Specials" heading in the list
   createdAt         DateTime @default(now())
   memberships       CommunityMembership[]
   posts             Post[]
+  hiddenBy          CommunityHide[]
 
   @@index([isActive])
+  @@index([isOfficial, sortOrder])
+}
+
+/// A member chose "hide" on a community, so it no longer shows in her list.
+model CommunityHide {
+  communityId String
+  userId      String
+  hiddenAt    DateTime  @default(now())
+  community   Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([communityId, userId])
 }
 
 model CommunityMembership {

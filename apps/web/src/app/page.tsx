@@ -301,8 +301,8 @@ export default function HomeFeed() {
             href="/communities"
             className="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-transparent border border-[#EBE5DF] text-[#5B103F] hover:bg-[#FAF5F0] flex items-center space-x-1 transition-colors"
           >
-            {isAuthenticated ? <Plus className="w-3.5 h-3.5" /> : <UsersIcon className="w-3.5 h-3.5" />}
-            <span>{isAuthenticated ? 'Create' : 'Communities'}</span>
+            <UsersIcon className="w-3.5 h-3.5" />
+            <span>Communities</span>
           </Link>
         </div>
 

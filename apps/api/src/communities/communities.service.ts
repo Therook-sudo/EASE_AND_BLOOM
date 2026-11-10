@@ -1,10 +1,61 @@
-import { Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  Logger,
+  OnModuleInit,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCommunityDto } from './dto/create-community.dto';
+import { OFFICIAL_COMMUNITIES } from './official-communities';
 
 @Injectable()
-export class CommunitiesService {
+export class CommunitiesService implements OnModuleInit {
+  private readonly logger = new Logger(CommunitiesService.name);
+
   constructor(private readonly prisma: PrismaService) {}
+
+  async onModuleInit() {
+    try {
+      await this.syncOfficialCommunities();
+    } catch (err) {
+      // Never block the API from starting over this
+      this.logger.error('Could not sync official communities', err as any);
+    }
+  }
+
+  /**
+   * Make sure every official community exists and matches official-communities.ts
+   * (name, line, picture, colour, order). Safe to run on every start.
+   */
+  async syncOfficialCommunities() {
+    const owner =
+      (await this.prisma.user.findFirst({ where: { role: 'SUPER_ADMIN' }, orderBy: { createdAt: 'asc' } })) ||
+      (await this.prisma.user.findFirst({ orderBy: { createdAt: 'asc' } }));
+    if (!owner) {
+      this.logger.warn('No users yet, so official communities were not created.');
+      return;
+    }
+
+    for (const [index, c] of OFFICIAL_COMMUNITIES.entries()) {
+      const fields = {
+        name: c.name,
+        description: c.description,
+        iconEmoji: c.iconEmoji,
+        bannerColor: c.color,
+        section: c.section ?? null,
+        sortOrder: index,
+        isOfficial: true,
+        isActive: true,
+      };
+      await this.prisma.community.upsert({
+        where: { slug: c.slug },
+        update: fields,
+        create: { ...fields, slug: c.slug, creatorId: owner.id },
+      });
+    }
+    this.logger.log(`Official communities ready (${OFFICIAL_COMMUNITIES.length}).`);
+  }
 
   private slugify(name: string) {
     return (
@@ -58,15 +109,22 @@ export class CommunitiesService {
     return this.formatCommunity(community, userId, true);
   }
 
+  /**
+   * The official communities in their set order. "mine" = the ones she joined;
+   * otherwise the full list minus any she chose to hide.
+   */
   async listAll(currentUserId?: string, onlyMine = false) {
     const communities = await this.prisma.community.findMany({
       where: {
         isActive: true,
+        isOfficial: true,
         ...(onlyMine
           ? { memberships: { some: { userId: currentUserId } } }
-          : {}),
+          : currentUserId
+            ? { hiddenBy: { none: { userId: currentUserId } } }
+            : {}),
       },
-      orderBy: [{ createdAt: 'desc' }],
+      orderBy: [{ sortOrder: 'asc' }],
       include: {
         _count: { select: { memberships: true, posts: true } },
         memberships: currentUserId
@@ -74,7 +132,6 @@ export class CommunitiesService {
           : false,
         creator: { include: { profile: true } },
       },
-      take: 50,
     });
 
     return communities.map((c) =>
@@ -150,15 +207,30 @@ export class CommunitiesService {
     const existing = await this.prisma.communityMembership.findUnique({
       where: { communityId_userId: { communityId: community.id, userId } },
     });
-    if (existing) {
-      throw new ConflictException('You already belong to this community 🌸');
+    // Tapping Join twice is fine: she's simply already in
+    if (!existing) {
+      await this.prisma.communityMembership.create({
+        data: { communityId: community.id, userId, role: 'member' },
+      });
     }
 
-    await this.prisma.communityMembership.create({
-      data: { communityId: community.id, userId, role: 'member' },
-    });
+    return { message: `Welcome to ${community.name}!`, communityId: community.id, isJoined: true };
+  }
 
-    return { message: `Welcome to ${community.name} ${community.iconEmoji}`, communityId: community.id };
+  /** "Hide": take this community out of her list. */
+  async hide(communityIdOrSlug: string, userId: string) {
+    const community = await this.prisma.community.findFirst({
+      where: { OR: [{ id: communityIdOrSlug }, { slug: communityIdOrSlug }] },
+    });
+    if (!community) {
+      throw new NotFoundException('Community not found.');
+    }
+    await this.prisma.communityHide.upsert({
+      where: { communityId_userId: { communityId: community.id, userId } },
+      update: {},
+      create: { communityId: community.id, userId },
+    });
+    return { message: "Got it. We won't show this one.", communityId: community.id };
   }
 
   async leave(communityIdOrSlug: string, userId: string) {
@@ -173,7 +245,8 @@ export class CommunitiesService {
       where: { communityId_userId: { communityId: community.id, userId } },
     });
     if (!membership) {
-      throw new NotFoundException('You are not a member of this community.');
+      // Already out — nothing to do
+      return { message: `You left ${community.name}.`, communityId: community.id, isJoined: false };
     }
     if (membership.role === 'owner') {
       throw new ForbiddenException(
@@ -185,7 +258,7 @@ export class CommunitiesService {
       where: { communityId_userId: { communityId: community.id, userId } },
     });
 
-    return { message: `You left ${community.name}.`, communityId: community.id };
+    return { message: `You left ${community.name}.`, communityId: community.id, isJoined: false };
   }
 
   private formatCommunity(c: any, currentUserId?: string, isJoined = false) {
@@ -197,8 +270,9 @@ export class CommunitiesService {
       guidelines: undefined as string | undefined, // set by callers that load it
       iconEmoji: c.iconEmoji,
       bannerColor: c.bannerColor,
+      section: c.section ?? null,
       createdAt: c.createdAt,
-      memberCount: c._count?.memberships ?? c.memberships?.length ?? 0,
+      // Member counts are deliberately not shown anywhere
       postsCount: c._count?.posts ?? 0,
       isJoined,
       isOwner: c.creatorId === currentUserId,
