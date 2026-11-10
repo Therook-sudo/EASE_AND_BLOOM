@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   ChevronLeft,
   ChevronRight,
-  Download,
   Bell,
   Check,
   Shield,
@@ -39,29 +38,10 @@ export function AccountSettingsModal({
   const [showActivity, setShowActivity] = useState(true);
   const [postAnonymously, setPostAnonymously] = useState(true);
 
-  const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [showHelplines, setShowHelplines] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!isOpen) return null;
-
-  const handleDownload = () => {
-    const dummyData = {
-      exportDate: new Date().toISOString(),
-      platform: 'Ease & Bloom',
-      version: 'v2.4',
-      message: 'Your personal community archive. All sensitive notes remain encrypted.',
-    };
-    const blob = new Blob([JSON.stringify(dummyData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ease-and-bloom-data-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setDownloadSuccess(true);
-    setTimeout(() => setDownloadSuccess(false), 3000);
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
@@ -310,23 +290,6 @@ export function AccountSettingsModal({
                 </div>
               )}
 
-              {/* Download your data */}
-              <div className="pt-3 flex items-center justify-between">
-                <div className="pr-3">
-                  <p className="text-xs font-semibold text-[#2C2623]">Download your data</p>
-                  <p className="text-[11px] text-stone-500">
-                    Get a copy of everything you&apos;ve shared with us.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#FFF0F7] hover:bg-[#FCE7F3] text-[#5B103F] text-xs font-semibold rounded-full border border-[#FCE7F3] transition-colors shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#5B103F]" />
-                  <span>{downloadSuccess ? 'Downloaded!' : 'Download'}</span>
-                </button>
-              </div>
             </div>
           </div>
 
