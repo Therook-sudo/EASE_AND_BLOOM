@@ -411,8 +411,12 @@ function MessagesContent() {
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
+      {/* Top Header — hidden on phones while a chat is open (the chat has its own back arrow) */}
+      <header
+        className={`sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 items-center justify-between ${
+          selectedConvId ? 'hidden md:flex' : 'flex'
+        }`}
+      >
         <div className="flex items-center space-x-3">
           <Link
             href="/"
@@ -591,8 +595,8 @@ function MessagesContent() {
 
         {/* Right Column: Chat Window */}
         <div
-          className={`md:col-span-7 flex flex-col h-[calc(100vh-65px)] bg-white ${
-            !selectedConvId ? 'hidden md:flex items-center justify-center' : 'flex'
+          className={`md:col-span-7 flex flex-col md:h-[calc(100vh-65px)] bg-white ${
+            !selectedConvId ? 'hidden md:flex items-center justify-center' : 'flex h-[100dvh]'
           }`}
         >
           {activeConversation ? (
@@ -601,7 +605,12 @@ function MessagesContent() {
               <div className="p-3.5 border-b border-[#F0ECE7] flex items-center justify-between bg-white">
                 <div className="flex items-center space-x-3">
                   <button
-                    onClick={() => setSelectedConvId(null)}
+                    onClick={() => {
+                      setSelectedConvId(null);
+                      // Drop ?user= so the chat doesn't reopen itself
+                      if (searchParams.get('user')) router.replace('/messages');
+                    }}
+                    aria-label="Back to messages"
                     className="p-1 text-stone-500 hover:text-stone-800 md:hidden"
                   >
                     <ArrowLeft className="w-5 h-5" />
