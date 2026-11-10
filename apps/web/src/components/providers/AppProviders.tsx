@@ -5,6 +5,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { ToastProvider } from '../ui/Toast';
+import { InstallAppPrompt } from '../pwa/InstallAppPrompt';
 
 const FALLBACK_DUMMY_ID = '1234567890-dummyclientidforbuild.apps.googleusercontent.com';
 
@@ -36,7 +37,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <GoogleOAuthProvider clientId={clientId || FALLBACK_DUMMY_ID}>
-      <ToastProvider>{children}</ToastProvider>
+      <ToastProvider>
+        {children}
+        <InstallAppPrompt />
+      </ToastProvider>
     </GoogleOAuthProvider>
   );
 }

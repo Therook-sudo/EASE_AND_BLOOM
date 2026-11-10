@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   Share2,
+  Smartphone,
   Camera,
   Edit3,
   Settings as SettingsIcon,
@@ -16,6 +17,7 @@ import {
   Bell,
   Trash2
 } from 'lucide-react';
+import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { AccountSettingsModal } from '../settings/AccountSettingsModal';
@@ -344,6 +346,18 @@ export default function ProfileModal() {
                     ))
                   )}
                 </div>
+
+                {/* Add to home screen (hidden once she's opened it from there) */}
+                {!isInstalled() && (
+                  <button
+                    type="button"
+                    onClick={showInstallInstructions}
+                    className="w-full py-3 bg-white hover:bg-[#FFF0F7] border border-[#EBE5DF] rounded-2xl text-xs font-bold text-[#2C2623] transition-colors flex items-center justify-center space-x-1.5 shadow-sm"
+                  >
+                    <Smartphone className="w-4 h-4 text-[#FE6CC5]" />
+                    <span>Add to Home Screen</span>
+                  </button>
+                )}
 
                 {/* Sign Out Action */}
                 <div className="pt-2 border-t border-[#EBE5DF]">
