@@ -16,6 +16,7 @@ import {
   Bell,
   Trash2
 } from 'lucide-react';
+import { useShare } from '../share/ShareSheet';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { AccountSettingsModal } from '../settings/AccountSettingsModal';
@@ -45,7 +46,6 @@ export default function ProfileModal() {
     posts: number;
     likesGiven: number;
     likesReceived: number;
-    followers?: number;
     following?: number;
   } | null>(null);
 
@@ -89,6 +89,17 @@ export default function ProfileModal() {
     } finally {
       setLoadingContent(false);
     }
+  };
+
+  // Copy (or share) the real profile address, e.g. https://easeandbloom.org/u/ndidiezeliora
+  const { share, sheet: shareSheet } = useShare();
+  const shareProfileLink = () => {
+    const handle = user?.profile?.username || username;
+    share({
+      url: `${window.location.origin}/u/${encodeURIComponent(handle)}`,
+      title: `${displayName} on Ease & Bloom`,
+      text: `Find ${displayName} on Ease & Bloom`,
+    });
   };
 
   if (!isProfileModalOpen) return null;
@@ -136,7 +147,7 @@ export default function ProfileModal() {
         avatarUrl,
       });
 
-      toast('Profile updated successfully 🌸', 'success');
+      toast('Profile updated successfully', 'success');
       setViewMode('profile');
     } catch {
       updateProfile({
@@ -145,7 +156,7 @@ export default function ProfileModal() {
         bio,
         avatarUrl,
       });
-      toast('Profile updated 🌸', 'success');
+      toast('Profile updated', 'success');
       setViewMode('profile');
     } finally {
       setSaving(false);
@@ -169,6 +180,7 @@ export default function ProfileModal() {
 
   return (
     <>
+      {shareSheet}
       <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm overflow-hidden">
         <div className="w-full max-w-sm sm:max-w-md bg-[#FAF7F5] sm:rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col h-full sm:h-[90vh] max-h-[840px] overflow-hidden">
           
@@ -211,10 +223,7 @@ export default function ProfileModal() {
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(window.location.href);
-                      toast('Profile link copied to clipboard! ✨', 'success');
-                    }}
+                    onClick={shareProfileLink}
                     className="p-2 text-stone-500 hover:text-[#5B103F] hover:bg-stone-50 rounded-full transition-colors"
                     aria-label="Share profile"
                   >
@@ -249,9 +258,6 @@ export default function ProfileModal() {
                         {displayName.charAt(0).toUpperCase()}
                       </div>
                     )}
-                    <div className="absolute bottom-0.5 right-0.5 w-6 h-6 rounded-full bg-[#3D7858] text-white flex items-center justify-center text-xs shadow-md border-2 border-white">
-                      🌿
-                    </div>
                   </div>
 
                   {/* Identity: X-style stacked name / @handle / bio / joined */}
@@ -263,45 +269,15 @@ export default function ProfileModal() {
                     </p>
                   )}
                   <p className="text-[11px] text-stone-400 pt-1.5">
-                    🌷 Member since {memberSince}
+                    Member since {memberSince}
+                  </p>
+                  <p className="text-xs text-stone-600 pt-2">
+                    <strong className="font-bold text-[#2C2623]">{stats?.following ?? 0}</strong> Following
                   </p>
 
-                  {/* Follower counts row, X-style */}
-                  <div className="flex items-center space-x-4 pt-2 text-xs">
-                    <span className="text-stone-600">
-                      <strong className="font-bold text-[#2C2623]">{stats?.following ?? 0}</strong>{' '}
-                      Following
-                    </span>
-                    <span className="text-stone-600">
-                      <strong className="font-bold text-[#2C2623]">{stats?.followers ?? 0}</strong>{' '}
-                      Followers
-                    </span>
-                  </div>
                 </div>
 
                 <div className="p-5 space-y-5">
-                {/* 3 Stats Box (Posts, Likes given, Likes received — real data) */}
-                <div className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3.5 flex items-center justify-around divide-x divide-[#FCE7F3]">
-                  <div className="text-center px-2 flex-1">
-                    <p className="font-serif text-lg font-bold text-[#5B103F]">
-                      {stats ? stats.posts : myPosts.length}
-                    </p>
-                    <p className="text-[11px] font-semibold text-stone-600">Posts</p>
-                  </div>
-                  <div className="text-center px-2 flex-1">
-                    <p className="font-serif text-lg font-bold text-[#5B103F]">
-                      {stats ? stats.likesGiven : 0}
-                    </p>
-                    <p className="text-[11px] font-semibold text-stone-600">Likes given</p>
-                  </div>
-                  <div className="text-center px-2 flex-1">
-                    <p className="font-serif text-lg font-bold text-[#5B103F]">
-                      {stats ? stats.likesReceived : 0}
-                    </p>
-                    <p className="text-[11px] font-semibold text-stone-600">Likes received</p>
-                  </div>
-                </div>
-
                 {/* Profile Tabs */}
                 <div className="flex bg-[#F0ECE7] p-1 rounded-full text-xs font-semibold">
                   <button
@@ -335,7 +311,7 @@ export default function ProfileModal() {
                   ) : profileTab === 'posts' ? (
                     myPosts.length === 0 ? (
                       <div className="py-8 px-4 text-center bg-white rounded-2xl border border-[#EBE5DF] space-y-2">
-                        <p className="text-base">🌸</p>
+                        <p className="text-base">✨</p>
                         <p className="text-xs font-bold text-[#2C2623]">No posts yet</p>
                         <p className="text-[11px] text-stone-500">
                           When you share posts or questions, they will appear here.
@@ -412,9 +388,6 @@ export default function ProfileModal() {
                     <div className="absolute inset-0 rounded-full bg-black/45 flex flex-col items-center justify-center text-white text-[11px] font-semibold opacity-90 group-hover:opacity-100 transition-opacity">
                       <Camera className="w-6 h-6 mb-0.5" />
                       <span>{uploadingAvatar ? 'Uploading...' : 'Change photo'}</span>
-                    </div>
-                    <div className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-[#3D7858] text-white flex items-center justify-center text-xs shadow-md border-2 border-white">
-                      🌿
                     </div>
                   </div>
 

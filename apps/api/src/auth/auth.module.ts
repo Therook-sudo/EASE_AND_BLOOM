@@ -7,10 +7,12 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { QuizVerifiedGuard } from './guards/quiz-verified.guard';
 import { RolesGuard } from './guards/roles.guard';
+import { UploadsModule } from '../uploads/uploads.module';
 
 @Module({
   imports: [
     PassportModule.register({ defaultStrategy: 'jwt' }),
+    UploadsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

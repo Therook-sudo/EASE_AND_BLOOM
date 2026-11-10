@@ -4,7 +4,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class CreateCommentDto {
   @ApiProperty({
     description: 'Supportive comment or reply text',
-    example: 'Sending you so much love and gentle healing today, sister. You are not alone in this. 🌸',
+    example: 'Sending you so much love and gentle healing today, sister. You are not alone in this.',
   })
   @IsString()
   @IsNotEmpty()

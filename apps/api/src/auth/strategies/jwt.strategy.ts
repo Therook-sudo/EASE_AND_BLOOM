@@ -17,7 +17,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: { sub: string; email: string }) {
+  async validate(payload: { sub: string; email: string; iat?: number }) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       include: { profile: true },
@@ -25,6 +25,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (!user || user.isSuspended) {
       throw new UnauthorizedException('Account not found or access has been suspended.');
+    }
+
+    // Sign-ins made before the password last changed no longer work
+    if (user.passwordChangedAt && payload.iat && payload.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+      throw new UnauthorizedException('Your password was changed. Please sign in again.');
     }
 
     return {

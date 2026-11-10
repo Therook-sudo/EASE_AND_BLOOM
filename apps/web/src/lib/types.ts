@@ -6,6 +6,8 @@ export interface PostAuthor {
   isAnonymous: boolean;
   quizVerified: boolean;
   role?: string;
+  /** Signed-out visitors: the real name is withheld and shown blurred */
+  isHidden?: boolean;
 }
 
 export interface PostTag {
@@ -111,7 +113,8 @@ export interface CommunitySummary {
   guidelines?: string | undefined;
   iconEmoji?: string;
   bannerColor?: string;
-  memberCount: number;
+  /** Heading this community sits under in the list, e.g. "Ease and Bloom Specials" */
+  section?: string | null;
   postsCount: number;
   isJoined: boolean;
   isOwner: boolean;

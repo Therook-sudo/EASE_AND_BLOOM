@@ -9,7 +9,6 @@ import { EmojiPicker } from '../ui/EmojiPicker';
 import {
   ArrowLeft,
   Heart,
-  Share2,
   Bookmark,
   MoreHorizontal,
   Send,
@@ -90,7 +89,7 @@ export function DiscussionThreadModal({
       setCommentText('');
       setReplyingTo(null);
       await fetchComments();
-      toast('Reply posted 🌸', 'success');
+      toast('Reply posted', 'success');
       if (onPostUpdated) {
         onPostUpdated({
           ...post,
@@ -232,10 +231,6 @@ export function DiscussionThreadModal({
                     <span className="font-semibold">{post.commentsCount || 0}</span>
                     <span>comments</span>
                   </span>
-                  <span className="flex items-center space-x-1.5">
-                    <Share2 className="w-4 h-4" />
-                    <span>{post.sharesCount || 0}</span>
-                  </span>
                   <Bookmark className="w-4 h-4" />
                 </div>
               </>
@@ -249,7 +244,7 @@ export function DiscussionThreadModal({
             <div className="space-y-3">
               {comments.length === 0 ? (
                 <div className="py-8 text-center space-y-2 bg-white rounded-2xl border border-[#EBE5DF]">
-                  <p className="text-base">🌸</p>
+                  <p className="text-base">💬</p>
                   <p className="text-xs font-bold text-[#2C2623]">No replies yet</p>
                   <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto">
                     Be the first sister to leave a gentle, supportive reply.

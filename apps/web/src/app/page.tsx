@@ -22,17 +22,16 @@ import AuthModal from '../components/auth/AuthModal';
 import ProfileModal from '../components/auth/ProfileModal';
 import CreatePostModal from '../components/feed/CreatePostModal';
 import PostCard from '../components/feed/PostCard';
+import { GuestGate } from '../components/auth/GuestGate';
 import ProposeNoteModal from '../components/notes/ProposeNoteModal';
 import NoteRatingModal from '../components/notes/NoteRatingModal';
 import ReviewQueueModal from '../components/notes/ReviewQueueModal';
 import { DiscussionThreadModal } from '../components/feed/DiscussionThreadModal';
-import { DirectMessagesModal } from '../components/dms/DirectMessagesModal';
 import { AccountSettingsModal } from '../components/settings/AccountSettingsModal';
 import { ReportContentModal, BlockSisterModal } from '../components/modals/SafetyModals';
 import { BrandLogo } from '../components/brand/BrandLogo';
 import { NotificationDrawer } from '../components/notifications/NotificationDrawer';
 import { AppSidebar } from '../components/layout/AppSidebar';
-import { AppRightRail } from '../components/layout/AppRightRail';
 
 export default function HomeFeed() {
   const router = useRouter();
@@ -48,10 +47,8 @@ export default function HomeFeed() {
   const [rateNote, setRateNote] = useState<CommunityNote | null>(null);
   const [isReviewQueueOpen, setIsReviewQueueOpen] = useState(false);
   const [activeThreadPost, setActiveThreadPost] = useState<Post | null>(null);
-  const [isDMsOpen, setIsDMsOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [dmRecipientId, setDmRecipientId] = useState<string | null>(null);
   const [reportPost, setReportPost] = useState<Post | null>(null);
   const [blockSister, setBlockSister] = useState<{ id: string; name: string } | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -68,16 +65,20 @@ export default function HomeFeed() {
   }, [activeCommunityId]);
 
   // Pink dot only when there is something genuinely unread
+  // Refreshes every minute so new follows and follow requests show without a reload
   useEffect(() => {
     if (!isAuthenticated) return;
-    (async () => {
+    const refresh = async () => {
       try {
         const res = await apiRequest<{ unreadCount?: number }>('/notifications');
         setUnreadNotifications(res?.unreadCount || 0);
       } catch {
         setUnreadNotifications(0);
       }
-    })();
+    };
+    refresh();
+    const timer = setInterval(refresh, 60_000);
+    return () => clearInterval(timer);
   }, [isAuthenticated, isNotificationOpen]);
 
   // Joined communities for the strip
@@ -168,7 +169,7 @@ export default function HomeFeed() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex">
+    <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
       {/* Modals Suite */}
       <AuthModal />
       <ProfileModal />
@@ -209,14 +210,6 @@ export default function HomeFeed() {
           setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
         }}
         onOpenNotesQueue={() => setIsReviewQueueOpen(true)}
-      />
-      <DirectMessagesModal
-        isOpen={isDMsOpen}
-        onClose={() => {
-          setIsDMsOpen(false);
-          setDmRecipientId(null);
-        }}
-        initialRecipientId={dmRecipientId}
       />
       <ReportContentModal
         isOpen={Boolean(reportPost)}
@@ -274,7 +267,7 @@ export default function HomeFeed() {
           </h1>
         </div>
 
-        {/* Communities strip — X-style tabs where the hashtag pills used to be */}
+        {/* Two tabs: For you, and Communities (which opens My Communities) */}
         <div className="flex items-center space-x-2 px-5 py-2 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setActiveCommunityId(null)}
@@ -286,30 +279,13 @@ export default function HomeFeed() {
           >
             For you
           </button>
-          {myCommunities.map((c) => {
-            const active = activeCommunityId === c.id;
-            return (
-              <button
-                key={c.id}
-                onClick={() => setActiveCommunityId(c.id)}
-                title={c.description || c.name}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all flex items-center space-x-1 ${
-                  active
-                    ? 'bg-[#FE6CC5] text-white font-bold shadow-sm'
-                    : 'bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF]'
-                }`}
-              >
-                <span>{c.iconEmoji || '🌸'}</span>
-                <span className="max-w-[140px] truncate">{c.name}</span>
-              </button>
-            );
-          })}
+          {/* Opens the Communities screen on the ones she has joined */}
           <Link
-            href="/communities"
-            className="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap bg-transparent border border-[#EBE5DF] text-[#5B103F] hover:bg-[#FAF5F0] flex items-center space-x-1 transition-colors"
+            href="/communities?tab=mine"
+            className="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF] flex items-center space-x-1 transition-colors"
           >
-            {isAuthenticated ? <Plus className="w-3.5 h-3.5" /> : <UsersIcon className="w-3.5 h-3.5" />}
-            <span>{isAuthenticated ? 'Create' : 'Communities'}</span>
+            <UsersIcon className="w-3.5 h-3.5" />
+            <span>Communities</span>
           </Link>
         </div>
 
@@ -335,7 +311,7 @@ export default function HomeFeed() {
           ) : posts.length === 0 ? (
             <div className="py-16 px-4 text-center flex flex-col items-center justify-center space-y-3 bg-[#FAF7F5] rounded-3xl border border-[#EBE5DF] my-4">
               <div className="w-12 h-12 rounded-full bg-[#FFF0F7] flex items-center justify-center text-xl text-[#FE6CC5]">
-                🌸
+                ✨
               </div>
               <div className="space-y-1">
                 <h3 className="font-serif text-base font-bold text-[#2C2623]">
@@ -350,7 +326,7 @@ export default function HomeFeed() {
                 onClick={handleComposeClick}
                 className="mt-2 px-5 py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white font-semibold text-xs transition-colors shadow-sm"
               >
-                Create first post 🌸
+                Create first post
               </button>
             </div>
           ) : (
@@ -373,6 +349,7 @@ export default function HomeFeed() {
               />
             ))
           )}
+          {posts.length > 0 && <GuestGate />}
         </div>
 
         {/* Footer Links */}
@@ -395,8 +372,6 @@ export default function HomeFeed() {
           </p>
         </footer>
       </div>
-
-      <AppRightRail />
 
       {/* Fixed Bottom Navigation Bar (mobile; desktop uses AppSidebar) */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EBE5DF] lg:hidden">

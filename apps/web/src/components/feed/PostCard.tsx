@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import {
   Heart,
   MessageCircle,
-  Share2,
+  Share,
   Bookmark,
+  Mail,
   MoreHorizontal,
   EyeOff,
   FilePlus,
@@ -27,7 +28,8 @@ import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
 import { isAudioMediaUrl } from '../../lib/audio';
-import { timeAgo } from '../../lib/time';
+import { timeAgo, pollTimeLeft } from '../../lib/time';
+import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '../modals/SafetyModals';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
 
 interface Props {
@@ -69,9 +71,17 @@ export default function PostCard({
             user.profile.username.toLowerCase() === post.author.username.toLowerCase()))),
   );
 
+  /** Replies are for members: visitors are asked to sign up */
+  const openThread = () => requireAuth(() => onOpenThread?.(post));
+  const hiddenAuthor = Boolean(post.author?.isHidden);
+
   const openAuthorProfile = () => {
+    if (hiddenAuthor) {
+      openAuthModal('register');
+      return;
+    }
     if (post.isAnonymous || !post.author?.username) {
-      onOpenThread?.(post);
+      openThread();
       return;
     }
     router.push(`/u/${post.author.username}`);
@@ -81,7 +91,7 @@ export default function PostCard({
     if (!window.confirm('Are you sure you want to delete this post?')) return;
     try {
       await apiRequest(`/posts/${post.id}`, { method: 'DELETE' });
-      toast('Post deleted 🌸', 'success');
+      toast('Post deleted', 'success');
       setShowOptionsMenu(false);
       onDeletePost?.(post.id);
     } catch (err: any) {
@@ -92,12 +102,15 @@ export default function PostCard({
   const [isCwRevealed, setIsCwRevealed] = useState(!post.contentWarning);
   const [likesCount, setLikesCount] = useState(post.likesCount || 0);
   const [hasLiked, setHasLiked] = useState(post.hasLiked || false);
-  const [sharesCount, setSharesCount] = useState(post.sharesCount ?? 0);
+  const [showShareSheet, setShowShareSheet] = useState(false);
+  // Safety windows this card opens itself when the page doesn't handle them
+  const [safetySheet, setSafetySheet] = useState<'report' | 'block' | 'mute' | null>(null);
+  // Hidden after she mutes or blocks the author
+  const [hiddenByMe, setHiddenByMe] = useState(false);
   const [hasBookmarked, setHasBookmarked] = useState(post.hasBookmarked || false);
   const [poll, setPoll] = useState(post.poll);
   const [voting, setVoting] = useState(false);
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -132,14 +145,48 @@ export default function PostCard({
     });
   };
 
-  const handleShare = () => {
-    setSharesCount((prev) => prev + 1);
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(`${window.location.origin}/#post-${post.id}`);
-      setCopiedLink(true);
-      toast('Link copied to clipboard ✨', 'success');
-      setTimeout(() => setCopiedLink(false), 2000);
+  /** The post's own page, so a shared link opens this post */
+  const postUrl = () => `${window.location.origin}/p/${post.id}`;
+  /** A short preview for messages (never the text of a post behind a content warning) */
+  const shareText = () => {
+    if (post.contentWarning || !post.content) return 'A post on Ease & Bloom';
+    const text = post.content.trim();
+    return text.length > 120 ? `${text.slice(0, 117)}…` : text;
+  };
+
+  /** Copy link: only copies */
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(postUrl());
+      toast('Link copied 🔗', 'success');
+    } catch {
+      toast('Could not copy the link.', 'error');
     }
+  };
+
+  /** Share: the phone's share sheet (WhatsApp, Messages…); our own menu where there isn't one */
+  const handleShare = async () => {
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({ title: 'Ease & Bloom', text: shareText(), url: postUrl() });
+      } catch {
+        // Closing the share sheet is not an error
+      }
+      return;
+    }
+    setShowShareSheet(true);
+  };
+
+  const shareTo = (where: 'whatsapp' | 'x' | 'email') => {
+    const url = postUrl();
+    const text = shareText();
+    const links = {
+      whatsapp: `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`,
+      x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+      email: `mailto:?subject=${encodeURIComponent('A post on Ease & Bloom')}&body=${encodeURIComponent(`${text}\n\n${url}`)}`,
+    };
+    window.open(links[where], where === 'email' ? '_self' : '_blank', 'noopener');
+    setShowShareSheet(false);
   };
 
   const handleBookmark = () => {
@@ -147,7 +194,7 @@ export default function PostCard({
       const nextBookmarked = !hasBookmarked;
       setHasBookmarked(nextBookmarked);
       if (nextBookmarked) {
-        toast('Saved to your bookmarks 🌸', 'success');
+        toast('Saved to your bookmarks', 'success');
       } else {
         toast('Removed from bookmarks', 'info');
       }
@@ -161,9 +208,14 @@ export default function PostCard({
     });
   };
 
+  // Closed if the server says so, or the end time has passed while the page was open
+  const pollHasEnded = Boolean(
+    poll && (poll.hasEnded || (poll.expiresAt && new Date(poll.expiresAt).getTime() <= Date.now())),
+  );
+
   const handleVotePoll = async (optionId: string) => {
     requireAuth(async () => {
-      if (!poll || voting || poll.userVotedOptionId) return;
+      if (!poll || voting || poll.userVotedOptionId || pollHasEnded) return;
       setVoting(true);
 
       const updatedTotal = (poll.totalVotes || 0) + 1;
@@ -184,7 +236,7 @@ export default function PostCard({
         options: updatedOptions,
       });
 
-      toast('Vote recorded 🌸', 'success');
+      toast('Vote recorded', 'success');
 
       try {
         const res = await apiRequest<{ poll: any }>(`/posts/${post.id}/poll/vote`, {
@@ -205,8 +257,31 @@ export default function PostCard({
   // Topic tags render as real chips in the body — the header shows only the
   // member and time, so topics can never be mistaken for a content warning.
 
+  if (hiddenByMe) return null;
+
   return (
     <>
+      <ReportContentModal
+        isOpen={safetySheet === 'report'}
+        onClose={() => setSafetySheet(null)}
+        targetType="post"
+        targetId={post.id}
+        authorDisplayName={post.author.displayName}
+      />
+      <BlockSisterModal
+        isOpen={safetySheet === 'block'}
+        onClose={() => setSafetySheet(null)}
+        targetUserId={post.author.id}
+        targetDisplayName={post.author.displayName}
+        onBlocked={() => setHiddenByMe(true)}
+      />
+      <MuteSisterModal
+        isOpen={safetySheet === 'mute'}
+        onClose={() => setSafetySheet(null)}
+        targetUserId={post.author.id}
+        username={post.author.username}
+        onMuted={() => setHiddenByMe(true)}
+      />
       <article className="bg-white rounded-3xl p-5 border border-[#EBE5DF] shadow-sm relative transition-shadow hover:shadow-md">
         {/* Post Header */}
         <div className="flex items-start justify-between">
@@ -217,7 +292,9 @@ export default function PostCard({
                 post.isAnonymous ? '' : 'cursor-pointer hover:opacity-85 transition-opacity'
               }`}
             >
-              {post.isAnonymous ? (
+              {hiddenAuthor ? (
+                <div className="w-full h-full bg-gradient-to-br from-[#FCE4EF] to-[#EBE5DF] blur-[2px]" aria-hidden="true" />
+              ) : post.isAnonymous ? (
                 <div className="w-full h-full flex items-center justify-center bg-purple-100 text-purple-700 text-base font-bold">
                   🎭
                 </div>
@@ -240,7 +317,15 @@ export default function PostCard({
                   onClick={openAuthorProfile}
                   className="font-bold text-sm text-[#2C2623] hover:underline cursor-pointer"
                 >
-                  {post.isAnonymous ? 'Anonymous' : post.author.displayName}
+                  {hiddenAuthor ? (
+                    <span className="blur-[5px] select-none" aria-label="Hidden until you sign up">
+                      Ease Bloom Member
+                    </span>
+                  ) : post.isAnonymous ? (
+                    'Anonymous'
+                  ) : (
+                    post.author.displayName
+                  )}
                 </span>
                 {!post.isAnonymous && (post.author as any).isVerified && (
                   <span className="text-[#FE6CC5] text-xs" title="Verified Member">
@@ -249,7 +334,11 @@ export default function PostCard({
                 )}
               </div>
               <p className="text-xs text-stone-500">
-                {!post.isAnonymous && `@${post.author.username} · `}
+                {hiddenAuthor ? (
+                  <span className="blur-[4px] select-none mr-1" aria-hidden="true">@membername</span>
+                ) : (
+                  !post.isAnonymous && `@${post.author.username} · `
+                )}
                 {timeAgo(post.createdAt)}
               </p>
             </div>
@@ -302,7 +391,7 @@ export default function PostCard({
           <>
             {/* Post text */}
             <p
-              onClick={() => onOpenThread?.(post)}
+              onClick={openThread}
               className="mt-3 text-xs sm:text-sm text-[#2C2623] leading-relaxed whitespace-pre-line cursor-pointer"
             >
               {post.content}
@@ -348,7 +437,7 @@ export default function PostCard({
                 </div>
               ) : (
                 <div
-                  onClick={() => onOpenThread?.(post)}
+                  onClick={openThread}
                   className="mt-3 rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-80 cursor-pointer"
                 >
                   <img
@@ -371,7 +460,7 @@ export default function PostCard({
                 <div className="space-y-2">
                   {poll.options.map((opt) => {
                     const isUserVote = poll.userVotedOptionId === opt.id;
-                    const showResults = Boolean(poll.userVotedOptionId || poll.hasEnded);
+                    const showResults = Boolean(poll.userVotedOptionId || pollHasEnded);
 
                     return (
                       <button
@@ -418,7 +507,8 @@ export default function PostCard({
                 </div>
 
                 <p className="text-[11px] text-stone-500 pt-1">
-                  👥 {poll.totalVotes || 128} of us voted · 18h left
+                  👥 {poll.totalVotes ? `${poll.totalVotes} of us voted` : 'No votes yet'}
+                  {poll.expiresAt ? ` · ${pollTimeLeft(poll.expiresAt)}` : ''}
                 </p>
               </div>
             )}
@@ -464,7 +554,7 @@ export default function PostCard({
           {/* Comment */}
           <button
             type="button"
-            onClick={() => onOpenThread?.(post)}
+            onClick={openThread}
             className="flex items-center space-x-1.5 hover:text-[#5B103F] transition-colors"
           >
             <MessageCircle className="w-4 h-4" />
@@ -476,9 +566,11 @@ export default function PostCard({
             type="button"
             onClick={handleShare}
             className="flex items-center space-x-1.5 hover:text-[#5B103F] transition-colors"
+            aria-label="Share"
+            title="Share"
           >
-            <Share2 className="w-4 h-4" />
-            <span>{copiedLink ? 'Copied' : sharesCount}</span>
+            <Share className="w-4 h-4" />
+            <span>Share</span>
           </button>
 
           {/* Bookmark */}
@@ -523,7 +615,7 @@ export default function PostCard({
                 <button
                   type="button"
                   onClick={() => {
-                    handleShare();
+                    copyLink();
                     setShowOptionsMenu(false);
                   }}
                   className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
@@ -580,7 +672,7 @@ export default function PostCard({
                     type="button"
                     onClick={() => {
                       setShowOptionsMenu(false);
-                      toast(`@${post.author.username} has been muted.`, 'info');
+                      requireAuth(() => setSafetySheet('mute'));
                     }}
                     className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
                   >
@@ -600,10 +692,10 @@ export default function PostCard({
                     type="button"
                     onClick={() => {
                       setShowOptionsMenu(false);
-                      if (onOpenBlock) {
-                        onOpenBlock(post.author.id || 'author', post.author.displayName);
+                      if (onOpenBlock && post.author.id) {
+                        onOpenBlock(post.author.id, post.author.displayName);
                       } else {
-                        toast(`@${post.author.username} has been blocked.`, 'info');
+                        requireAuth(() => setSafetySheet('block'));
                       }
                     }}
                     className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
@@ -626,7 +718,7 @@ export default function PostCard({
                     if (onOpenReport) {
                       onOpenReport(post);
                     } else {
-                      toast('Thank you for your report. Our team will review this shortly.', 'success');
+                      requireAuth(() => setSafetySheet('report'));
                     }
                   }}
                   className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
@@ -644,7 +736,7 @@ export default function PostCard({
                 <button
                   type="button"
                   onClick={() => {
-                    handleShare();
+                    copyLink();
                     setShowOptionsMenu(false);
                   }}
                   className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
@@ -664,6 +756,46 @@ export default function PostCard({
               <button
                 type="button"
                 onClick={() => setShowOptionsMenu(false)}
+                className="w-full py-3 bg-[#FAF5F0] hover:bg-[#EFE8E1] text-stone-700 text-xs font-bold rounded-full transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Share menu (computers without a built-in share sheet) */}
+      {showShareSheet && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm"
+          onClick={() => setShowShareSheet(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-[#EBE5DF] space-y-1 animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto mb-3 sm:hidden" />
+            <p className="text-sm font-bold text-[#2C2623] text-center pb-2">Share post</p>
+            {([
+              { id: 'whatsapp', label: 'WhatsApp', icon: <MessageCircle className="w-4 h-4" />, tint: 'bg-emerald-50 text-emerald-600' },
+              { id: 'x', label: 'X (Twitter)', icon: <span className="text-sm font-bold">𝕏</span>, tint: 'bg-stone-100 text-[#2C2623]' },
+              { id: 'email', label: 'Email', icon: <Mail className="w-4 h-4" />, tint: 'bg-[#FFF0F7] text-[#E0399B]' },
+            ] as const).map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => shareTo(o.id)}
+                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+              >
+                <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${o.tint}`}>{o.icon}</div>
+                <p className="text-xs font-bold text-[#2C2623]">{o.label}</p>
+              </button>
+            ))}
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setShowShareSheet(false)}
                 className="w-full py-3 bg-[#FAF5F0] hover:bg-[#EFE8E1] text-stone-700 text-xs font-bold rounded-full transition-colors"
               >
                 Cancel

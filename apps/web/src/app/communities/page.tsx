@@ -1,191 +1,165 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, Users as UsersIcon, X } from 'lucide-react';
+import { ArrowLeft, Check, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { CommunitySummary } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../../components/ui/Toast';
-import { BrandLogo } from '../../components/brand/BrandLogo';
 import { AppSidebar } from '../../components/layout/AppSidebar';
-import { AppRightRail } from '../../components/layout/AppRightRail';
 import AuthModal from '../../components/auth/AuthModal';
 
-const EMOJI_CHOICES = ['🌸', '🔬', '🤱', '🧠', '💪', '💼', '🕊️', '🎨', '📚', '🌱', '🫶', '✨'];
+type Tab = 'all' | 'mine';
 
 /**
- * Communities — X-style spaces sisters create and curate.
- * Every community carries its own house guidelines; joining means agreeing to them.
+ * Communities — one screen with every official community in a single list.
+ * Members join, leave or hide them here; nobody creates their own.
  */
 export default function CommunitiesPage() {
   const router = useRouter();
   const { isAuthenticated, openAuthModal } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'discover' | 'mine'>('discover');
-  const [communities, setCommunities] = useState<CommunitySummary[]>([]);
-  const [myCommunities, setMyCommunities] = useState<CommunitySummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [creating, setCreating] = useState(false);
-
-  // Create form
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [guidelines, setGuidelines] = useState('');
-  const [iconEmoji, setIconEmoji] = useState('🌸');
-
+  // "?tab=mine" (from the home feed) opens My Communities
+  const [activeTab, setActiveTab] = useState<Tab>('all');
+  const [openedOnMine, setOpenedOnMine] = useState(false);
+  const openedOnMineRef = useRef(false);
+  openedOnMineRef.current = openedOnMine || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'mine');
   useEffect(() => {
-    (async () => {
-      setLoading(true);
-      try {
-        const res = await apiRequest<CommunitySummary[]>('/communities');
-        setCommunities(Array.isArray(res) ? res : []);
-        if (isAuthenticated) {
-          try {
-            const mine = await apiRequest<CommunitySummary[]>('/communities?filter=mine');
-            setMyCommunities(Array.isArray(mine) ? mine : []);
-          } catch {
-            setMyCommunities([]);
-          }
-        } else {
-          setMyCommunities([]);
-        }
-      } catch {
-        setCommunities([]);
-      } finally {
-        setLoading(false);
-      }
-    })();
+    if (new URLSearchParams(window.location.search).get('tab') === 'mine') {
+      setActiveTab('mine');
+      setOpenedOnMine(true);
+    }
+  }, []);
+  const [communities, setCommunities] = useState<CommunitySummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [fadingSlugs, setFadingSlugs] = useState<string[]>([]);
+  const [leaving, setLeaving] = useState<CommunitySummary | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeVisible, setNoticeVisible] = useState(false);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // One list holds everything; "My Communities" is the joined ones
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    apiRequest<CommunitySummary[]>('/communities')
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res) ? res : [];
+        setCommunities(list);
+        // Opened from home but hasn't joined any yet: show them all to pick from
+        if (openedOnMineRef.current && !list.some((c) => c.isJoined)) setActiveTab('all');
+      })
+      .catch(() => !cancelled && setCommunities([]))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
   }, [isAuthenticated]);
 
-  const handleJoinToggle = async (community: CommunitySummary) => {
+  /** Small message that slides up from the bottom */
+  const showNotice = (message: string) => {
+    setNotice(message);
+    setNoticeVisible(true);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNoticeVisible(false), 2600);
+  };
+
+  const setJoined = (slug: string, isJoined: boolean) =>
+    setCommunities((prev) => prev.map((c) => (c.slug === slug ? { ...c, isJoined } : c)));
+
+  const handleJoin = async (community: CommunitySummary) => {
     if (!isAuthenticated) {
       openAuthModal('register');
       return;
     }
+    setBusySlug(community.slug);
+    setJoined(community.slug, true);
     try {
-      if (community.isJoined) {
-        await apiRequest(`/communities/${community.slug}/leave`, { method: 'POST' });
-        toast(`You left ${community.name}.`, 'success');
-      } else {
-        await apiRequest(`/communities/${community.slug}/join`, { method: 'POST' });
-        toast(`Welcome to ${community.name} ${community.iconEmoji || '🌸'}`, 'success');
-      }
-      const updated = await apiRequest<CommunitySummary[]>('/communities');
-      setCommunities(Array.isArray(updated) ? updated : []);
-      if (isAuthenticated) {
-        const mine = await apiRequest<CommunitySummary[]>('/communities?filter=mine');
-        setMyCommunities(Array.isArray(mine) ? mine : []);
-      }
+      await apiRequest(`/communities/${community.slug}/join`, { method: 'POST' });
+      // Straight into the community, where the welcome shows
+      router.push(`/communities/${community.slug}?welcome=1`);
     } catch (err: any) {
-      toast(err.message || 'Could not update membership.', 'error');
-    }
-  };
-
-  const handleCreate = async () => {
-    if (name.trim().length < 3) {
-      toast('Give the community a name (3+ characters).', 'error');
-      return;
-    }
-    setCreating(true);
-    try {
-      const created = await apiRequest<CommunitySummary>('/communities', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: name.trim(),
-          description: description.trim() || undefined,
-          guidelines: guidelines.trim() || undefined,
-          iconEmoji: iconEmoji || undefined,
-        }),
-      });
-      toast('Community created 🌸', 'success');
-      setShowCreateModal(false);
-      setName('');
-      setDescription('');
-      setGuidelines('');
-      setIconEmoji('🌸');
-      if (created?.slug) {
-        router.push(`/communities/${created.slug}`);
-      } else {
-        const res = await apiRequest<CommunitySummary[]>('/communities');
-        setCommunities(Array.isArray(res) ? res : []);
-      }
-    } catch (err: any) {
-      toast(err.message || 'Could not create the community.', 'error');
+      setJoined(community.slug, false);
+      toast(err.message || 'Could not join right now.', 'error');
     } finally {
-      setCreating(false);
+      setBusySlug(null);
     }
   };
 
-  const openCreate = () => {
+  const confirmLeave = async () => {
+    if (!leaving) return;
+    const community = leaving;
+    setLeaving(null);
+    setBusySlug(community.slug);
+    setJoined(community.slug, false);
+    try {
+      await apiRequest(`/communities/${community.slug}/leave`, { method: 'POST' });
+      showNotice(`You left ${community.name}.`);
+    } catch (err: any) {
+      setJoined(community.slug, true);
+      toast(err.message || 'Could not leave right now.', 'error');
+    } finally {
+      setBusySlug(null);
+    }
+  };
+
+  const handleHide = async (community: CommunitySummary) => {
     if (!isAuthenticated) {
       openAuthModal('register');
       return;
     }
-    setShowCreateModal(true);
+    // Fade the row out softly, then take it off the list
+    setFadingSlugs((prev) => [...prev, community.slug]);
+    showNotice("Got it. We won't show this one.");
+    setTimeout(() => {
+      setCommunities((prev) => prev.filter((c) => c.slug !== community.slug));
+      setFadingSlugs((prev) => prev.filter((s) => s !== community.slug));
+    }, 400);
+    try {
+      await apiRequest(`/communities/${community.slug}/hide`, { method: 'POST' });
+    } catch {
+      // It stays hidden for this visit; it may come back next time
+    }
   };
 
-  const list = activeTab === 'mine' ? myCommunities : communities;
+  const list = activeTab === 'mine' ? communities.filter((c) => c.isJoined) : communities;
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex">
+    <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
       <AuthModal />
       <AppSidebar />
 
       <div className="w-full max-w-2xl mx-auto lg:mx-0 lg:flex-1 bg-white min-h-screen lg:border-x border-[#EBE5DF] flex flex-col shadow-sm pb-24">
-        {/* Top header */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <Link
-              href="/"
-              className="p-1.5 text-stone-600 hover:text-[#5B103F] rounded-full hover:bg-stone-100 transition-colors lg:hidden"
-              aria-label="Back to home"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <div className="lg:hidden">
-              <BrandLogo variant="header" />
-            </div>
-            <span className="hidden lg:flex items-center space-x-1.5 text-[#5B103F] font-serif text-sm font-bold">
-              <UsersIcon className="w-4 h-4" />
-              Communities
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="flex items-center space-x-1 px-3.5 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-xs font-bold shadow-sm transition-colors"
+        {/* Header */}
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center space-x-3">
+          <Link
+            href="/"
+            className="p-1.5 text-stone-600 hover:text-[#5B103F] rounded-full hover:bg-stone-100 transition-colors"
+            aria-label="Back to home"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create</span>
-          </button>
+            <ArrowLeft className="w-5 h-5" />
+          </Link>
+          <h1 className="font-sans font-bold text-lg text-[#1A1A1A]">Communities</h1>
         </header>
 
-        {/* Heading */}
-        <div className="px-5 pt-4">
-          <h1 className="font-sans font-bold text-2xl sm:text-3xl text-[#1A1A1A] tracking-tight">
-            Communities
-          </h1>
-          <p className="text-xs text-stone-500 pt-1">
-            Spaces where real conversations live — created and led by sisters themselves.
-          </p>
-        </div>
-
         {/* Tabs */}
-        <div className="flex mt-3 border-b border-[#EBE5DF]">
+        <div className="flex border-b border-[#EBE5DF]">
           {([
-            { id: 'discover', label: 'Discover' },
-            { id: 'mine', label: `My communities${isAuthenticated ? '' : ''}` },
+            { id: 'all', label: 'All communities' },
+            { id: 'mine', label: 'My Communities' },
           ] as const).map((t) => (
             <button
               key={t.id}
+              type="button"
               onClick={() => setActiveTab(t.id)}
-              className={`flex-1 py-3 text-center text-xs font-bold transition-colors relative ${
-                activeTab === t.id ? 'text-[#2C2623]' : 'text-stone-400 hover:text-stone-600'
+              className={`flex-1 py-3 text-center text-sm transition-colors relative ${
+                activeTab === t.id ? 'font-bold text-[#2C2623]' : 'text-stone-400 hover:text-stone-600'
               }`}
             >
-              {t.id === 'mine' ? `My communities (${myCommunities.length})` : t.label}
+              {t.label}
               {activeTab === t.id && (
                 <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-16 h-1 rounded-full bg-[#FE6CC5]" />
               )}
@@ -193,179 +167,145 @@ export default function CommunitiesPage() {
           ))}
         </div>
 
-        {/* List */}
-        <div className="divide-y divide-[#F7F4F0]">
-          {loading ? (
-            <div className="py-16 text-center text-xs text-stone-400">Gathering communities…</div>
-          ) : list.length === 0 ? (
-            <div className="py-16 px-6 text-center space-y-3">
-              <p className="text-base">🌷</p>
-              <h3 className="font-serif text-sm font-bold text-[#2C2623]">
-                {activeTab === 'mine' ? 'You have not joined a community yet' : 'No communities yet'}
-              </h3>
-              <p className="text-xs text-stone-500 max-w-xs mx-auto leading-relaxed">
-                {activeTab === 'mine'
-                  ? 'Join one below, or be the first to create a space of your own.'
-                  : 'Be the first — create a corner for the conversations you wish existed.'}
-              </p>
-              <button
-                type="button"
-                onClick={openCreate}
-                className="mt-1 px-5 py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white font-semibold text-xs transition-colors shadow-sm"
-              >
-                Create a community
-              </button>
-            </div>
-          ) : (
-            list.map((c) => (
-              <div key={c.id} className="px-4 py-3.5 hover:bg-[#FAF7F5] transition-colors">
-                <div className="flex items-start space-x-3">
-                  <div
-                    className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0"
-                    style={{ backgroundColor: `${c.bannerColor || '#FE6CC5'}22`, border: `1px solid ${c.bannerColor || '#FE6CC5'}55` }}
-                  >
-                    {c.iconEmoji || '🌸'}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <Link
-                      href={`/communities/${c.slug}`}
-                      className="text-sm font-bold text-[#2C2623] hover:underline"
-                    >
-                      {c.name}
-                    </Link>
-                    <p className="text-[11px] text-stone-400">
-                      {c.memberCount} members · {c.postsCount} posts · by @{c.creator?.username || 'sister'}
-                    </p>
-                    {c.description && (
-                      <p className="text-xs text-stone-600 pt-1 line-clamp-2 leading-relaxed">
-                        {c.description}
-                      </p>
-                    )}
-                  </div>
-                  {c.isOwner ? (
-                    <span className="px-3 py-1.5 rounded-full border border-[#FCE7F3] bg-[#FFF0F7] text-[#5B103F] text-[11px] font-bold shrink-0">
-                      Owner
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleJoinToggle(c)}
-                      className={`px-4 py-1.5 rounded-full text-[11px] font-bold shrink-0 transition-colors ${
-                        c.isJoined
-                          ? 'border border-[#EBE5DF] bg-white text-[#2C2623] hover:border-rose-300 hover:text-rose-600'
-                          : 'bg-[#2C2623] hover:bg-[#5B103F] text-white'
-                      }`}
-                    >
-                      {c.isJoined ? 'Joined' : 'Join'}
-                    </button>
+        {/* The list */}
+        {loading ? (
+          <div className="py-16 text-center text-xs text-stone-400">Gathering communities…</div>
+        ) : list.length === 0 ? (
+          <div className="py-16 px-8 text-center space-y-2">
+            <p className="text-2xl">✨</p>
+            <p className="text-sm text-stone-600 leading-relaxed max-w-xs mx-auto">
+              {activeTab === 'mine'
+                ? "You haven't joined any communities yet. Start with one that feels like you."
+                : "You've hidden every community. Check back soon for new ones."}
+            </p>
+          </div>
+        ) : (
+          <ul>
+            {list.map((c, index) => {
+              const showSection = Boolean(c.section) && c.section !== list[index - 1]?.section;
+              const fading = fadingSlugs.includes(c.slug);
+              return (
+                <React.Fragment key={c.slug}>
+                  {showSection && (
+                    <li className="px-5 pt-6 pb-2 text-xs font-bold uppercase tracking-wide text-[#C2185B] border-t border-[#F0ECE7]">
+                      {c.section}
+                    </li>
                   )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+                  <li
+                    className={`flex items-center gap-4 px-5 py-4 border-b border-[#F3EFEA] transition-all duration-300 ${
+                      fading ? 'opacity-0 -translate-x-2' : 'opacity-100'
+                    }`}
+                  >
+                    {/* Tapping the picture or name opens the community */}
+                    <Link href={`/communities/${c.slug}`} className="flex flex-1 min-w-0 items-center gap-4">
+                      {/* Round picture on a soft circle in the community's colour */}
+                      <div
+                        className="w-14 h-14 rounded-full flex items-center justify-center text-2xl shrink-0"
+                        style={{ backgroundColor: c.bannerColor || '#FCE4EF' }}
+                        aria-hidden="true"
+                      >
+                        {c.iconEmoji || '💬'}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-[#2C2623] leading-snug">{c.name}</p>
+                        {c.description && (
+                          <p className="text-xs text-stone-400 leading-snug pt-0.5">{c.description}</p>
+                        )}
+                      </div>
+                    </Link>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {c.isJoined ? (
+                        <button
+                          type="button"
+                          disabled={busySlug === c.slug}
+                          onClick={() => setLeaving(c)}
+                          className="flex items-center gap-1 px-4 py-1.5 rounded-full border border-[#FE6CC5] bg-white text-[#E0399B] text-xs font-bold transition-colors disabled:opacity-60"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Joined</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busySlug === c.slug}
+                          onClick={() => handleJoin(c)}
+                          className="px-5 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-xs font-bold transition-colors disabled:opacity-60"
+                        >
+                          Join
+                        </button>
+                      )}
+                      {activeTab === 'all' && (
+                        <button
+                          type="button"
+                          onClick={() => handleHide(c)}
+                          className="p-1.5 text-stone-300 hover:text-stone-500 rounded-full transition-colors"
+                          aria-label={`Hide ${c.name}`}
+                          title="Hide"
+                        >
+                          <EyeOff className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                </React.Fragment>
+              );
+            })}
+          </ul>
+        )}
       </div>
 
-      <AppRightRail />
-
-      {/* Create community modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col max-h-[85vh] overflow-hidden animate-in fade-in duration-150">
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-[#F0ECE7]">
-              <div>
-                <h3 className="font-bold text-sm text-[#2C2623]">Create a community</h3>
-                <p className="text-[10px] text-stone-400">Set the tone — sisters join when they agree to your guidelines.</p>
-              </div>
+      {/* Leave: "Stay" or "Leave" */}
+      {leaving && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+          onClick={() => setLeaving(null)}
+        >
+          <div
+            className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-center space-y-1.5">
+              <p className="text-base font-bold text-[#2C2623]">Leave {leaving.name}?</p>
+              <p className="text-xs text-stone-500">
+                You can join again anytime.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="text-stone-400 hover:text-stone-700 p-1"
+                onClick={() => setLeaving(null)}
+                className="py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-sm font-bold transition-colors"
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-[#2C2623] mb-1">Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={60}
-                  placeholder="e.g. The 1% Engineers"
-                  className="w-full px-3.5 py-2.5 bg-[#FAF7F5] rounded-xl text-xs border border-[#EBE5DF] focus:outline-none focus:border-[#FE6CC5]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#2C2623] mb-1">
-                  Description <span className="text-stone-400 font-normal">(optional)</span>
-                </label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  maxLength={280}
-                  rows={2}
-                  placeholder="What makes this space special?"
-                  className="w-full px-3.5 py-2.5 bg-[#FAF7F5] rounded-xl text-xs border border-[#EBE5DF] focus:outline-none focus:border-[#FE6CC5] resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#2C2623] mb-1">
-                  House guidelines <span className="text-stone-400 font-normal">(shown before joining)</span>
-                </label>
-                <textarea
-                  value={guidelines}
-                  onChange={(e) => setGuidelines(e.target.value)}
-                  maxLength={2000}
-                  rows={4}
-                  placeholder={'Be kind and keep it honest.\nNo medical advice — share experiences, not prescriptions.'}
-                  className="w-full px-3.5 py-2.5 bg-[#FAF7F5] rounded-xl text-xs border border-[#EBE5DF] focus:outline-none focus:border-[#FE6CC5] resize-none leading-relaxed"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#2C2623] mb-1">Pick an emoji</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {EMOJI_CHOICES.map((e) => (
-                    <button
-                      key={e}
-                      type="button"
-                      onClick={() => setIconEmoji(e)}
-                      className={`w-8 h-8 rounded-full text-base flex items-center justify-center transition-colors ${
-                        iconEmoji === e ? 'bg-[#FFF0F7] ring-2 ring-[#FE6CC5]' : 'hover:bg-[#FAF5F0]'
-                      }`}
-                    >
-                      {e}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="px-4 py-3 border-t border-[#F0ECE7] flex justify-end space-x-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="px-4 py-2 rounded-full border border-[#EBE5DF] text-stone-600 text-xs font-bold hover:bg-[#FAF7F5] transition-colors"
-              >
-                Cancel
+                Stay
               </button>
               <button
                 type="button"
-                onClick={handleCreate}
-                disabled={creating}
-                className="px-5 py-2 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50"
+                onClick={confirmLeave}
+                className="py-2.5 rounded-full border border-[#EBE5DF] bg-white text-stone-600 text-sm font-bold hover:bg-[#FAF7F5] transition-colors"
               >
-                {creating ? 'Creating…' : 'Create community 🌸'}
+                Leave
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Small message that slides up from the bottom */}
+      <div
+        className={`fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-8 z-50 transition-all duration-300 pointer-events-none ${
+          noticeVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+        }`}
+        role="status"
+        aria-live="polite"
+      >
+        {notice && (
+          <div className="px-4 py-2.5 rounded-full bg-[#2C2623] text-white text-xs font-semibold shadow-lg whitespace-nowrap">
+            {notice}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

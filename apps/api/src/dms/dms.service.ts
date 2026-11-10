@@ -1,15 +1,89 @@
 import {
   Injectable,
+  Logger,
+  OnModuleInit,
   NotFoundException,
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SendMessageDto } from './dto/send-message.dto';
+import { SafetyService } from '../safety/safety.service';
+import { LinkSafetyService } from '../safety/link-safety.service';
 
 @Injectable()
-export class DmsService {
-  constructor(private readonly prisma: PrismaService) {}
+export class DmsService implements OnModuleInit {
+  private readonly logger = new Logger(DmsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly safety: SafetyService,
+    private readonly links: LinkSafetyService,
+  ) {}
+
+  /**
+   * Connect requests were replaced by follow requests. Any request still waiting
+   * becomes a follow request, so it shows up in Requests with Accept / Not now.
+   * Safe to run on every start.
+   */
+  async onModuleInit() {
+    try {
+      const waiting = await this.prisma.conversation.findMany({
+        where: { status: 'pending', requestedById: { not: null } },
+        select: { id: true, requestedById: true, participants: { select: { userId: true } } },
+      });
+      let moved = 0;
+      for (const c of waiting) {
+        const from = c.requestedById!;
+        const to = c.participants.find((p) => p.userId !== from)?.userId;
+        if (!to) continue;
+        const key = { followerId_followingId: { followerId: from, followingId: to } };
+        const follow = await this.prisma.follow.findUnique({ where: key });
+        if (!follow) {
+          await this.prisma.follow.create({ data: { followerId: from, followingId: to, status: 'pending' } });
+          await this.prisma.notification.create({
+            data: { recipientId: to, actorId: from, eventType: 'follow_request', entityType: 'user', entityId: from },
+          });
+          moved++;
+        } else if (follow.status === 'accepted' && (await this.canMessage(from, to))) {
+          await this.prisma.conversation.update({ where: { id: c.id }, data: { status: 'accepted' } });
+        }
+        await this.prisma.notification.deleteMany({
+          where: { recipientId: to, actorId: from, eventType: 'connect_request' },
+        });
+      }
+      if (moved) this.logger.log(`Turned ${moved} connect request(s) into follow requests.`);
+    } catch (err) {
+      this.logger.error('Could not move old connect requests', err as any);
+    }
+  }
+
+  /** Both follow each other (she accepted), so they're connected. */
+  private async isConnected(a: string, b: string) {
+    const count = await this.prisma.follow.count({
+      where: {
+        status: 'accepted',
+        OR: [
+          { followerId: a, followingId: b },
+          { followerId: b, followingId: a },
+        ],
+      },
+    });
+    return count === 2;
+  }
+
+  /** Connected sisters can message; an open inbox (EVERYONE) takes anyone; CLOSED takes no one new. */
+  private async canMessage(senderId: string, recipientId: string) {
+    if (await this.safety.isBlockedEitherWay(senderId, recipientId)) return false;
+    const profile = await this.prisma.profile.findUnique({
+      where: { userId: recipientId },
+      select: { dmPrivacy: true },
+    });
+    const privacy = profile?.dmPrivacy || 'MUTUAL_FOLLOWS';
+    if (privacy === 'CLOSED') return false;
+    if (privacy === 'EVERYONE') return true;
+    return this.isConnected(senderId, recipientId);
+  }
 
   async getOrCreateConversation(userId: string, recipientId: string) {
     if (userId === recipientId) {
@@ -25,38 +99,18 @@ export class DmsService {
       throw new NotFoundException('Sister not found.');
     }
 
-    // 1. Respect the recipient's DM privacy:
-    //    CLOSED stays closed, MUTUAL_FOLLOWS/EVERYONE flow through the request
-    //    gate decided below (eventually resolved automatically when appropriate).
-    const privacy = recipient.profile?.dmPrivacy || 'MUTUAL_FOLLOWS';
-    if (privacy === 'CLOSED') {
-      throw new ForbiddenException(
-        "This sister's inbox is currently closed for rest and quiet.",
-      );
+    if (await this.safety.isBlockedEitherWay(userId, recipientId)) {
+      throw new ForbiddenException("You can't message this account.");
     }
+    const isMutual = await this.isConnected(userId, recipientId);
+    const allowed = await this.canMessage(userId, recipientId);
+    const name = recipient.profile?.displayName || 'this sister';
 
-    const [userFollowsRecipient, recipientFollowsUser] = await Promise.all([
-      this.prisma.follow.findUnique({
-        where: {
-          followerId_followingId: {
-            followerId: userId,
-            followingId: recipientId,
-          },
-        },
-      }),
-      this.prisma.follow.findUnique({
-        where: {
-          followerId_followingId: {
-            followerId: recipientId,
-            followingId: userId,
-          },
-        },
-      }),
-    ]);
+    const include = {
+      participants: { include: { user: { include: { profile: true } } } },
+      messages: { take: 1, orderBy: { createdAt: 'desc' as const } },
+    };
 
-    const isMutual = !!userFollowsRecipient && !!recipientFollowsUser;
-
-    // 2. Check if a conversation between these two already exists
     const existing = await this.prisma.conversation.findFirst({
       where: {
         AND: [
@@ -64,51 +118,40 @@ export class DmsService {
           { participants: { some: { userId: recipientId } } },
         ],
       },
-      include: {
-        participants: {
-          include: {
-            user: {
-              include: { profile: true },
-            },
-          },
-        },
-        messages: {
-          take: 1,
-          orderBy: { createdAt: 'desc' },
-        },
-      },
+      include,
     });
 
     if (existing) {
-      return this.formatConversation(existing, userId, isMutual);
+      if (existing.status === 'accepted') {
+        return this.formatConversation(existing, userId, isMutual);
+      }
+      if (!allowed) {
+        throw new ForbiddenException(`Follow ${name} first. Once she accepts, you can message each other.`);
+      }
+      // They've connected since this chat was closed: open it again
+      const reopened = await this.prisma.conversation.update({
+        where: { id: existing.id },
+        data: { status: 'accepted', declinedAt: null },
+        include,
+      });
+      return this.formatConversation(reopened, userId, isMutual);
     }
 
-    // 3. Decide the request flow:
-    //    - OPEN inbox (EVERYONE): conversation starts live immediately.
-    //    - MUTUAL_FOLLOWS + already mutual: starts live immediately.
-    //    - MUTUAL_FOLLOWS without a mutual: starts as a pending request the
-    //      recipient must accept before she can read/reply (Instagram style).
-    const startsAccepted = privacy === 'EVERYONE' || isMutual;
+    if (!allowed) {
+      if (recipient.profile?.dmPrivacy === 'CLOSED') {
+        throw new ForbiddenException("This sister's inbox is currently closed for rest and quiet.");
+      }
+      throw new ForbiddenException(`Follow ${name} first. Once she accepts, you can message each other.`);
+    }
 
-    // 4. Create fresh conversation
     const newConv = await this.prisma.conversation.create({
       data: {
-        status: startsAccepted ? 'accepted' : 'pending',
-        requestedById: startsAccepted ? null : userId,
+        status: 'accepted',
         participants: {
           create: [{ userId }, { userId: recipientId }],
         },
       },
-      include: {
-        participants: {
-          include: {
-            user: {
-              include: { profile: true },
-            },
-          },
-        },
-        messages: true,
-      },
+      include,
     });
 
     return this.formatConversation(newConv, userId, isMutual);
@@ -117,7 +160,7 @@ export class DmsService {
   async getConversations(userId: string) {
     const conversations = await this.prisma.conversation.findMany({
       where: {
-        status: { not: 'declined' },
+        status: 'accepted',
         participants: {
           some: { userId },
         },
@@ -138,42 +181,12 @@ export class DmsService {
       },
     });
 
+    // Chats with people she blocked (or who blocked her) are hidden
+    const blocked = new Set(await this.safety.blockedUserIds(userId));
     return Promise.all(
-      conversations.map((c) => this.formatConversation(c, userId)),
-    );
-  }
-
-  /**
-   * Incoming message requests: conversations where I am the recipient and
-   * have not accepted yet (requestedBy someone else, IG-style).
-   */
-  async getMessageRequests(userId: string) {
-    const conversations = await this.prisma.conversation.findMany({
-      where: {
-        status: 'pending',
-        requestedById: { not: userId },
-        participants: {
-          some: { userId },
-        },
-      },
-      orderBy: { lastMessageAt: 'desc' },
-      include: {
-        participants: {
-          include: {
-            user: {
-              include: { profile: true },
-            },
-          },
-        },
-        messages: {
-          take: 1,
-          orderBy: { createdAt: 'desc' },
-        },
-      },
-    });
-
-    return Promise.all(
-      conversations.map((c) => this.formatConversation(c, userId)),
+      conversations
+        .filter((c) => !c.participants.some((p: any) => blocked.has(p.userId)))
+        .map((c) => this.formatConversation(c, userId)),
     );
   }
 
@@ -198,42 +211,6 @@ export class DmsService {
       return null;
     }
     return conversation;
-  }
-
-  /** Recipient accepts the DM request — the conversation becomes live. */
-  async acceptMessageRequest(conversationId: string, userId: string) {
-    const conversation = await this.getConversationForUser(conversationId, userId);
-    if (!conversation) {
-      throw new NotFoundException('Conversation not found.');
-    }
-    if (conversation.requestedById === userId) {
-      throw new BadRequestException('You cannot accept your own request.');
-    }
-    if (conversation.status === 'pending') {
-      await this.prisma.conversation.update({
-        where: { id: conversationId },
-        data: { status: 'accepted' },
-      });
-    }
-    return { message: 'Request accepted — you can chat now 🌸', conversationId };
-  }
-
-  /** Recipient declines the request — hidden from both sides permanently. */
-  async declineMessageRequest(conversationId: string, userId: string) {
-    const conversation = await this.getConversationForUser(conversationId, userId);
-    if (!conversation) {
-      throw new NotFoundException('Conversation not found.');
-    }
-    if (conversation.requestedById === userId) {
-      throw new BadRequestException('You cannot decline your own request.');
-    }
-    if (conversation.status !== 'declined') {
-      await this.prisma.conversation.update({
-        where: { id: conversationId },
-        data: { status: 'declined', declinedAt: new Date() },
-      });
-    }
-    return { message: 'Request declined.', conversationId };
   }
 
   async getConversationMessages(conversationId: string, userId: string) {
@@ -279,25 +256,7 @@ export class DmsService {
 
     let isMutual = false;
     if (otherUser) {
-      const [f1, f2] = await Promise.all([
-        this.prisma.follow.findUnique({
-          where: {
-            followerId_followingId: {
-              followerId: userId,
-              followingId: otherUser.id,
-            },
-          },
-        }),
-        this.prisma.follow.findUnique({
-          where: {
-            followerId_followingId: {
-              followerId: otherUser.id,
-              followingId: userId,
-            },
-          },
-        }),
-      ]);
-      isMutual = !!f1 && !!f2;
+      isMutual = await this.isConnected(userId, otherUser.id);
     }
 
     const messages = await this.prisma.message.findMany({
@@ -344,18 +303,15 @@ export class DmsService {
       throw new ForbiddenException('You cannot send messages to this conversation.');
     }
 
-    // Request-flow gate: while pending, only the requester may keep talking;
-    // the recipient must accept the request before she can reply.
-    if (conversation.status === 'declined') {
-      throw new ForbiddenException('This conversation was declined and is closed.');
+    const otherId = conversation.participants.find((p) => p.userId !== senderId)?.userId;
+    if (await this.safety.isBlockedEitherWay(senderId, otherId)) {
+      throw new ForbiddenException("You can't message this account.");
     }
-    if (
-      conversation.status === 'pending' &&
-      conversation.requestedById !== senderId
-    ) {
-      throw new ForbiddenException(
-        'Accept the message request before you can continue this conversation.',
-      );
+    await this.links.assertSafe(dto.content, senderId, 'message');
+
+    // Only open chats take new messages
+    if (conversation.status !== 'accepted') {
+      throw new ForbiddenException('Follow her first. Once she accepts, you can message each other.');
     }
 
     const [message] = await this.prisma.$transaction([
@@ -364,7 +320,8 @@ export class DmsService {
           conversationId,
           senderId,
           content: dto.content,
-          mediaUrl: dto.mediaUrl || null,
+          // Text-only messaging: voice notes and other attachments were removed
+          mediaUrl: null,
         },
         include: {
           sender: {
@@ -408,25 +365,7 @@ export class DmsService {
 
     let isMutual = knownMutual;
     if (isMutual === undefined && otherUser) {
-      const [f1, f2] = await Promise.all([
-        this.prisma.follow.findUnique({
-          where: {
-            followerId_followingId: {
-              followerId: currentUserId,
-              followingId: otherUser.id,
-            },
-          },
-        }),
-        this.prisma.follow.findUnique({
-          where: {
-            followerId_followingId: {
-              followerId: otherUser.id,
-              followingId: currentUserId,
-            },
-          },
-        }),
-      ]);
-      isMutual = !!f1 && !!f2;
+      isMutual = await this.isConnected(currentUserId, otherUser.id);
     }
 
     const lastMessage = conv.messages && conv.messages.length > 0 ? conv.messages[0] : null;

@@ -1,18 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ChevronLeft,
   ChevronRight,
-  Download,
   Bell,
   Check,
   Shield,
   Heart,
-  HelpCircle
+  HelpCircle,
+  Smartphone
 } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
+import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
+import { AccountRow, DeleteAccountSheet } from './AccountSettings';
+import { BlockedAccountsRow } from './BlockedAccounts';
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
@@ -26,6 +29,9 @@ export function AccountSettingsModal({
   onSignOut
 }: AccountSettingsModalProps) {
   const [quietHours, setQuietHours] = useState(true);
+  // Checked after load, so the server and phone agree on the first render
+  const [installed, setInstalled] = useState(false);
+  useEffect(() => setInstalled(isInstalled()), []);
   const [bundleAlerts, setBundleAlerts] = useState(true);
   const [soundsVibration, setSoundsVibration] = useState(true);
 
@@ -33,28 +39,10 @@ export function AccountSettingsModal({
   const [showActivity, setShowActivity] = useState(true);
   const [postAnonymously, setPostAnonymously] = useState(true);
 
-  const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [showHelplines, setShowHelplines] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!isOpen) return null;
-
-  const handleDownload = () => {
-    const dummyData = {
-      exportDate: new Date().toISOString(),
-      platform: 'Ease & Bloom',
-      version: 'v2.4',
-      message: 'Your personal community archive. All sensitive notes remain encrypted.',
-    };
-    const blob = new Blob([JSON.stringify(dummyData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ease-and-bloom-data-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setDownloadSuccess(true);
-    setTimeout(() => setDownloadSuccess(false), 3000);
-  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
@@ -87,6 +75,9 @@ export function AccountSettingsModal({
 
         {/* Content Body */}
         <div className="p-4 space-y-4 overflow-y-auto max-h-[calc(100vh-120px)] sm:max-h-[80vh]">
+          {/* Account: one row that opens email and password */}
+          <AccountRow />
+
           {/* Notifications Card */}
           <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-4 shadow-sm">
             <div>
@@ -251,6 +242,11 @@ export function AccountSettingsModal({
                   />
                 </button>
               </div>
+
+              {/* Blocked and muted accounts */}
+              <div className="pt-1 border-t border-[#F0ECE7]">
+                <BlockedAccountsRow />
+              </div>
             </div>
           </div>
 
@@ -300,24 +296,43 @@ export function AccountSettingsModal({
                 </div>
               )}
 
-              {/* Download your data */}
-              <div className="pt-3 flex items-center justify-between">
-                <div className="pr-3">
-                  <p className="text-xs font-semibold text-[#2C2623]">Download your data</p>
-                  <p className="text-[11px] text-stone-500">
-                    Get a copy of everything you&apos;ve shared with us.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#FFF0F7] hover:bg-[#FCE7F3] text-[#5B103F] text-xs font-semibold rounded-full border border-[#FCE7F3] transition-colors shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#5B103F]" />
-                  <span>{downloadSuccess ? 'Downloaded!' : 'Download'}</span>
-                </button>
-              </div>
             </div>
+          </div>
+
+          {/* App Card */}
+          <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-3 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-[#2C2623]">App</h2>
+              <p className="text-xs text-stone-500">Keep Ease &amp; Bloom one tap away</p>
+            </div>
+
+            {installed ? (
+              <div className="flex items-center gap-3 pt-1">
+                <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] shrink-0">
+                  <Check className="w-4 h-4" />
+                </div>
+                <p className="text-xs font-semibold text-[#2C2623]">Ease &amp; Bloom is on your home screen</p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => showInstallInstructions()}
+                className="w-full pt-1 flex items-center justify-between text-left group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] shrink-0">
+                    <Smartphone className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-[#2C2623] group-hover:text-[#FE6CC5] transition-colors">
+                      Add to Home Screen
+                    </p>
+                    <p className="text-[11px] text-stone-500">Open it like an app on your iPhone or Android</p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FE6CC5] transition-colors shrink-0" />
+              </button>
+            )}
           </div>
 
           {/* About Card */}
@@ -396,18 +411,15 @@ export function AccountSettingsModal({
                 Need to step away?{' '}
                 <button
                   type="button"
-                  onClick={() => {
-                    if (confirm('Are you sure you want to delete your account? All your posts, profile, and data will be permanently wiped.')) {
-                      onSignOut?.();
-                      onClose();
-                    }
-                  }}
+                  onClick={() => setConfirmDelete(true)}
                   className="underline text-stone-700 hover:text-rose-600 font-medium"
                 >
                   Delete my account
                 </button>
               </p>
             </div>
+
+            {confirmDelete && <DeleteAccountSheet onClose={() => setConfirmDelete(false)} />}
 
             <p className="text-[11px] text-stone-400">
               Ease &amp; Bloom v2.4 · No ads · Your data stays encrypted

@@ -9,14 +9,8 @@ import {
   Send,
   MoreHorizontal,
   Smile,
-  Mic,
-  Square,
-  Play,
-  Pause,
-  Trash2,
   CheckCheck,
   User,
-  ShieldCheck,
   MessageCircle,
   Plus,
   X
@@ -25,15 +19,10 @@ import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../../components/ui/Toast';
 import { BrandLogo } from '../../components/brand/BrandLogo';
-import { uploadMediaAsset } from '../../lib/upload';
 import { EmojiPicker } from '../../components/ui/EmojiPicker';
+import { SuggestedSisters } from '../../components/dms/SuggestedSisters';
+import { ReportContentModal, BlockSisterModal } from '../../components/modals/SafetyModals';
 import { realtimeDm } from '../../lib/socket';
-import {
-  pickAudioMimeType,
-  buildRecordingBlob,
-  audioExtension,
-  isAudioMediaUrl,
-} from '../../lib/audio';
 import { timeAgo } from '../../lib/time';
 
 interface Participant {
@@ -48,8 +37,6 @@ interface MessageItem {
   id: string;
   senderId: string;
   content: string;
-  isAudio?: boolean;
-  audioUrl?: string;
   createdAt: string;
   isMine: boolean;
 }
@@ -63,12 +50,15 @@ interface ConversationItem {
   };
   unreadCount?: number;
   timeAgo?: string;
-  /** Message-request flow: pending = waiting on the recipient, accepted = live chat */
-  status?: 'accepted' | 'pending' | 'declined';
-  /** True when another sister sent ME this request (I must accept to chat) */
-  isPending?: boolean;
-  /** True when I sent the request and it still awaits acceptance */
-  isWaitingForAccept?: boolean;
+}
+
+/** A sister asking to follow me. Accepting connects us so we can message. */
+interface FollowRequest {
+  userId: string;
+  displayName: string;
+  username: string;
+  avatarUrl?: string | null;
+  requestedAt: string;
 }
 
 function MessagesContent() {
@@ -76,29 +66,21 @@ function MessagesContent() {
   const searchParams = useSearchParams();
   const { user, isAuthenticated, openAuthModal } = useAuthStore();
 
-  const [activeTab, setActiveTab] = useState<'all' | 'mutuals' | 'requests'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'requests'>(
+    searchParams.get('tab') === 'requests' ? 'requests' : 'all',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showNewMessageModal, setShowNewMessageModal] = useState(false);
-  const [mutualSisters, setMutualSisters] = useState<any[]>([]);
-  const [messageRequests, setMessageRequests] = useState<ConversationItem[]>([]);
+  const [followRequests, setFollowRequests] = useState<FollowRequest[]>([]);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [chatSafety, setChatSafety] = useState<'report' | 'block' | null>(null);
   const [actioningRequestId, setActioningRequestId] = useState<string | null>(null);
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
-
-  // Audio voice note recording
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
-  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const timerIntervalRef = useRef<any>(null);
-  const audioElementRef = useRef<HTMLAudioElement | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -127,8 +109,6 @@ function MessagesContent() {
         id: message.id,
         senderId: message.senderId,
         content: message.content,
-        isAudio: isAudioMediaUrl(message.mediaUrl),
-        audioUrl: message.mediaUrl || undefined,
         createdAt: new Date(message.createdAt).toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit',
@@ -142,9 +122,8 @@ function MessagesContent() {
       });
       setConversations((prev) => {
         if (!prev.some((c) => c.id === conversationId)) {
-          // Unknown conversation = a brand-new message request — refresh the list
+          // Unknown conversation = a new chat started by her — refresh the list
           loadConversations();
-          loadMessageRequests();
           return prev;
         }
         return prev.map((c) =>
@@ -167,64 +146,40 @@ function MessagesContent() {
     return () => realtimeDm.offNewMessage(handleIncoming);
   }, [isAuthenticated]);
 
-  const loadMessageRequests = async () => {
+  const loadFollowRequests = async () => {
     if (!isAuthenticated) return;
     try {
-      const data = await apiRequest<any[]>('/dms/requests');
-      if (Array.isArray(data)) {
-        setMessageRequests(
-          data.map((c) => ({
-            id: c.id,
-            otherParticipant: {
-              id: c.otherParticipant?.id || '',
-              displayName: c.otherParticipant?.displayName || 'Sister',
-              username: c.otherParticipant?.username || 'member',
-              avatarUrl: c.otherParticipant?.avatarUrl,
-              isMutual: c.otherParticipant?.isMutual ?? false,
-            },
-            lastMessage: c.lastMessage
-              ? {
-                  content: c.lastMessage.content,
-                  createdAt: timeAgo(c.lastMessage.createdAt),
-                }
-              : undefined,
-            unreadCount: (c.unreadCount || 0) > 0 ? 1 : 0,
-            timeAgo: c.lastMessageAt ? timeAgo(c.lastMessageAt) : undefined,
-            status: 'pending' as const,
-            isPending: true,
-            isWaitingForAccept: false,
-          })),
-        );
-      }
+      const data = await apiRequest<FollowRequest[]>('/users/follow-requests');
+      setFollowRequests(Array.isArray(data) ? data : []);
     } catch {
-      setMessageRequests([]);
+      setFollowRequests([]);
     }
   };
 
-  const handleAcceptRequest = async (convId: string) => {
-    setActioningRequestId(convId);
+  /** Accept: we're connected, so open a chat with her straight away */
+  const handleAcceptRequest = async (req: FollowRequest) => {
+    setActioningRequestId(req.userId);
     try {
-      await apiRequest(`/dms/conversations/${convId}/accept`, { method: 'POST' });
-      setMessageRequests((prev) => prev.filter((r) => r.id !== convId));
-      await loadConversations();
-      setSelectedConvId(convId);
+      await apiRequest(`/users/${req.userId}/follow-request/accept`, { method: 'POST' });
+      setFollowRequests((prev) => prev.filter((r) => r.userId !== req.userId));
+      toast(`You and ${req.displayName} are connected`, 'success');
       setActiveTab('all');
-    } catch {
-      // keep the card so the sister can retry
+      await startConversationWith(req.userId);
+    } catch (err: any) {
+      toast(err.message || 'Could not accept right now.', 'error');
     } finally {
       setActioningRequestId(null);
     }
   };
 
-  const handleDeclineRequest = async (convId: string) => {
-    setActioningRequestId(convId);
+  /** Not now: the request closes quietly. She isn't told. */
+  const handleNotNow = async (req: FollowRequest) => {
+    setActioningRequestId(req.userId);
     try {
-      await apiRequest(`/dms/conversations/${convId}/decline`, { method: 'POST' });
-      setMessageRequests((prev) => prev.filter((r) => r.id !== convId));
-      await loadConversations();
-      if (selectedConvIdRef.current === convId) setSelectedConvId(null);
-    } catch {
-      // keep the card so the sister can retry
+      await apiRequest(`/users/${req.userId}/follow-request/decline`, { method: 'POST' });
+      setFollowRequests((prev) => prev.filter((r) => r.userId !== req.userId));
+    } catch (err: any) {
+      toast(err.message || 'Could not update right now.', 'error');
     } finally {
       setActioningRequestId(null);
     }
@@ -253,9 +208,6 @@ function MessagesContent() {
             : undefined,
           unreadCount: c.unreadCount || 0,
           timeAgo: c.lastMessageAt ? timeAgo(c.lastMessageAt) : undefined,
-          status: c.status || 'accepted',
-          isPending: Boolean(c.isPending),
-          isWaitingForAccept: Boolean(c.isWaitingForAccept),
         }));
         setConversations(mapped);
       }
@@ -275,8 +227,6 @@ function MessagesContent() {
           id: m.id,
           senderId: m.senderId,
           content: m.content,
-          isAudio: isAudioMediaUrl(m.mediaUrl),
-          audioUrl: m.mediaUrl || undefined,
           createdAt: new Date(m.createdAt).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -295,22 +245,10 @@ function MessagesContent() {
     }
   };
 
-  const loadMutualSisters = async () => {
-    try {
-      const data = await apiRequest<any[]>('/users/connections/mutuals');
-      if (Array.isArray(data)) {
-        setMutualSisters(data);
-      }
-    } catch {
-      setMutualSisters([]);
-    }
-  };
-
   useEffect(() => {
     if (isAuthenticated) {
       loadConversations();
-      loadMutualSisters();
-      loadMessageRequests();
+      loadFollowRequests();
     }
   }, [isAuthenticated]);
 
@@ -337,7 +275,11 @@ function MessagesContent() {
               loadConversations();
             }
           })
-          .catch(() => {});
+          .catch((err: any) => {
+            // Not connected yet: say why, and don't keep retrying
+            toast(err.message || 'Unable to open conversation.', 'error');
+            router.replace('/messages');
+          });
       }
     } else if (conversations.length > 0 && window.innerWidth >= 768 && !selectedConvId) {
       setSelectedConvId(conversations[0].id);
@@ -373,118 +315,16 @@ function MessagesContent() {
     }
   };
 
-  // Audio Recording Handlers — mime type picked from what this browser truly supports
-  const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioChunksRef.current = [];
-      const mimeType = pickAudioMimeType();
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        // Never force 'audio/webm' — iOS Safari records MP4/AAC and a mislabelled
-        // blob uploads unplayable for everyone (bug caught by client).
-        const audioBlob = buildRecordingBlob(audioChunksRef.current, recorder);
-        setRecordedAudioBlob(audioBlob);
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setAudioUrl(reader.result as string);
-        };
-        reader.readAsDataURL(audioBlob);
-        stream.getTracks().forEach((track) => track.stop());
-      };
-
-      recorder.start();
-      setIsRecording(true);
-      setRecordingSeconds(0);
-      timerIntervalRef.current = setInterval(() => {
-        setRecordingSeconds((prev) => prev + 1);
-      }, 1000);
-    } catch (err) {
-      toast('Microphone access is required for voice messages.', 'error');
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-    }
-  };
-
-  const playVoiceNote = (id: string, url: string) => {
-    if (audioElementRef.current) {
-      audioElementRef.current.pause();
-    }
-    if (playingAudioId === id) {
-      setPlayingAudioId(null);
-      return;
-    }
-    const audio = new Audio(url);
-    audioElementRef.current = audio;
-    audio.onended = () => setPlayingAudioId(null);
-    audio.play();
-    setPlayingAudioId(id);
-  };
-
   const handleSendMessage = async () => {
-    if (!messageText.trim() && !audioUrl && !recordedAudioBlob) return;
-    if (!selectedConvId) return;
-    // Request flow: I can't talk in a pending conversation I did *not* create,
-    // and my own outbound request stays restricted until accepted.
-    const currentConv = conversations.find((c) => c.id === selectedConvId);
-    if (currentConv?.isPending || currentConv?.status === 'declined') {
-      toast('Accept the message request before replying 🌸', 'error');
-      return;
-    }
-
+    const text = messageText.trim();
+    if (!text || !selectedConvId) return;
     setSending(true);
-    let finalAudioUrl: string | undefined = audioUrl || undefined;
-    let audioFileExtension: string | null = null;
-    if (recordedAudioBlob) {
-      audioFileExtension = audioExtension(recordedAudioBlob.type);
-      try {
-        finalAudioUrl = await uploadMediaAsset(
-          recordedAudioBlob,
-          'audio',
-          `voice-note-${Date.now()}.${audioFileExtension}`,
-        );
-      } catch (e) {
-        console.warn('Audio upload fallback', e);
-      }
-    }
-    const mediaUrlForPayload = finalAudioUrl?.startsWith('data:') ? undefined : finalAudioUrl;
-    if (finalAudioUrl?.startsWith('data:')) {
-      toast('Voice note is too large to send right now. Please try a shorter recording.', 'error');
-      setSending(false);
-      return;
-    }
-
     try {
-      const payload: any = {
-        content: messageText.trim() || (finalAudioUrl ? '🎙️ Voice note' : '🌸'),
-      };
-      if (mediaUrlForPayload) {
-        payload.mediaUrl = mediaUrlForPayload;
-      }
-
       const appendMessage = (res: any) => {
         const newMsg: MessageItem = {
           id: res?.id || `msg-${Date.now()}`,
           senderId: user?.id || 'me',
-          content: res?.content || payload.content,
-          isAudio: isAudioMediaUrl(mediaUrlForPayload),
-          audioUrl: mediaUrlForPayload,
+          content: res?.content || text,
           createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           isMine: true,
         };
@@ -498,10 +338,7 @@ function MessagesContent() {
             c.id === selectedConvId
               ? {
                   ...c,
-                  lastMessage: {
-                    content: newMsg.content,
-                    createdAt: 'Just now',
-                  },
+                  lastMessage: { content: newMsg.content, createdAt: 'Just now' },
                   timeAgo: 'Just now',
                 }
               : c
@@ -510,52 +347,42 @@ function MessagesContent() {
       };
 
       // Prefer the realtime path (persists server-side and reaches other devices instantly)
-      const viaSocket = await realtimeDm.send(selectedConvId, payload.content, mediaUrlForPayload);
+      const viaSocket = await realtimeDm.send(selectedConvId, text);
       if (viaSocket) {
         appendMessage(viaSocket);
       } else {
         const res = await apiRequest<any>(`/dms/conversations/${selectedConvId}/messages`, {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ content: text }),
         });
         appendMessage(res);
       }
+      setMessageText('');
     } catch (err: any) {
       toast(err.message || 'Failed to send message', 'error');
     } finally {
       setSending(false);
-      setMessageText('');
-      setAudioUrl(null);
-      setRecordedAudioBlob(null);
     }
   };
 
-  const filteredConversations =
-    activeTab === 'requests'
-      ? messageRequests.filter((c) => {
-          if (!searchQuery.trim()) return true;
-          const q = searchQuery.toLowerCase();
-          return (
-            c.otherParticipant.displayName.toLowerCase().includes(q) ||
-            c.otherParticipant.username.toLowerCase().includes(q)
-          );
-        })
-      : conversations.filter((c) => {
-          if (activeTab === 'mutuals' && !c.otherParticipant.isMutual) return false;
-          if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase();
-            return (
-              c.otherParticipant.displayName.toLowerCase().includes(q) ||
-              c.otherParticipant.username.toLowerCase().includes(q)
-            );
-          }
-          return true;
-        });
+  const matches = (name: string, handle: string) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return name.toLowerCase().includes(q) || handle.toLowerCase().includes(q);
+  };
+  const filteredConversations = conversations.filter((c) =>
+    matches(c.otherParticipant.displayName, c.otherParticipant.username),
+  );
+  const filteredRequests = followRequests.filter((r) => matches(r.displayName, r.username));
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
+      {/* Top Header — hidden on phones while a chat is open (the chat has its own back arrow) */}
+      <header
+        className={`sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 items-center justify-between ${
+          selectedConvId ? 'hidden md:flex' : 'flex'
+        }`}
+      >
         <div className="flex items-center space-x-3">
           <Link
             href="/"
@@ -607,23 +434,15 @@ function MessagesContent() {
                 All
               </button>
               <button
-                onClick={() => setActiveTab('mutuals')}
-                className={`flex-1 py-1 rounded-full text-center transition-all ${
-                  activeTab === 'mutuals' ? 'bg-white text-[#5B103F] shadow-sm' : 'text-stone-600'
-                }`}
-              >
-                Mutual sisters
-              </button>
-              <button
                 onClick={() => setActiveTab('requests')}
                 className={`flex-1 py-1 rounded-full text-center transition-all flex items-center justify-center space-x-1 ${
                   activeTab === 'requests' ? 'bg-white text-[#5B103F] shadow-sm' : 'text-stone-600'
                 }`}
               >
                 <span>Requests</span>
-                {messageRequests.length > 0 && (
+                {followRequests.length > 0 && (
                   <span className="w-4 h-4 rounded-full bg-[#FE6CC5] text-white text-[9px] font-bold flex items-center justify-center">
-                    {messageRequests.length}
+                    {followRequests.length}
                   </span>
                 )}
               </button>
@@ -632,154 +451,127 @@ function MessagesContent() {
 
           {/* Conversation List */}
           <div className="flex-1 overflow-y-auto divide-y divide-[#F7F4F0]">
-            {loadingConvs ? (
+            {activeTab === 'requests' ? (
+              filteredRequests.length === 0 ? (
+                <div className="p-8 text-center text-stone-400 space-y-3">
+                  <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
+                    📩
+                  </div>
+                  <p className="text-xs font-bold text-[#2C2623]">No follow requests</p>
+                  <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
+                    When a sister asks to follow you, she'll appear here.
+                  </p>
+                </div>
+              ) : (
+                filteredRequests.map((r) => (
+                  <div key={r.userId} className="p-3.5 space-y-2.5">
+                    <Link href={`/u/${r.username}`} className="flex items-center space-x-3">
+                      <div className="w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
+                        {r.avatarUrl ? (
+                          <img src={r.avatarUrl} alt={r.displayName} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
+                            {r.displayName.charAt(0)}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#2C2623] truncate">{r.displayName}</span>
+                          <span className="text-[10px] text-stone-400 shrink-0 ml-1">{timeAgo(r.requestedAt)}</span>
+                        </div>
+                        <p className="text-xs text-stone-500 truncate mt-0.5">Wants to follow you</p>
+                      </div>
+                    </Link>
+                    <div className="flex items-center space-x-2">
+                      <button
+                        onClick={() => handleAcceptRequest(r)}
+                        disabled={actioningRequestId === r.userId}
+                        className="flex-1 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
+                      >
+                        Accept
+                      </button>
+                      <button
+                        onClick={() => handleNotNow(r)}
+                        disabled={actioningRequestId === r.userId}
+                        className="flex-1 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
+                      >
+                        Not now
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )
+            ) : loadingConvs ? (
               <div className="p-8 text-center text-xs text-stone-400">
                 Loading conversations...
               </div>
             ) : filteredConversations.length === 0 ? (
               <div className="p-8 text-center text-stone-400 space-y-3">
                 <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
-                  {activeTab === 'requests' ? '📩' : '🌸'}
+                  💬
                 </div>
-                {activeTab === 'requests' ? (
-                  <>
-                    <p className="text-xs font-bold text-[#2C2623]">No message requests</p>
-                    <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
-                      New message requests from sisters will appear here for you to accept or decline.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
-                    <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
-                      Start a gentle conversation with sisters in the community.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewMessageModal(true)}
-                      className="mt-1 px-3.5 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#e855b0] transition-colors"
-                    >
-                      Start conversation
-                    </button>
-                  </>
-                )}
+                <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
+                <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
+                  Follow a sister to start a conversation. Once she accepts, you can message each other.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowNewMessageModal(true)}
+                  className="mt-1 px-3.5 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#e855b0] transition-colors"
+                >
+                  Start conversation
+                </button>
               </div>
             ) : (
               filteredConversations.map((c) => {
                 const isSelected = c.id === selectedConvId;
                 return (
-                  <div key={c.id}>
-                    <div
-                      onClick={() => setSelectedConvId(c.id)}
-                      className={`p-3.5 flex items-center space-x-3 cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#FFF0F7]' : 'hover:bg-[#FAF7F5]'
-                      }`}
-                    >
-                      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
-                        {c.otherParticipant.avatarUrl ? (
-                          <img
-                            src={c.otherParticipant.avatarUrl}
-                            alt={c.otherParticipant.displayName}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
-                            {c.otherParticipant.displayName.charAt(0)}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-1.5 truncate">
-                            <span className="text-xs font-bold text-[#2C2623] truncate">
-                              {c.otherParticipant.displayName}
-                            </span>
-                            {c.otherParticipant.isMutual && (
-                              <span className="px-1.5 py-0.2 text-[9px] bg-emerald-50 text-emerald-700 font-semibold rounded-full border border-emerald-200">
-                                Mutual
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[10px] text-stone-400 shrink-0 ml-1">{c.timeAgo}</span>
+                  <div
+                    key={c.id}
+                    onClick={() => setSelectedConvId(c.id)}
+                    className={`p-3.5 flex items-center space-x-3 cursor-pointer transition-colors ${
+                      isSelected ? 'bg-[#FFF0F7]' : 'hover:bg-[#FAF7F5]'
+                    }`}
+                  >
+                    <div className="relative w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
+                      {c.otherParticipant.avatarUrl ? (
+                        <img
+                          src={c.otherParticipant.avatarUrl}
+                          alt={c.otherParticipant.displayName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
+                          {c.otherParticipant.displayName.charAt(0)}
                         </div>
-                        <p className="text-xs text-stone-500 truncate mt-0.5">
-                          {c.status === 'pending'
-                            ? 'Wants to connect with you'
-                            : c.lastMessage?.content || 'Started a conversation'}
-                        </p>
-                      </div>
-                      {Boolean(c.unreadCount) && (
-                        <span className="w-2 h-2 rounded-full bg-[#FE6CC5] shrink-0" />
                       )}
                     </div>
-                    {activeTab === 'requests' && (
-                      <div className="px-3.5 pb-3 flex items-center space-x-2">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleAcceptRequest(c.id);
-                          }}
-                          disabled={actioningRequestId === c.id}
-                          className="flex-1 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
-                        >
-                          Accept
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeclineRequest(c.id);
-                          }}
-                          disabled={actioningRequestId === c.id}
-                          className="flex-1 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
-                        >
-                          Decline
-                        </button>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#2C2623] truncate">
+                          {c.otherParticipant.displayName}
+                        </span>
+                        <span className="text-[10px] text-stone-400 shrink-0 ml-1">{c.timeAgo}</span>
                       </div>
+                      <p className="text-xs text-stone-500 truncate mt-0.5">
+                        {c.lastMessage?.content || 'Started a conversation'}
+                      </p>
+                    </div>
+                    {Boolean(c.unreadCount) && (
+                      <span className="w-2 h-2 rounded-full bg-[#FE6CC5] shrink-0" />
                     )}
                   </div>
                 );
               })
-            )}
-
-          {/* Show my own pending requests too, under the inbox list */}
-          {activeTab === 'all' &&
-            conversations.some((c) => c.isWaitingForAccept) && (
-              <div className="px-3.5 py-2.5 border-t border-[#F0ECE7] bg-[#FFF9FC]">
-                <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wide pb-2">
-                  Sent requests awaiting acceptance
-                </p>
-                <div className="space-y-2">
-                  {conversations
-                    .filter((c) => c.isWaitingForAccept)
-                    .slice(0, 3)
-                    .map((c) => (
-                      <div key={c.id} className="flex items-center space-x-2.5">
-                        <div className="w-8 h-8 rounded-full bg-[#FFF0F7] border border-[#FCE7F3] flex items-center justify-center text-xs font-bold text-[#5B103F] overflow-hidden shrink-0">
-                          {c.otherParticipant.avatarUrl ? (
-                            <img src={c.otherParticipant.avatarUrl} alt={c.otherParticipant.displayName} className="w-full h-full object-cover" />
-                          ) : (
-                            c.otherParticipant.displayName.charAt(0)
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-[11px] font-bold text-[#2C2623] truncate">
-                            {c.otherParticipant.displayName}
-                          </p>
-                          <p className="text-[10px] text-stone-400">Request sent · awaiting acceptance</p>
-                        </div>
-                        <span className="text-[10px] text-amber-500 font-semibold shrink-0">⏳ Pending</span>
-                      </div>
-                    ))}
-                </div>
-              </div>
             )}
           </div>
         </div>
 
         {/* Right Column: Chat Window */}
         <div
-          className={`md:col-span-7 flex flex-col h-[calc(100vh-65px)] bg-white ${
-            !selectedConvId ? 'hidden md:flex items-center justify-center' : 'flex'
+          className={`md:col-span-7 flex flex-col md:h-[calc(100vh-65px)] bg-white ${
+            !selectedConvId ? 'hidden md:flex items-center justify-center' : 'flex h-[100dvh]'
           }`}
         >
           {activeConversation ? (
@@ -788,7 +580,12 @@ function MessagesContent() {
               <div className="p-3.5 border-b border-[#F0ECE7] flex items-center justify-between bg-white">
                 <div className="flex items-center space-x-3">
                   <button
-                    onClick={() => setSelectedConvId(null)}
+                    onClick={() => {
+                      setSelectedConvId(null);
+                      // Drop ?user= so the chat doesn't reopen itself
+                      if (searchParams.get('user')) router.replace('/messages');
+                    }}
+                    aria-label="Back to messages"
                     className="p-1 text-stone-500 hover:text-stone-800 md:hidden"
                   >
                     <ArrowLeft className="w-5 h-5" />
@@ -815,55 +612,50 @@ function MessagesContent() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center space-x-1">
-                  {activeConversation.otherParticipant.isMutual && (
-                    <span className="text-[10px] text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100 font-semibold flex items-center space-x-1">
-                      <ShieldCheck className="w-3 h-3" />
-                      <span>Safe Chat</span>
-                    </span>
-                  )}
-                  {activeConversation.isPending && (
-                    <span className="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
-                      Message request
-                    </span>
-                  )}
-                  {activeConversation.isWaitingForAccept && (
-                    <span className="text-[10px] bg-[#FFF0F7] text-[#5B103F] border border-[#FCE7F3] px-2 py-0.5 rounded-full font-semibold">
-                      ⏳ Awaiting acceptance
-                    </span>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setChatMenuOpen((o) => !o)}
+                    className="p-1.5 text-stone-500 hover:text-stone-800 rounded-full hover:bg-stone-100"
+                    aria-label="Chat options"
+                  >
+                    <MoreHorizontal className="w-5 h-5" />
+                  </button>
+                  {chatMenuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-10" onClick={() => setChatMenuOpen(false)} />
+                      <div className="absolute right-0 mt-1 w-48 z-20 bg-white border border-[#EBE5DF] rounded-2xl shadow-lg p-1.5">
+                        <Link
+                          href={`/u/${activeConversation.otherParticipant.username}`}
+                          className="block px-3 py-2 rounded-xl text-xs font-semibold text-[#2C2623] hover:bg-[#FAF7F5]"
+                        >
+                          View profile
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setChatMenuOpen(false);
+                            setChatSafety('block');
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#2C2623] hover:bg-[#FAF7F5]"
+                        >
+                          Block {activeConversation.otherParticipant.displayName}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setChatMenuOpen(false);
+                            setChatSafety('report');
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#D12B58] hover:bg-rose-50"
+                        >
+                          Report {activeConversation.otherParticipant.displayName}
+                        </button>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
-
-              {/* Pending request banner (recipient view) */}
-              {activeConversation.isPending && (
-                <div className="px-4 py-3 bg-[#FFF9FC] border-b border-[#FCE7F3] flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-[#2C2623]">
-                      {activeConversation.otherParticipant.displayName} wants to connect
-                    </p>
-                    <p className="text-[10px] text-stone-500">
-                      Accept the request to see future messages and reply.
-                    </p>
-                  </div>
-                  <div className="flex items-center space-x-2 shrink-0">
-                    <button
-                      onClick={() => handleAcceptRequest(activeConversation.id)}
-                      disabled={actioningRequestId === activeConversation.id}
-                      className="px-3 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      onClick={() => handleDeclineRequest(activeConversation.id)}
-                      disabled={actioningRequestId === activeConversation.id}
-                      className="px-3 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {/* Message History */}
               <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAF7F5]">
@@ -879,25 +671,7 @@ function MessagesContent() {
                           : 'bg-white text-stone-800 border border-[#EBE5DF] rounded-bl-xs'
                       }`}
                     >
-                      {m.isAudio && m.audioUrl ? (
-                        <div className="flex items-center space-x-2 py-1">
-                          <button
-                            onClick={() => playVoiceNote(m.id, m.audioUrl!)}
-                            className={`w-7 h-7 rounded-full flex items-center justify-center shadow-xs ${
-                              m.isMine ? 'bg-white text-[#FE6CC5]' : 'bg-[#FE6CC5] text-white'
-                            }`}
-                          >
-                            {playingAudioId === m.id ? (
-                              <Pause className="w-3.5 h-3.5 fill-current" />
-                            ) : (
-                              <Play className="w-3.5 h-3.5 ml-0.5 fill-current" />
-                            )}
-                          </button>
-                          <span className="text-xs font-bold">Voice message</span>
-                        </div>
-                      ) : (
-                        <span>{m.content}</span>
-                      )}
+                      <span className="whitespace-pre-wrap break-words">{m.content}</span>
                     </div>
                     <span className="text-[9px] text-stone-400 mt-1 px-1">{m.createdAt}</span>
                   </div>
@@ -916,59 +690,7 @@ function MessagesContent() {
                 </div>
               )}
 
-              {/* Voice Note Recording Card */}
-              {isRecording && (
-                <div className="p-3 bg-rose-50 border-t border-rose-200 flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-                    <span className="text-xs font-bold text-rose-700">
-                      Recording voice note... {recordingSeconds}s
-                    </span>
-                  </div>
-                  <button
-                    onClick={stopRecording}
-                    className="px-3 py-1 bg-rose-600 text-white rounded-full text-xs font-bold flex items-center space-x-1"
-                  >
-                    <Square className="w-3 h-3 fill-current" />
-                    <span>Done</span>
-                  </button>
-                </div>
-              )}
-
-              {audioUrl && !isRecording && (
-                <div className="p-2.5 bg-[#FFF0F7] border-t border-[#FDE1EF] flex items-center justify-between text-xs">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-[#5B103F]">Voice note ready to send</span>
-                  </div>
-                  <button
-                    onClick={() => {
-                      setAudioUrl(null);
-                      setRecordedAudioBlob(null);
-                    }}
-                    className="p-1 text-stone-400 hover:text-rose-600"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-
-              {/* Message Input Box — locked until a pending request is accepted */}
-              {activeConversation.isWaitingForAccept ? (
-                <div className="p-4 border-t border-[#F0ECE7] bg-[#FFF9FC] text-center">
-                  <p className="text-xs font-semibold text-[#5B103F]">
-                    Request sent to {activeConversation.otherParticipant.displayName} 🌸
-                  </p>
-                  <p className="text-[10px] text-stone-500 pt-0.5">
-                    She can reply once she accepts your message request.
-                  </p>
-                </div>
-              ) : activeConversation.isPending ? (
-                <div className="p-4 border-t border-[#F0ECE7] bg-[#FFF9FC] text-center">
-                  <p className="text-xs font-semibold text-[#2C2623]">
-                    Accept the request above to reply
-                  </p>
-                </div>
-              ) : (
+              {/* Message Input Box */}
               <div className="p-3 border-t border-[#F0ECE7] bg-white flex items-center space-x-2">
                 <button
                   type="button"
@@ -976,16 +698,6 @@ function MessagesContent() {
                   className="p-1.5 text-stone-400 hover:text-[#FE6CC5] transition-colors"
                 >
                   <Smile className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={isRecording ? stopRecording : startRecording}
-                  className={`p-1.5 transition-colors ${
-                    isRecording ? 'text-rose-600 animate-pulse' : 'text-stone-400 hover:text-[#FE6CC5]'
-                  }`}
-                  title="Voice note"
-                >
-                  <Mic className="w-5 h-5" />
                 </button>
                 <input
                   type="text"
@@ -1000,13 +712,12 @@ function MessagesContent() {
                 <button
                   type="button"
                   onClick={handleSendMessage}
-                  disabled={!messageText.trim() && !audioUrl}
+                  disabled={!messageText.trim() || sending}
                   className="w-8 h-8 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white flex items-center justify-center transition-all disabled:opacity-40 shrink-0"
                 >
                   <Send className="w-3.5 h-3.5 fill-current ml-0.5" />
                 </button>
               </div>
-              )}
             </>
           ) : (
             <div className="text-center p-8 text-stone-400 space-y-2">
@@ -1018,6 +729,26 @@ function MessagesContent() {
         </div>
       </div>
 
+      {/* Report or block from a chat */}
+      <ReportContentModal
+        isOpen={chatSafety === 'report'}
+        onClose={() => setChatSafety(null)}
+        targetType="user"
+        targetId={activeConversation?.otherParticipant.id}
+        authorDisplayName={activeConversation?.otherParticipant.displayName}
+      />
+      <BlockSisterModal
+        isOpen={chatSafety === 'block'}
+        onClose={() => setChatSafety(null)}
+        targetUserId={activeConversation?.otherParticipant.id}
+        targetDisplayName={activeConversation?.otherParticipant.displayName}
+        onBlocked={() => {
+          setSelectedConvId(null);
+          if (searchParams.get('user')) router.replace('/messages');
+          loadConversations();
+        }}
+      />
+
       {/* New Message Dialog Modal */}
       {showNewMessageModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-150">
@@ -1025,7 +756,7 @@ function MessagesContent() {
             <div className="flex items-center justify-between pb-2 border-b border-[#F0ECE7]">
               <div>
                 <h3 className="font-bold text-sm text-[#2C2623]">New conversation</h3>
-                <p className="text-[10px] text-stone-400">Message a mutual sister</p>
+                <p className="text-[10px] text-stone-400">Follow a sister. Once she accepts, you can message each other.</p>
               </div>
               <button
                 type="button"
@@ -1036,39 +767,11 @@ function MessagesContent() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2">
-              {mutualSisters.length === 0 ? (
-                <div className="py-8 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
-                    🌸
-                  </div>
-                  <p className="text-xs font-bold text-[#2C2623]">No mutual sisters yet</p>
-                  <p className="text-[11px] text-stone-500 max-w-[220px] mx-auto leading-relaxed">
-                    To keep conversations safe, you can direct message sisters who follow you back.
-                  </p>
-                </div>
-              ) : (
-                mutualSisters.map((sis) => (
-                  <button
-                    key={sis.userId}
-                    type="button"
-                    onClick={() => startConversationWith(sis.userId)}
-                    className="w-full p-2.5 rounded-2xl hover:bg-[#FAF7F5] border border-[#EBE5DF] flex items-center space-x-3 text-left transition-colors"
-                  >
-                    <div className="w-9 h-9 rounded-full bg-[#FFF0F7] overflow-hidden flex items-center justify-center text-xs font-bold text-[#FE6CC5] shrink-0 border border-[#EBE5DF]">
-                      {sis.avatarUrl ? (
-                        <img src={sis.avatarUrl} alt={sis.displayName} className="w-full h-full object-cover" />
-                      ) : (
-                        sis.displayName.charAt(0)
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-[#2C2623] truncate">{sis.displayName}</p>
-                      <p className="text-[10px] text-stone-400 truncate">@{sis.username}</p>
-                    </div>
-                  </button>
-                ))
-              )}
+            <div className="flex-1 overflow-y-auto space-y-4">
+              <SuggestedSisters
+                onOpenChat={(sis) => startConversationWith(sis.userId)}
+                onRequestSent={loadFollowRequests}
+              />
             </div>
           </div>
         </div>

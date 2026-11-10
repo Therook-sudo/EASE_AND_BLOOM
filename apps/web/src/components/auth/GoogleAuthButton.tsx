@@ -7,12 +7,14 @@ import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
 
 interface Props {
-  onSuccess?: () => void;
+  onSuccess?: (info: { isNewUser: boolean }) => void;
+  /** On Create Account: both boxes must be ticked before Google can make an account */
+  consent?: { acceptedTerms: boolean; acceptedPledge: boolean };
   onError?: (err: string) => void;
   className?: string;
 }
 
-export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) {
+export function GoogleAuthButton({ onSuccess, onError, consent, className = '' }: Props) {
   const { setAuth } = useAuthStore();
   const [loading, setLoading] = useState(false);
   const { clientId } = useGoogleOAuth();
@@ -21,15 +23,17 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
     onSuccess: async (tokenResponse) => {
       setLoading(true);
       try {
-        const res = await apiRequest<{ user: any; token: string }>('/auth/google', {
+        const res = await apiRequest<{ user: any; token: string; isNewUser?: boolean }>('/auth/google', {
           method: 'POST',
           body: JSON.stringify({
             credential: tokenResponse.access_token,
+            acceptedTerms: consent?.acceptedTerms === true,
+            acceptedPledge: consent?.acceptedPledge === true,
           }),
         });
 
         setAuth(res.user, res.token);
-        onSuccess?.();
+        onSuccess?.({ isNewUser: Boolean(res.isNewUser) });
       } catch (err: any) {
         onError?.(err.message || 'Google sign-in failed. Please try again.');
       } finally {
@@ -42,6 +46,10 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
   });
 
   const handleClick = () => {
+    if (consent && !(consent.acceptedTerms && consent.acceptedPledge)) {
+      onError?.('Please tick both boxes below to create your account.');
+      return;
+    }
     if (!clientId || clientId.includes('dummy')) {
       toast(
         'Google Sign-In is configured! Please add GOOGLE_CLIENT_ID to your server environment (.env).',
@@ -77,7 +85,7 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
           d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
         />
       </svg>
-      <span>{loading ? 'Connecting...' : 'Google'}</span>
+      <span>{loading ? 'Connecting...' : 'Continue with Google'}</span>
     </button>
   );
 }

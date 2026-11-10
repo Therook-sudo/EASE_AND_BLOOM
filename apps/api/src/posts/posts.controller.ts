@@ -7,6 +7,7 @@ import { FeedQueryDto } from './dto/feed-query.dto';
 import { ReactPostDto } from './dto/react-post.dto';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { QuizVerifiedGuard } from '../auth/guards/quiz-verified.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 
@@ -24,6 +25,7 @@ export class PostsController {
   }
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get community feed filtered by topic tags' })
   async getFeed(@Query() query: FeedQueryDto, @Req() req: any) {
     // Optional auth token extraction for personalized reaction & vote state
@@ -50,16 +52,29 @@ export class PostsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get current user published posts' })
   async getUserPosts(@CurrentUser() user: any) {
-    return this.postsService.getUserPosts(user.id);
+    return this.postsService.getUserPosts(user.id, user.id);
   }
 
   @Get('by/:userId')
-  @ApiOperation({ summary: 'Get a member\'s published posts (public profile view)' })
-  async getPublicUserPosts(@Param('userId') userId: string) {
-    return this.postsService.getUserPosts(userId);
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({
+    summary: "Get a member's posts for her profile (anonymous posts only shown to herself)",
+  })
+  async getPublicUserPosts(@Param('userId') userId: string, @Req() req: any) {
+    return this.postsService.getUserPosts(userId, req.user?.id ?? null);
+  }
+
+  @Get('replies/by/:userId')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({
+    summary: "Get a member's replies for her profile (anonymous replies only shown to herself)",
+  })
+  async getPublicUserReplies(@Param('userId') userId: string, @Req() req: any) {
+    return this.postsService.getUserReplies(userId, req.user?.id ?? null);
   }
 
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get post by ID' })
   async getPost(@Param('id') id: string, @Req() req: any) {
     const currentUserId = req.user?.id;
@@ -107,6 +122,7 @@ export class PostsController {
   }
 
   @Get(':id/comments')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get threaded comments for a post' })
   async getComments(@Param('id') id: string, @Req() req: any) {
     const currentUserId = req.user?.id;

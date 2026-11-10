@@ -8,6 +8,9 @@ const getBaseUrl = () => {
   return 'http://localhost:4000/api';
 };
 
+/** Fired when the server rejects the saved sign-in */
+export const SESSION_EXPIRED_EVENT = 'eb:session-expired';
+
 const rawBaseUrl = getBaseUrl();
 const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
@@ -25,12 +28,15 @@ function formatFriendlyErrorMessage(rawMsg: string, status: number): string {
     return 'An account with this email already exists. Please sign in instead.';
   }
 
+  // Keep the server's own explanation when it gives one (e.g. "Follow Amina first…")
+  const isGeneric = !rawMsg || /^(forbidden|not found|forbidden resource)$/i.test(rawMsg.trim()) || lower.startsWith('cannot ');
+
   if (status === 403) {
-    return 'You do not have permission for this action.';
+    return isGeneric ? 'You do not have permission for this action.' : rawMsg;
   }
 
   if (status === 404) {
-    return 'The requested post or item was not found.';
+    return isGeneric ? 'The requested post or item was not found.' : rawMsg;
   }
 
   if (status >= 500 || lower.includes('internal server error')) {
@@ -83,6 +89,10 @@ export async function apiRequest<T>(
     }
 
     if (!response.ok) {
+      // Her saved sign-in no longer works (e.g. password changed on another device)
+      if (response.status === 401 && authToken && !cleanEndpoint.startsWith('/auth/login') && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      }
       const rawError = data?.message || data?.error || `Server responded with status ${response.status}`;
       const messageString = Array.isArray(rawError) ? rawError.join(', ') : String(rawError);
       throw new Error(formatFriendlyErrorMessage(messageString, response.status));

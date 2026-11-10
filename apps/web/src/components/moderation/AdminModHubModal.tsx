@@ -68,7 +68,7 @@ export default function AdminModHubModal({ isOpen, onClose }: Props) {
       elapsedMinutes: 12,
       slaRemainingMinutes: 33,
       isSlaBreached: false,
-      suggestedWarmDraft: "Hey love, I read what you shared and just wanted to check in on you. You don't have to carry this by yourself. I'm here if you want to chat, and here are some confidential 24/7 resources: [Call 988 / Text 741741]. No pressure to reply, just wanted you to know you are seen. 🌸",
+      suggestedWarmDraft: "Hey love, I read what you shared and just wanted to check in on you. You don't have to carry this by yourself. I'm here if you want to chat, and here are some confidential 24/7 resources: [Call 988 / Text 741741]. No pressure to reply, just wanted you to know you are seen.",
     },
   ]);
 

@@ -5,15 +5,25 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ModerationService, ModerationTier } from '../moderation/moderation.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
+import { SafetyService } from '../safety/safety.service';
+import { LinkSafetyService } from '../safety/link-safety.service';
+
+/** How many posts a signed-out visitor can see before being asked to sign up */
+export const GUEST_PREVIEW_LIMIT = 5;
 
 @Injectable()
 export class PostsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly moderationService: ModerationService,
+    private readonly safety: SafetyService,
+    private readonly links: LinkSafetyService,
   ) {}
 
   async create(userId: string, dto: CreatePostDto) {
+    // Stop scam links before anything is saved
+    await this.links.assertSafe([dto.content, ...(dto.poll?.options || [])].filter(Boolean).join('\n'), userId, 'post');
+
     // 1. Process tags + hashtags (find or create).
     //    Tags may come from the composer, AND hashtags are derived from the
     //    post text itself — "#MentalHealth" in a post is a real hashtag.
@@ -82,7 +92,12 @@ export class PostsService {
           ? {
               create: {
                 question: dto.poll.question,
-                expiresAt: new Date(Date.now() + (dto.poll.durationHours || 24) * 60 * 60 * 1000),
+                // 1 hour to 5 days; defaults to 1 day (DTO validates, this is a safety net)
+                expiresAt: new Date(
+                  Date.now() +
+                    Math.min(Math.max(Math.round(dto.poll.durationHours || 24), 1), 120) *
+                      60 * 60 * 1000,
+                ),
                 options: {
                   create: dto.poll.options.map((optText, index) => ({
                     optionText: optText,
@@ -126,7 +141,10 @@ export class PostsService {
   }
 
   async getFeed(query: FeedQueryDto, currentUserId?: string) {
-    const limit = query.limit || 20;
+    // Signed-out visitors get a short preview, with no "load more"
+    const isGuest = !currentUserId;
+    if (isGuest && query.cursor) return { items: [], nextCursor: null, guestPreview: true };
+    const limit = isGuest ? Math.min(query.limit || 20, GUEST_PREVIEW_LIMIT) : query.limit || 20;
     const trending = query.sort === 'trending';
 
     const whereClause: any = {
@@ -150,10 +168,14 @@ export class PostsService {
       };
     }
 
+    // Hide people she blocked or muted, and people who blocked her
+    const hidden = await this.safety.hiddenUserIds(currentUserId);
+    if (hidden.length) whereClause.authorId = { notIn: hidden };
+
     if (query.communityId) {
       whereClause.communityId = query.communityId;
-      // Community feeds show all time (not the trending window) unless asked
-      if (!trending) whereClause.createdAt = undefined;
+      // Community feeds cover all time: "Popular" is the most-loved posts ever shared there
+      whereClause.createdAt = undefined;
     }
 
     const posts = await this.prisma.post.findMany({
@@ -217,6 +239,7 @@ export class PostsService {
 
     const items = resultPosts.map((p) => this.formatPostForClient(p, currentUserId));
 
+    if (isGuest) return { items, nextCursor: null, guestPreview: true };
     return {
       items,
       nextCursor,
@@ -270,11 +293,21 @@ export class PostsService {
     return posts.map((p) => this.formatPostForClient(p, userId));
   }
 
-  async getUserPosts(userId: string) {
+  /**
+   * Posts for a member's profile. `viewerId` is who is looking: anonymous posts
+   * are only included when she is looking at her own profile, and like/vote
+   * state is the viewer's. A null viewer is a signed-out visitor.
+   */
+  async getUserPosts(userId: string, viewerId: string | null) {
+    // Profiles are for members only
+    if (!viewerId) return [];
+    if (await this.safety.isBlockedEitherWay(viewerId, userId)) return [];
+    const isSelf = Boolean(viewerId) && viewerId === userId;
     const posts = await this.prisma.post.findMany({
       where: {
         authorId: userId,
         status: 'published',
+        ...(isSelf ? {} : { isAnonymous: false }),
       },
       orderBy: { createdAt: 'desc' },
       include: {
@@ -295,7 +328,7 @@ export class PostsService {
               orderBy: { orderIndex: 'asc' },
             },
             votes: {
-              where: { userId },
+              where: { userId: viewerId ?? '' },
             },
           },
         },
@@ -304,12 +337,56 @@ export class PostsService {
           include: { ratings: true },
         },
         reactions: {
-          where: { userId },
+          where: { userId: viewerId ?? '' },
         },
       },
     });
 
-    return posts.map((p) => this.formatPostForClient(p, userId));
+    return posts.map((p) => this.formatPostForClient(p, viewerId ?? undefined));
+  }
+
+  /**
+   * A member's replies for her profile, newest first, each with the post it
+   * answers. Anonymous replies are only included for herself.
+   */
+  async getUserReplies(userId: string, viewerId: string | null) {
+    if (!viewerId) return [];
+    if (await this.safety.isBlockedEitherWay(viewerId, userId)) return [];
+    const isSelf = Boolean(viewerId) && viewerId === userId;
+    const comments = await this.prisma.comment.findMany({
+      where: {
+        authorId: userId,
+        status: 'visible',
+        post: { status: 'published' },
+        ...(isSelf ? {} : { isAnonymous: false }),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        author: { select: { id: true, quizVerified: true, profile: true } },
+        post: {
+          select: {
+            id: true,
+            content: true,
+            isAnonymous: true,
+            author: { select: { profile: { select: { displayName: true, username: true } } } },
+          },
+        },
+      },
+    });
+
+    return comments.map((c) => ({
+      ...this.formatComment(c, viewerId ?? undefined),
+      replyingTo: {
+        postId: c.post.id,
+        // Never reveal who wrote an anonymous post
+        displayName: c.post.isAnonymous
+          ? 'Anonymous Sister'
+          : c.post.author?.profile?.displayName || 'Sister',
+        username: c.post.isAnonymous ? null : c.post.author?.profile?.username || null,
+        excerpt: c.post.content.length > 140 ? `${c.post.content.slice(0, 140)}…` : c.post.content,
+      },
+    }));
   }
 
   async getPostById(postId: string, currentUserId?: string) {
@@ -351,7 +428,15 @@ export class PostsService {
       },
     });
 
-    if (!post || post.status === 'deleted') {
+    // Removed posts are gone; posts waiting for review are only visible to their author
+    const isAuthor = Boolean(currentUserId) && post?.authorId === currentUserId;
+    if (
+      !post ||
+      post.status === 'deleted' ||
+      post.status === 'removed' ||
+      (post.status === 'under_review' && !isAuthor) ||
+      (await this.safety.isBlockedEitherWay(currentUserId, post.authorId))
+    ) {
       throw new NotFoundException('Post not found.');
     }
 
@@ -561,6 +646,11 @@ export class PostsService {
       throw new NotFoundException('Post not found.');
     }
 
+    if (await this.safety.isBlockedEitherWay(userId, post.authorId)) {
+      throw new ForbiddenException("You can't reply to this post.");
+    }
+    await this.links.assertSafe(dto.content, userId, 'comment');
+
     let parent: { authorId: string; postId: string } | null = null;
     if (dto.parentCommentId) {
       const existingParent = await this.prisma.comment.findUnique({
@@ -618,6 +708,8 @@ export class PostsService {
   }
 
   async getComments(postId: string, currentUserId?: string) {
+    // Replies are for members only
+    if (!currentUserId) return [];
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
     });
@@ -643,7 +735,10 @@ export class PostsService {
       },
     });
 
-    const formatted = rawComments.map((c) => this.formatComment(c, currentUserId));
+    const hidden = new Set(await this.safety.hiddenUserIds(currentUserId));
+    const formatted = rawComments
+      .filter((c) => !hidden.has(c.authorId))
+      .map((c) => this.formatComment(c, currentUserId));
 
     const topLevel: any[] = [];
     const repliesByParent: Record<string, any[]> = {};
@@ -719,7 +814,17 @@ export class PostsService {
 
   private formatPostForClient(post: any, currentUserId?: string) {
     const isAnonymous = post.isAnonymous;
-    const author = isAnonymous
+    // Signed-out visitors never see who posted (the app blurs this placeholder)
+    const author = !currentUserId && !isAnonymous
+      ? {
+          displayName: 'Ease & Bloom member',
+          username: 'member',
+          avatarUrl: null,
+          isAnonymous: false,
+          isHidden: true,
+          quizVerified: true,
+        }
+      : isAnonymous
       ? {
           displayName: 'Anonymous Sister',
           username: 'anonymous',

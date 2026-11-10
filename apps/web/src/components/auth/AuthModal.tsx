@@ -1,12 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
+import { showSignupWelcome } from '../onboarding/FollowSuggestions';
 import Link from 'next/link';
 import { X, ArrowRight, Check } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo } from '../brand/BrandLogo';
 import { GoogleAuthButton } from './GoogleAuthButton';
+import { PasswordField } from './PasswordField';
+import { SignupConsent, ConsentState, NO_CONSENT, consentGiven, CONSENT_MISSING } from './SignupConsent';
 import { toast } from '../ui/Toast';
 
 export default function AuthModal() {
@@ -19,7 +22,7 @@ export default function AuthModal() {
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
-  const [agreedWomanhood, setAgreedWomanhood] = useState(true);
+  const [consent, setConsent] = useState<ConsentState>(NO_CONSENT);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,8 +37,8 @@ export default function AuthModal() {
     e.preventDefault();
     setError(null);
 
-    if (tab === 'register' && !agreedWomanhood) {
-      setError('Please confirm the community sisterhood pledge to continue.');
+    if (tab === 'register' && !consentGiven(consent)) {
+      setError(CONSENT_MISSING);
       return;
     }
 
@@ -50,10 +53,12 @@ export default function AuthModal() {
             password,
             displayName: displayName.trim() || username.trim() || 'Sister',
             username: username.trim() || email.split('@')[0],
+            ...consent,
           }),
         });
         setAuth(res.user, res.token);
         closeAuthModal();
+        showSignupWelcome();
       } else {
         const res = await apiRequest<{ user: any; token: string }>('/auth/login', {
           method: 'POST',
@@ -122,21 +127,15 @@ export default function AuthModal() {
         {tab === 'register' ? (
           <form onSubmit={handleSubmit} className="space-y-3.5">
             {/* Social Buttons */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5">
               <GoogleAuthButton
-                onSuccess={closeAuthModal}
+                consent={consent}
+                onSuccess={({ isNewUser }) => {
+                  closeAuthModal();
+                  if (isNewUser) showSignupWelcome();
+                }}
                 onError={(msg) => setError(msg)}
               />
-              <button
-                type="button"
-                onClick={() => setError('Apple sign in will connect once Apple Developer credentials are configured.')}
-                className="flex items-center justify-center space-x-2 py-2.5 px-3 bg-white hover:bg-stone-50 border border-[#EBE5DF] rounded-xl text-xs font-semibold text-stone-700 shadow-sm transition-colors"
-              >
-                <svg className="w-4 h-4 shrink-0 fill-current text-stone-900" viewBox="0 0 170 170">
-                  <path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.16-1.9-14.42-6.08-3.69-3.04-7.69-7.86-12-14.46-6.19-9.5-11.02-20.08-14.51-31.75-3.48-11.66-5.22-22.61-5.22-32.84 0-14.65 3.9-26.68 11.71-36.1 7.8-9.42 17.52-14.25 29.15-14.48 4.79 0 10.15 1.25 16.08 3.75 5.92 2.5 9.87 3.81 11.83 3.94 1.74-.13 5.77-1.48 12.1-4.06 6.32-2.58 11.51-3.76 15.57-3.53 11.77.76 21.04 4.89 27.8 12.38-10.22 6.19-15.22 14.78-15 25.75.22 8.59 3.53 15.82 9.93 21.7 6.41 5.87 14.15 9.29 23.23 10.27-2.61 7.83-5.88 15.75-9.81 23.76zm-31.42-108.6c0-7.39 2.72-14.18 8.16-20.37 5.43-6.19 12.28-10.16 20.55-11.91 1.09 7.61-1.03 14.62-6.36 21.03-5.32 6.41-12.44 10.37-21.35 11.88-.22-.21-.66-.42-1-.63z" />
-                </svg>
-                <span>Apple</span>
-              </button>
             </div>
 
             {/* Divider */}
@@ -187,46 +186,18 @@ export default function AuthModal() {
 
             {/* Password */}
             <div>
-              <label className="block text-xs font-semibold text-[#2C2623] mb-1">Password</label>
-              <input
-                type="password"
-                required
-                minLength={6}
+              <PasswordField
+                label="Password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5] focus:ring-1 focus:ring-[#FE6CC5] transition-all"
+                onChange={setPassword}
+                autoComplete="new-password"
+                placeholder="Create a strong password"
+                showRules
               />
             </div>
 
-            {/* Pink Womanhood Checkbox Card */}
-            <div
-              onClick={() => setAgreedWomanhood(!agreedWomanhood)}
-              className="bg-[#FFF0F7] border border-[#FCE7F3] rounded-2xl p-3 flex items-start space-x-2.5 cursor-pointer select-none"
-            >
-              <div
-                className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 transition-colors ${
-                  agreedWomanhood ? 'bg-[#FE6CC5] text-white' : 'border border-stone-300 bg-white'
-                }`}
-              >
-                {agreedWomanhood && <Check className="w-3 h-3 stroke-[3]" />}
-              </div>
-              <p className="text-xs text-[#2C2623] leading-snug">
-                I&apos;m a woman, and I&apos;ll help keep this space kind, honest and safe for every sister here.
-              </p>
-            </div>
-
-            {/* Terms & Privacy Note */}
-            <p className="text-[11px] text-stone-500 text-center leading-relaxed">
-              By creating an account, you agree to our{' '}
-              <Link href="/terms" onClick={closeAuthModal} className="text-[#FE6CC5] underline hover:text-[#E02885]">
-                Terms of Service
-              </Link>{' '}
-              and{' '}
-              <Link href="/privacy" onClick={closeAuthModal} className="text-[#FE6CC5] underline hover:text-[#E02885]">
-                Privacy Policy
-              </Link>.
-            </p>
+            {/* Both boxes must be ticked to sign up */}
+            <SignupConsent value={consent} onChange={setConsent} />
 
             {/* Continue Button */}
             <button
@@ -262,20 +233,20 @@ export default function AuthModal() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
+                placeholder="Your password"
                 className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5] focus:ring-1 focus:ring-[#FE6CC5] transition-all"
               />
             </div>
 
             {/* Forgot password */}
             <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => toast('Password reset link will be sent to your email.', 'info')}
+              <Link
+                href="/forgot-password"
+                onClick={closeAuthModal}
                 className="text-xs font-semibold text-[#FE6CC5] hover:text-[#E02885] transition-colors"
               >
                 Forgot password?
-              </button>
+              </Link>
             </div>
 
             {/* Continue Button */}
@@ -296,21 +267,14 @@ export default function AuthModal() {
             </div>
 
             {/* Social Buttons */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5">
               <GoogleAuthButton
-                onSuccess={closeAuthModal}
+                onSuccess={({ isNewUser }) => {
+                  closeAuthModal();
+                  if (isNewUser) showSignupWelcome();
+                }}
                 onError={(msg) => setError(msg)}
               />
-              <button
-                type="button"
-                onClick={() => setError('Apple sign in will connect once Apple Developer credentials are configured.')}
-                className="flex items-center justify-center space-x-2 py-2.5 px-3 bg-white hover:bg-stone-50 border border-[#EBE5DF] rounded-xl text-xs font-semibold text-stone-700 shadow-sm transition-colors"
-              >
-                <svg className="w-4 h-4 shrink-0 fill-current text-stone-900" viewBox="0 0 170 170">
-                  <path d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.16-1.9-14.42-6.08-3.69-3.04-7.69-7.86-12-14.46-6.19-9.5-11.02-20.08-14.51-31.75-3.48-11.66-5.22-22.61-5.22-32.84 0-14.65 3.9-26.68 11.71-36.1 7.8-9.42 17.52-14.25 29.15-14.48 4.79 0 10.15 1.25 16.08 3.75 5.92 2.5 9.87 3.81 11.83 3.94 1.74-.13 5.77-1.48 12.1-4.06 6.32-2.58 11.51-3.76 15.57-3.53 11.77.76 21.04 4.89 27.8 12.38-10.22 6.19-15.22 14.78-15 25.75.22 8.59 3.53 15.82 9.93 21.7 6.41 5.87 14.15 9.29 23.23 10.27-2.61 7.83-5.88 15.75-9.81 23.76zm-31.42-108.6c0-7.39 2.72-14.18 8.16-20.37 5.43-6.19 12.28-10.16 20.55-11.91 1.09 7.61-1.03 14.62-6.36 21.03-5.32 6.41-12.44 10.37-21.35 11.88-.22-.21-.66-.42-1-.63z" />
-                </svg>
-                <span>Apple</span>
-              </button>
             </div>
           </form>
         )}

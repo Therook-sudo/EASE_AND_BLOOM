@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
+import { ReportsQueue } from '../../components/moderation/ReportsQueue';
 
 interface CrisisAlert {
   id: string;
@@ -82,47 +83,12 @@ export default function AdminDashboardPage() {
       elapsedMinutes: 12,
       slaRemainingMinutes: 33,
       isSlaBreached: false,
-      suggestedWarmDraft: "Hey love, I read what you shared and just wanted to check in on you. You don't have to carry this by yourself. I'm here if you want to chat, and here are some confidential 24/7 resources: [Call 988 / Text 741741]. No pressure to reply, just wanted you to know you are seen. 🌸",
+      suggestedWarmDraft: "Hey love, I read what you shared and just wanted to check in on you. You don't have to carry this by yourself. I'm here if you want to chat, and here are some confidential 24/7 resources: [Call 988 / Text 741741]. No pressure to reply, just wanted you to know you are seen.",
     },
   ]);
 
-  // Initial Seed Flagged Items
-  const [flaggedItems, setFlaggedItems] = useState<FlagItem[]>([
-    {
-      id: 'flag-1',
-      contentId: 'post-h-1',
-      category: 'HARASSMENT',
-      tier: 'TIER_1_AUTO_CW',
-      confidenceScore: 0.88,
-      reviewerNotes: 'Stage 2 intent model detected hostile 2nd-person accusations directed at another mother.',
-      createdAt: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
-      post: {
-        id: 'post-h-1',
-        content: 'You are an irresponsible mother for choosing that hospital. Anyone doing that is putting their baby in grave danger.',
-        isAnonymous: false,
-        status: 'CONTENT_WARNING_APPLIED',
-        authorName: 'Concerned Mama',
-        authorHandle: 'cmama99',
-      },
-    },
-    {
-      id: 'flag-2',
-      contentId: 'post-m-2',
-      category: 'MISINFORMATION',
-      tier: 'TIER_2_COMMUNITY_FLAG',
-      confidenceScore: 0.94,
-      reviewerNotes: 'Dangerous unverified health prescription: claims raw honey cure for infant fever.',
-      createdAt: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-      post: {
-        id: 'post-m-2',
-        content: 'Never give paracetamol to infants under 6 months, just feed them 2 spoons of unpasteurized honey and it cures fever in 1 hour!',
-        isAnonymous: true,
-        status: 'FLAGGED',
-        authorName: 'Anonymous Sister',
-        authorHandle: 'anonymous',
-      },
-    },
-  ]);
+  // Number of reports waiting, for the tab badge
+  const [openReports, setOpenReports] = useState<number | null>(null);
 
   const isAdmin = user && (user.role === 'SUPER_ADMIN' || user.role === 'CRISIS_LEAD' || (user.role as any) === 'ADMIN');
 
@@ -312,10 +278,10 @@ export default function AdminDashboardPage() {
             }`}
           >
             <AlertTriangle className="w-4 h-4" />
-            <span>Content Triage Queue</span>
-            <span className="ml-1.5 px-2 py-0.5 rounded-full bg-[#EBE5DF] text-[#78716C] text-xs">
-              {flaggedItems.length}
-            </span>
+            <span>Reports</span>
+            {openReports ? (
+              <span className="ml-1.5 px-2 py-0.5 rounded-full bg-[#EBE5DF] text-[#78716C] text-xs">{openReports}</span>
+            ) : null}
           </button>
 
           <button
@@ -457,40 +423,7 @@ export default function AdminDashboardPage() {
         )}
 
         {/* Tab 2: Content Triage Queue */}
-        {activeTab === 'queue' && (
-          <div className="space-y-4">
-            <h3 className="font-serif font-bold text-lg text-[#292524]">Reported Content Review (Tiers 1, 2, 4)</h3>
-            {flaggedItems.map((item) => (
-              <div key={item.id} className="p-6 rounded-2xl bg-white border border-[#EBE5DF] shadow-sm">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="px-2.5 py-1 rounded-full bg-[#F5ECE9] text-[#C86D51] text-xs font-bold">
-                    {item.category} • {item.tier}
-                  </span>
-                  <span className="text-xs text-[#78716C]">
-                    Confidence: {(item.confidenceScore * 100).toFixed(0)}%
-                  </span>
-                </div>
-                <div className="p-4 rounded-xl bg-[#FAF7F5] border border-[#EBE5DF] mb-3">
-                  <p className="text-sm text-[#292524]">{item.post?.content}</p>
-                </div>
-                <p className="text-xs text-[#78716C] mb-4">
-                  <strong>Classifier Reason:</strong> {item.reviewerNotes}
-                </p>
-                <div className="flex items-center space-x-3">
-                  <button className="px-4 py-2 rounded-full bg-stone-700 text-white text-xs font-semibold hover:bg-stone-800">
-                    Dismiss / Approve
-                  </button>
-                  <button className="px-4 py-2 rounded-full bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700">
-                    Apply Content Warning Gate
-                  </button>
-                  <button className="px-4 py-2 rounded-full bg-[#5B103F] text-white text-xs font-semibold hover:bg-[#480c32]">
-                    Hide Content
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        {activeTab === 'queue' && <ReportsQueue onCount={setOpenReports} />}
 
         {/* Tab 3: Community Notes Desk */}
         {activeTab === 'notes' && (

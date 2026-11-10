@@ -38,24 +38,6 @@ export class DmsController {
     return this.dmsService.getConversations(user.id);
   }
 
-  @Get('requests')
-  @ApiOperation({ summary: 'List incoming message requests waiting for your acceptance' })
-  async getMessageRequests(@CurrentUser() user: any) {
-    return this.dmsService.getMessageRequests(user.id);
-  }
-
-  @Post('conversations/:id/accept')
-  @ApiOperation({ summary: 'Accept an incoming message request (Instagram-style)' })
-  async acceptRequest(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.dmsService.acceptMessageRequest(id, user.id);
-  }
-
-  @Post('conversations/:id/decline')
-  @ApiOperation({ summary: 'Decline an incoming message request' })
-  async declineRequest(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.dmsService.declineMessageRequest(id, user.id);
-  }
-
   @Get('conversations/:id/messages')
   @ApiOperation({ summary: 'Get message history for a conversation thread' })
   async getConversationMessages(

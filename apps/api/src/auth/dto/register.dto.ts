@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsString, MinLength, Matches } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MinLength, Matches, Equals } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class RegisterDto {
@@ -25,4 +25,12 @@ export class RegisterDto {
   @IsNotEmpty({ message: 'Username handle is required' })
   @Matches(/^[a-zA-Z0-9_]+$/, { message: 'Username can only contain letters, numbers, and underscores' })
   username: string;
+
+  @ApiProperty({ example: true, description: 'Ticked: 18 or older and agrees to the Terms and Privacy Policy' })
+  @Equals(true, { message: 'Please confirm you are 18 or older and agree to the Terms of Service and Privacy Policy.' })
+  acceptedTerms: boolean;
+
+  @ApiProperty({ example: true, description: 'Ticked: the community pledge' })
+  @Equals(true, { message: 'Please tick the community pledge to continue.' })
+  acceptedPledge: boolean;
 }

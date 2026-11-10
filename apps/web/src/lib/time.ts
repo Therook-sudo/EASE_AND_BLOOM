@@ -33,3 +33,26 @@ export function formatDateShort(date: Date): string {
     year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
   });
 }
+
+/**
+ * Time left on a poll: "4d 6h left", "5h left", "20m left", or "Final results"
+ * once it has closed.
+ */
+export function pollTimeLeft(expiresAt: string | Date | null | undefined): string {
+  if (!expiresAt) return '';
+  const end = new Date(expiresAt).getTime();
+  if (Number.isNaN(end)) return '';
+
+  const msLeft = end - Date.now();
+  if (msLeft <= 0) return 'Final results';
+  const minutes = Math.ceil(msLeft / 60000);
+  if (minutes < 60) return `${minutes}m left`;
+
+  // Nearest hour, so a fresh 5-day poll reads "5d left" rather than "4d 23h left"
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h left`;
+
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours ? `${days}d ${remHours}h left` : `${days}d left`;
+}

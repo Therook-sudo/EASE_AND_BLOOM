@@ -6,17 +6,28 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   MessageCircle,
-  UserPlus,
-  UserCheck,
   Share2,
   Pencil,
-  Heart,
+  CalendarDays,
+  FileText,
+  EyeOff,
+  MoreHorizontal,
+  Flag,
+  UserX,
+  VolumeX,
+  Volume2,
 } from 'lucide-react';
+import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '@/components/modals/SafetyModals';
 import { useAuthStore } from '@/lib/auth-store';
 import { apiRequest } from '@/lib/api';
 import { toast } from '@/components/ui/Toast';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { timeAgo } from '@/lib/time';
+import { Post } from '@/lib/types';
+import PostCard from '@/components/feed/PostCard';
+import { useShare } from '@/components/share/ShareSheet';
+import { GuestGate } from '@/components/auth/GuestGate';
+import { DiscussionThreadModal } from '@/components/feed/DiscussionThreadModal';
 
 interface PublicProfile {
   userId: string;
@@ -25,115 +36,134 @@ interface PublicProfile {
   bio?: string | null;
   avatarUrl?: string | null;
   joinedAt: string;
-  stats: {
-    posts: number;
-    followers: number;
-    following: number;
-    likesReceived?: number;
-  };
 }
 
 interface FollowStatus {
   isFollowing: boolean;
-  isFollowedBy: boolean;
-  isMutual: boolean;
   isSelf: boolean;
+  /** I asked and she hasn't accepted */
+  isRequested?: boolean;
+  /** She asked to follow me */
+  hasRequestedYou?: boolean;
+  /** We follow each other, so we can message */
+  isMutual?: boolean;
 }
 
-interface FollowCard {
-  userId: string;
-  username: string;
-  displayName: string;
-  bio?: string;
-  avatarUrl?: string | null;
-  isMe: boolean;
+interface ProfileReply {
+  id: string;
+  postId: string;
+  content: string;
+  isAnonymous: boolean;
+  createdAt: string;
+  author: { displayName: string; username: string; avatarUrl?: string | null };
+  replyingTo: {
+    postId: string;
+    displayName: string;
+    username: string | null;
+    excerpt: string;
+  };
 }
 
-type FollowViewer = 'followers' | 'following' | null;
+type ProfileTab = 'posts' | 'replies';
 
 export default function PublicProfilePage() {
   const router = useRouter();
   const params = useParams();
   const username = String(params?.username || '').toLowerCase();
-  const { isAuthenticated, openAuthModal, openProfileModal } = useAuthStore();
+  const { isAuthenticated, isReady, openAuthModal, openProfileModal } = useAuthStore();
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [followStatus, setFollowStatus] = useState<FollowStatus | null>(null);
-  const [profilePosts, setProfilePosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
-  const [followViewer, setFollowViewer] = useState<FollowViewer>(null);
-  const [followCards, setFollowCards] = useState<FollowCard[]>([]);
-  const [loadingCards, setLoadingCards] = useState(false);
+  /** Undoing a follow or request always asks first, so a stray tap can't do it */
+  const [confirmUndo, setConfirmUndo] = useState(false);
+  // Safety: did I block/mute her, or did she block me?
+  const [safety, setSafety] = useState({ isBlocked: false, hasBlockedYou: false, isMuted: false });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [safetySheet, setSafetySheet] = useState<'report' | 'block' | 'mute' | null>(null);
 
+  const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [replies, setReplies] = useState<ProfileReply[] | null>(null);
+  const [loadingReplies, setLoadingReplies] = useState(false);
+  const [threadPost, setThreadPost] = useState<Post | null>(null);
+
+  // Profile, follow state and posts
   useEffect(() => {
     if (!username) return;
+    // This runs again once the saved sign-in is restored; ignore the older,
+    // signed-out load if it finishes last.
+    let cancelled = false;
+    // Profiles are for members: visitors see a sign-up card instead
+    if (!isAuthenticated) {
+      setProfile(null);
+      // Keep showing "Loading" until we know she's really signed out
+      setLoading(!useAuthStore.getState().isReady);
+      return;
+    }
     (async () => {
       setLoading(true);
+      setReplies(null);
       try {
         const data = await apiRequest<PublicProfile>(`/users/${encodeURIComponent(username)}`);
+        const [status, userPosts, flags] = await Promise.all([
+          isAuthenticated
+            ? apiRequest<FollowStatus>(`/users/${data.userId}/follow-status`).catch(() => null)
+            : Promise.resolve(null),
+          apiRequest<Post[]>(`/posts/by/${data.userId}`).catch(() => []),
+          isAuthenticated
+            ? apiRequest<typeof safety>(`/safety/with/${data.userId}`).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
         setProfile(data);
-
-        if (isAuthenticated && data.userId) {
-          const status = await apiRequest<FollowStatus>(`/users/${data.userId}/follow-status`);
-          setFollowStatus(status);
-          try {
-            const posts = await apiRequest<any[]>(`/posts/by/${data.userId}`);
-            setProfilePosts(Array.isArray(posts) ? posts : []);
-          } catch {
-            setProfilePosts([]);
-          }
-        }
+        setFollowStatus(status);
+        setSafety(flags || { isBlocked: false, hasBlockedYou: false, isMuted: false });
+        setPosts(Array.isArray(userPosts) ? userPosts : []);
       } catch (err: any) {
-        toast(err.message || 'Could not load this member.', 'error');
+        if (!cancelled) toast(err.message || 'Could not load this member.', 'error');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, [username, isAuthenticated]);
+    return () => {
+      cancelled = true;
+    };
+  }, [username, isAuthenticated, isReady]);
 
-  const openFollowViewer = async (kind: Exclude<FollowViewer, null>) => {
-    if (!profile) return;
-    setFollowViewer(kind);
-    setLoadingCards(true);
-    setFollowCards([]);
-    try {
-      const cards = await apiRequest<FollowCard[]>(`/users/${profile.userId}/${kind}`);
-      setFollowCards(Array.isArray(cards) ? cards : []);
-    } catch {
-      // Viewer stays open with an empty-state message
-      setFollowCards([]);
-    } finally {
-      setLoadingCards(false);
-    }
-  };
+  // Replies load the first time the tab is opened
+  useEffect(() => {
+    if (activeTab !== 'replies' || !profile || replies !== null) return;
+    setLoadingReplies(true);
+    apiRequest<ProfileReply[]>(`/posts/replies/by/${profile.userId}`)
+      .then((data) => setReplies(Array.isArray(data) ? data : []))
+      .catch(() => setReplies([]))
+      .finally(() => setLoadingReplies(false));
+  }, [activeTab, profile, replies]);
 
+  /** Follow sends a request; tapping again takes it back (or unfollows) */
   const handleToggleFollow = async () => {
     if (!isAuthenticated || !profile) {
       openAuthModal('register');
       return;
     }
+    const before = followStatus;
     setToggling(true);
     try {
-      const res = await apiRequest<any>(`/users/${profile.userId}/follow`, { method: 'POST' });
-      setProfile((prev) =>
-        prev
-          ? {
-              ...prev,
-              stats: {
-                ...prev.stats,
-                followers: prev.stats.followers + (res.isFollowing ? 1 : -1),
-              },
-            }
-          : prev,
-      );
-      setFollowStatus({
-        isFollowing: res.isFollowing,
-        isFollowedBy: res.isFollowedBy,
-        isMutual: res.isMutual,
-        isSelf: false,
+      const res = await apiRequest<FollowStatus>(`/users/${profile.userId}/follow`, {
+        method: 'POST',
       });
-      toast(res.isFollowing ? `You follow ${profile.displayName} 🌷` : 'Unfollowed', 'success');
+      setFollowStatus({ ...res, isSelf: false });
+      if (res.isMutual && !before?.isMutual) {
+        toast(`You and ${profile.displayName} are connected`, 'success');
+      } else if (res.isRequested) {
+        toast(`Request sent to ${profile.displayName}`, 'success');
+      } else if (before?.isRequested) {
+        toast('Request taken back', 'success');
+      } else if (!res.isFollowing) {
+        toast('Unfollowed', 'success');
+      }
     } catch (err: any) {
       toast(err.message || 'Could not update follow.', 'error');
     } finally {
@@ -141,40 +171,86 @@ export default function PublicProfilePage() {
     }
   };
 
-  const sendMessage = async () => {
+  /** Answer her request to follow me */
+  const answerRequest = async (accept: boolean) => {
+    if (!profile) return;
+    setToggling(true);
+    try {
+      await apiRequest(`/users/${profile.userId}/follow-request/${accept ? 'accept' : 'decline'}`, {
+        method: 'POST',
+      });
+      const fresh = await apiRequest<FollowStatus>(`/users/${profile.userId}/follow-status`);
+      setFollowStatus(fresh);
+      if (accept) toast(`You and ${profile.displayName} are connected`, 'success');
+    } catch (err: any) {
+      toast(err.message || 'Could not update right now.', 'error');
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const sendMessage = () => {
     if (!isAuthenticated || !profile) {
       openAuthModal('register');
       return;
     }
-    try {
-      await apiRequest('/dms/conversations', {
-        method: 'POST',
-        body: JSON.stringify({ recipientId: profile.userId }),
-      });
-      router.push(`/messages?user=${profile.userId}`);
-    } catch (err: any) {
-      toast(err.message || 'Unable to start a conversation.', 'error');
-    }
+    // The messages page opens the chat (or explains she needs to accept first)
+    router.push(`/messages?user=${profile.userId}`);
   };
 
-  const shareProfile = async () => {
+  const { share, sheet: shareSheet } = useShare();
+  const shareProfile = () => {
+    if (!profile) return;
+    share({
+      url: `${window.location.origin}/u/${encodeURIComponent(profile.username)}`,
+      title: `${profile.displayName} on Ease & Bloom`,
+      text: `Find ${profile.displayName} on Ease & Bloom`,
+    });
+  };
+
+  const openReplyThread = async (postId: string) => {
     try {
-      const shareUrl =
-        typeof window !== 'undefined' ? window.location.href : `/?profile=${profile?.username}`;
-      if (navigator.share) {
-        await navigator.share({ title: `${profile?.displayName} on Ease & Bloom`, url: shareUrl });
-      } else {
-        await navigator.clipboard.writeText(shareUrl);
-        toast('Profile link copied 🌸', 'success');
-      }
-    } catch {
-      toast('Could not share the profile.', 'error');
+      const post = await apiRequest<Post>(`/posts/${postId}`);
+      setThreadPost(post);
+    } catch (err: any) {
+      toast(err.message || 'Could not open this conversation.', 'error');
     }
   };
 
   const isSelf = Boolean(followStatus?.isSelf);
+  const isBlockedPair = !isSelf && (safety.isBlocked || safety.hasBlockedYou);
+
+  /** Unblock or unmute from this page */
+  const undoSafety = async (what: 'block' | 'mute') => {
+    if (!profile) return;
+    setMenuOpen(false);
+    try {
+      await apiRequest(`/safety/${what}/${profile.userId}`, { method: 'DELETE' });
+      if (what === 'block') {
+        setSafety((f) => ({ ...f, isBlocked: false }));
+        const [userPosts, status] = await Promise.all([
+          apiRequest<Post[]>(`/posts/by/${profile.userId}`).catch(() => []),
+          apiRequest<FollowStatus>(`/users/${profile.userId}/follow-status`).catch(() => null),
+        ]);
+        setPosts(Array.isArray(userPosts) ? userPosts : []);
+        if (status) setFollowStatus(status);
+        toast(`You unblocked ${profile.displayName}.`, 'success');
+      } else {
+        setSafety((f) => ({ ...f, isMuted: false }));
+        toast(`You unmuted ${profile.displayName}.`, 'success');
+      }
+    } catch (err: any) {
+      toast(err.message || 'Could not update right now.', 'error');
+    }
+  };
   const isFollowing = Boolean(followStatus?.isFollowing);
-  const isFollowedBy = Boolean(followStatus?.isFollowedBy);
+  const isRequested = Boolean(followStatus?.isRequested);
+  const hasRequestedYou = Boolean(followStatus?.hasRequestedYou);
+
+  const tabs: { key: ProfileTab; label: string; icon: React.ReactNode }[] = [
+    { key: 'posts', label: 'Posts', icon: <FileText className="w-4 h-4" /> },
+    { key: 'replies', label: 'Replies', icon: <MessageCircle className="w-4 h-4" /> },
+  ];
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
@@ -188,27 +264,45 @@ export default function PublicProfilePage() {
           </Link>
           <BrandLogo variant="header" />
         </div>
+        {profile && isAuthenticated && !isSelf && (
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            className="p-2 text-stone-600 hover:text-stone-900 rounded-full hover:bg-stone-100 transition-colors"
+            aria-label="More options"
+          >
+            <MoreHorizontal className="w-5 h-5" />
+          </button>
+        )}
       </header>
 
       <main className="flex-1 w-full max-w-2xl sm:max-w-lg mx-auto bg-white min-h-screen border-x border-[#EBE5DF] shadow-sm pb-24">
         {loading ? (
           <div className="py-16 text-center text-xs text-stone-400">Loading member…</div>
+        ) : !isAuthenticated ? (
+          <div className="px-4 pt-16">
+            <GuestGate
+              fade={false}
+              title="Sign up to see profiles"
+              body="For everyone’s privacy, only members can see who’s who on Ease & Bloom. Joining is free."
+            />
+          </div>
         ) : !profile ? (
           <div className="py-16 text-center space-y-2">
-            <p className="text-base">🌸</p>
+            <p className="text-base">✨</p>
             <h2 className="text-sm font-bold text-[#2C2623]">Member not found</h2>
             <p className="text-xs text-stone-500">
-              She may have changed her handle or the garden welcomed her elsewhere.
+              She may have changed her username or deleted her account.
             </p>
           </div>
         ) : (
           <>
-            {/* Twitter/X-style banner */}
+            {/* Banner */}
             <div className="h-32 sm:h-36 w-full bg-gradient-to-br from-[#FE6CC5] via-[#F9A8C9] to-[#FFF0F7]" />
 
             <div className="px-4">
               {/* Overlapping avatar */}
-              <div className="relative -mt-12 mb-2 w-24 h-24">
+              <div className="relative -mt-12 mb-3 w-24 h-24">
                 <div className="w-24 h-24 rounded-full overflow-hidden bg-[#FFF0F7] border-4 border-white shadow-sm">
                   {profile.avatarUrl ? (
                     <img
@@ -222,241 +316,416 @@ export default function PublicProfilePage() {
                     </span>
                   )}
                 </div>
-                <div className="absolute bottom-1 right-1 w-7 h-7 rounded-full bg-[#3D7858] text-white flex items-center justify-center text-sm shadow-md border-2 border-white">
-                  🌿
-                </div>
               </div>
 
-              {/* Identity stack — name, @handle, bio, joined */}
+              {/* Name, @handle, bio, joined */}
               <h1 className="font-serif text-xl font-bold text-[#2C2623]">{profile.displayName}</h1>
               <p className="text-xs text-stone-500 font-medium">@{profile.username}</p>
               {profile.bio && (
-                <p className="text-xs text-stone-700 max-w-sm pt-1.5 leading-relaxed">{profile.bio}</p>
+                <p className="text-sm text-stone-700 pt-2 leading-relaxed whitespace-pre-line">
+                  {profile.bio}
+                </p>
               )}
-              <p className="text-[11px] text-stone-400 pt-1.5">
-                🌷 Member since{' '}
-                {profile.joinedAt ? new Date(profile.joinedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'recently'}
+              <p className="flex items-center gap-1.5 text-xs text-stone-400 pt-2">
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>
+                  Joined{' '}
+                  {profile.joinedAt
+                    ? new Date(profile.joinedAt).toLocaleDateString(undefined, {
+                        month: 'long',
+                        year: 'numeric',
+                      })
+                    : 'recently'}
+                </span>
               </p>
 
-              {/* Following / Followers inline row — clickable, X-style */}
-              <div className="flex items-center space-x-4 pt-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => openFollowViewer('following')}
-                  className="text-stone-600 hover:underline"
-                >
-                  <strong className="font-bold text-[#2C2623]">{profile.stats?.following ?? 0}</strong>{' '}
-                  Following
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openFollowViewer('followers')}
-                  className="text-stone-600 hover:underline"
-                >
-                  <strong className="font-bold text-[#2C2623]">{profile.stats?.followers ?? 0}</strong>{' '}
-                  Followers
-                </button>
-                {isFollowedBy && !isSelf && (
-                  <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2 py-0.5">
-                    Follows you
-                  </span>
-                )}
-              </div>
+              {/* She asked to follow me */}
+              {!isSelf && hasRequestedYou && (
+                <div className="mt-4 p-3 rounded-2xl bg-[#FFF9FC] border border-[#FCE7F3] space-y-2.5">
+                  <p className="text-xs font-semibold text-[#2C2623]">
+                    {profile.displayName} wants to follow you
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={toggling}
+                      onClick={() => answerRequest(true)}
+                      className="py-2 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={toggling}
+                      onClick={() => answerRequest(false)}
+                      className="py-2 rounded-full border border-stone-200 bg-white text-stone-500 hover:bg-stone-50 text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      Not now
+                    </button>
+                  </div>
+                </div>
+              )}
 
-              {/* Buttons row: Share/Edit (self) vs Follow/Message (others) */}
-              <div className="flex items-center justify-end space-x-2.5 pt-3 pb-2 -mt-11 sm:-mt-12 pl-28">
+              {/* Blocked either way: no follow or message buttons */}
+              {!isSelf && (safety.isBlocked || safety.hasBlockedYou) ? (
+                <div className="mt-4 mb-4 p-4 rounded-2xl bg-[#FAF7F5] border border-[#EBE5DF] space-y-3">
+                  <p className="text-sm font-semibold text-[#2C2623]">
+                    {safety.isBlocked
+                      ? `You blocked ${profile.displayName}`
+                      : `You can't follow or message ${profile.displayName}`}
+                  </p>
+                  {safety.isBlocked && (
+                    <>
+                      <p className="text-xs text-stone-500">You can&apos;t see each other&apos;s posts, follow or message.</p>
+                      <button
+                        type="button"
+                        onClick={() => undoSafety('block')}
+                        className="px-5 py-2 rounded-full border border-[#EBE5DF] bg-white text-[#2C2623] text-xs font-bold hover:bg-[#FAF5F0]"
+                      >
+                        Unblock
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+              <>
+              {/* Two equal buttons, X-style */}
+              <div className="grid grid-cols-2 gap-3 pt-4 pb-4">
                 {isSelf ? (
                   <>
                     <button
                       type="button"
-                      onClick={shareProfile}
-                      className="flex items-center space-x-1.5 px-4 py-2 rounded-full border border-[#EBE5DF] bg-white text-[#2C2623] text-xs font-bold hover:bg-[#FAF7F5] transition-colors"
+                      onClick={() => openProfileModal()}
+                      className="flex items-center justify-center gap-1.5 py-2.5 rounded-full border border-[#EBE5DF] bg-white text-[#2C2623] text-sm font-bold hover:bg-[#FAF7F5] transition-colors"
                     >
-                      <Share2 className="w-3.5 h-3.5" />
-                      <span>Share Profile</span>
+                      <Pencil className="w-4 h-4" />
+                      <span>Edit profile</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => openProfileModal()}
-                      className="flex items-center space-x-1.5 px-4 py-2 rounded-full bg-[#2C2623] hover:bg-[#5B103F] text-white text-xs font-bold transition-colors"
+                      onClick={shareProfile}
+                      className="flex items-center justify-center gap-1.5 py-2.5 rounded-full bg-[#2C2623] hover:bg-[#5B103F] text-white text-sm font-bold transition-colors"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit Profile</span>
+                      <Share2 className="w-4 h-4" />
+                      <span>Share</span>
                     </button>
                   </>
                 ) : (
                   <>
                     <button
                       type="button"
+                      onClick={sendMessage}
+                      className="py-2.5 rounded-full border border-[#EBE5DF] bg-white text-[#2C2623] text-sm font-bold hover:bg-[#FAF7F5] transition-colors"
+                    >
+                      Message
+                    </button>
+                    <button
+                      type="button"
                       disabled={toggling}
-                      onClick={handleToggleFollow}
-                      className={`flex items-center space-x-1.5 px-5 py-2 rounded-full text-xs font-bold shadow-sm transition-all disabled:opacity-50 ${
-                        isFollowing
+                      onClick={() => (isFollowing || isRequested ? setConfirmUndo(true) : handleToggleFollow())}
+                      className={`py-2.5 rounded-full text-sm font-bold transition-colors disabled:opacity-50 ${
+                        isFollowing || isRequested
                           ? 'border border-[#EBE5DF] bg-white text-[#2C2623] hover:border-rose-300 hover:text-rose-600'
                           : 'bg-[#2C2623] hover:bg-[#5B103F] text-white'
                       }`}
                     >
-                      {isFollowing ? (
-                        <>
-                          <UserCheck className="w-3.5 h-3.5" />
-                          <span>Following</span>
-                        </>
-                      ) : (
-                        <>
-                          <UserPlus className="w-3.5 h-3.5" />
-                          <span>Follow</span>
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={sendMessage}
-                      className="flex items-center space-x-1.5 px-5 py-2 rounded-full border border-[#FE6CC5] text-[#FE6CC5] text-xs font-bold hover:bg-[#FFF0F7] transition-colors"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>Message</span>
+                      {isFollowing ? 'Following' : isRequested ? 'Requested' : 'Follow'}
                     </button>
                   </>
                 )}
               </div>
+              </>
+              )}
+            </div>
 
-              {/* Posts tab strip, X-style */}
-              <div className="border-b border-[#EBE5DF] mt-2">
-                <div className="flex">
+            {/* Tabs: Posts / Replies */}
+            <div className="border-b border-[#EBE5DF] flex">
+              {tabs.map((tab) => {
+                const active = activeTab === tab.key;
+                return (
                   <button
+                    key={tab.key}
                     type="button"
-                    className="flex-1 py-3 text-center text-xs font-bold text-[#2C2623] border-b-2 border-[#FE6CC5] relative"
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`flex-1 py-3 flex items-center justify-center gap-1.5 text-sm transition-colors relative ${
+                      active ? 'font-bold text-[#2C2623]' : 'text-stone-400 hover:text-stone-600'
+                    }`}
                   >
-                    Posts
-                    <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-1 rounded-full bg-[#FE6CC5]" />
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                    {active && (
+                      <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-16 h-1 rounded-full bg-[#FE6CC5]" />
+                    )}
                   </button>
-                </div>
-              </div>
+                );
+              })}
+            </div>
 
-              {/* Posts */}
-              {profilePosts.length === 0 ? (
-                <div className="py-10 px-4 text-center text-stone-400 space-y-2">
-                  <p className="text-sm">🌱</p>
-                  <p className="text-xs font-bold text-[#2C2623]">
-                    {isSelf ? 'Share your first post' : 'No posts yet'}
-                  </p>
-                  <p className="text-[11px] text-stone-500 max-w-[220px] mx-auto">
-                    {isSelf
-                      ? 'When you post from the home feed, it will appear here.'
-                      : `${profile.displayName}'s garden is still budding.`}
-                  </p>
-                </div>
+            {/* Posts tab */}
+            {activeTab === 'posts' &&
+              (posts.length === 0 ? (
+                <EmptyState
+                  title={isBlockedPair ? 'Posts are hidden' : isSelf ? 'Share your first post' : 'No posts yet'}
+                  body={
+                    isBlockedPair
+                      ? 'Blocked accounts can’t see each other’s posts.'
+                      : isSelf
+                        ? 'When you post from the home feed, it will appear here.'
+                        : `${profile.displayName} hasn't posted yet.`
+                  }
+                />
               ) : (
-                <div className="divide-y divide-[#F7F4F0]">
-                  {profilePosts.map((p: any) => (
-                    <div
-                      key={p.id}
-                      className="px-4 py-3.5 hover:bg-[#FAF7F5] transition-colors space-y-1.5"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <div className="w-8 h-8 rounded-full overflow-hidden bg-[#FFF0F7] shrink-0 flex items-center justify-center text-xs font-bold text-[#5B103F]">
-                          {(p.author?.isAnonymous ? 'A' : p.author?.displayName || 'S').charAt(0)}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#2C2623] truncate">
-                            {p.author?.isAnonymous ? 'Anonymous Sister' : p.author?.displayName}
-                            {p.author?.isAnonymous && (
-                              <span className="ml-1 font-normal text-stone-400">· anonymous</span>
-                            )}
-                          </p>
-                          <p className="text-[10px] text-stone-400">{timeAgo(p.createdAt)}</p>
-                        </div>
-                      </div>
-                      <p className="text-xs text-[#2C2623] leading-relaxed whitespace-pre-line">
-                        {p.content}
-                      </p>
-                      <p className="text-[10px] text-stone-400 flex items-center space-x-1">
-                        <Heart className="w-3 h-3 text-[#FE6CC5]" />
-                        <span>
-                          {p.likesCount || 0} likes · {p.commentsCount || 0} comments
-                        </span>
-                      </p>
+                <div className="p-3 space-y-3">
+                  {posts.map((post) => (
+                    <div key={post.id}>
+                      {/* Only she sees her anonymous posts here */}
+                      {isSelf && post.isAnonymous && (
+                        <p className="flex items-center gap-1 text-[10px] text-stone-400 px-2 pb-1">
+                          <EyeOff className="w-3 h-3" />
+                          Posted anonymously · only you can see it here
+                        </p>
+                      )}
+                      <PostCard
+                        post={post}
+                        onPostUpdated={(updated) =>
+                          setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
+                        }
+                        onDeletePost={(postId) =>
+                          setPosts((prev) => prev.filter((p) => p.id !== postId))
+                        }
+                        onOpenThread={(p) => setThreadPost(p)}
+                        onOpenDirectMessage={(id) => router.push(`/messages?user=${id}`)}
+                      />
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
+              ))}
+
+            {/* Replies tab */}
+            {activeTab === 'replies' &&
+              (loadingReplies || replies === null ? (
+                <div className="py-10 text-center text-xs text-stone-400">Loading replies…</div>
+              ) : replies.length === 0 ? (
+                <EmptyState
+                  title={isBlockedPair ? 'Replies are hidden' : 'No replies yet'}
+                  body={
+                    isBlockedPair
+                      ? 'Blocked accounts can’t see each other’s replies.'
+                      : isSelf
+                      ? 'When you reply to a post, it will appear here.'
+                      : `When ${profile.displayName} replies to a post, it will appear here.`
+                  }
+                />
+              ) : (
+                <div className="divide-y divide-[#F7F4F0]">
+                  {replies.map((reply) => (
+                    <button
+                      key={reply.id}
+                      type="button"
+                      onClick={() => openReplyThread(reply.replyingTo.postId)}
+                      className="w-full text-left px-4 py-3.5 hover:bg-[#FAF7F5] transition-colors flex gap-3"
+                    >
+                      <div className="w-9 h-9 rounded-full overflow-hidden bg-[#FFF0F7] shrink-0 flex items-center justify-center text-xs font-bold text-[#5B103F]">
+                        {reply.author.avatarUrl ? (
+                          <img src={reply.author.avatarUrl} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          reply.author.displayName.charAt(0)
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-xs text-stone-400 truncate">
+                          <span className="font-bold text-[#2C2623]">{reply.author.displayName}</span>
+                          {' · '}
+                          {timeAgo(reply.createdAt)}
+                        </p>
+                        {isSelf && reply.isAnonymous && (
+                          <p className="flex items-center gap-1 text-[10px] text-stone-400">
+                            <EyeOff className="w-3 h-3" />
+                            Replied anonymously · only you can see it here
+                          </p>
+                        )}
+                        <p className="text-xs text-stone-400">
+                          Replying to{' '}
+                          <span className="text-[#C2185B] font-medium">
+                            {reply.replyingTo.username
+                              ? `@${reply.replyingTo.username}`
+                              : 'an anonymous post'}
+                          </span>
+                        </p>
+                        <p className="text-sm text-[#2C2623] leading-relaxed whitespace-pre-line break-words">
+                          {reply.content}
+                        </p>
+                        <div className="mt-1.5 p-2.5 rounded-xl border border-[#EBE5DF] bg-[#FAF7F5]">
+                          <p className="text-[11px] font-bold text-[#2C2623]">
+                            {reply.replyingTo.displayName}
+                          </p>
+                          <p className="text-[11px] text-stone-500 leading-snug line-clamp-2">
+                            {reply.replyingTo.excerpt}
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ))}
           </>
         )}
       </main>
 
-      {/* Followers / Following viewer — IG/X-style list */}
-      {followViewer && (
+      {/* ⋯ menu: mute, block, report */}
+      {menuOpen && profile && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
-          onClick={() => setFollowViewer(null)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+          onClick={() => setMenuOpen(false)}
         >
           <div
-            className="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col max-h-[70vh] overflow-hidden animate-in fade-in duration-150"
+            className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-1 shadow-2xl animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3.5 border-b border-[#F0ECE7] text-center relative">
-              <p className="text-sm font-bold text-[#2C2623]">
-                {followViewer === 'followers' ? 'Followers' : 'Following'}
-              </p>
-              <p className="text-[10px] text-stone-400">@{profile?.username}</p>
+            <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto mb-3 sm:hidden" />
+            {!safety.hasBlockedYou && (
               <button
                 type="button"
-                onClick={() => setFollowViewer(null)}
-                className="absolute right-3 top-3 w-7 h-7 rounded-full hover:bg-stone-100 flex items-center justify-center text-stone-400 text-sm font-bold"
+                onClick={() => (safety.isMuted ? undoSafety('mute') : (setMenuOpen(false), setSafetySheet('mute')))}
+                className="w-full flex items-center gap-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left"
               >
-                ✕
+                <span className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600">
+                  {safety.isMuted ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                </span>
+                <span className="text-xs font-bold text-[#2C2623]">
+                  {safety.isMuted ? `Unmute @${profile.username}` : `Mute @${profile.username}`}
+                </span>
               </button>
-            </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-[#F7F4F0]">
-              {loadingCards ? (
-                <div className="py-8 text-center text-xs text-stone-400">Loading sisters…</div>
-              ) : followCards.length === 0 ? (
-                <div className="py-8 text-center space-y-1.5">
-                  <p className="text-sm">🌸</p>
-                  <p className="text-xs font-bold text-[#2C2623]">No sisters yet</p>
-                  <p className="text-[11px] text-stone-500">
-                    {followViewer === 'followers'
-                      ? 'No one follows this member yet.'
-                      : 'This member does not follow anyone yet.'}
-                  </p>
-                </div>
-              ) : (
-                followCards.map((card) => (
-                  <button
-                    key={card.userId}
-                    type="button"
-                    onClick={() => {
-                      setFollowViewer(null);
-                      router.push(`/u/${card.username}`);
-                    }}
-                    className="w-full px-4 py-3 flex items-center space-x-3 text-left hover:bg-[#FAF7F5] transition-colors"
-                  >
-                    <div className="w-10 h-10 rounded-full bg-[#FFF0F7] border border-[#FCE7F3] overflow-hidden flex items-center justify-center text-sm font-bold text-[#5B103F] shrink-0">
-                      {card.avatarUrl ? (
-                        <img
-                          src={card.avatarUrl}
-                          alt={card.displayName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        card.displayName.charAt(0)
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#2C2623] truncate">
-                        {card.displayName}
-                        {card.isMe && <span className="ml-1 text-stone-400 font-normal">· you</span>}
-                      </p>
-                      <p className="text-[11px] text-stone-400 truncate">@{card.username}</p>
-                    </div>
-                  </button>
-                ))
-              )}
+            )}
+            <button
+              type="button"
+              onClick={() => (safety.isBlocked ? undoSafety('block') : (setMenuOpen(false), setSafetySheet('block')))}
+              className="w-full flex items-center gap-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left"
+            >
+              <span className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600">
+                <UserX className="w-4 h-4" />
+              </span>
+              <span className="text-xs font-bold text-[#2C2623]">
+                {safety.isBlocked ? `Unblock @${profile.username}` : `Block @${profile.username}`}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setSafetySheet('report');
+              }}
+              className="w-full flex items-center gap-3 p-3 hover:bg-rose-50 rounded-2xl text-left"
+            >
+              <span className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-[#D12B58]">
+                <Flag className="w-4 h-4" />
+              </span>
+              <span className="text-xs font-bold text-[#D12B58]">Report @{profile.username}</span>
+            </button>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="w-full py-3 bg-[#FAF5F0] hover:bg-[#EFE8E1] text-stone-700 text-xs font-bold rounded-full"
+              >
+                Cancel
+              </button>
             </div>
           </div>
         </div>
       )}
+
+      <ReportContentModal
+        isOpen={safetySheet === 'report'}
+        onClose={() => setSafetySheet(null)}
+        targetType="user"
+        targetId={profile?.userId}
+        authorDisplayName={profile?.displayName}
+      />
+      <BlockSisterModal
+        isOpen={safetySheet === 'block'}
+        onClose={() => setSafetySheet(null)}
+        targetUserId={profile?.userId}
+        targetDisplayName={profile?.displayName}
+        onBlocked={() => {
+          setSafety((f) => ({ ...f, isBlocked: true }));
+          setPosts([]);
+          setReplies([]);
+          setFollowStatus((f) => (f ? { ...f, isFollowing: false, isRequested: false, hasRequestedYou: false, isMutual: false } : f));
+        }}
+      />
+      <MuteSisterModal
+        isOpen={safetySheet === 'mute'}
+        onClose={() => setSafetySheet(null)}
+        targetUserId={profile?.userId}
+        username={profile?.username}
+        onMuted={() => setSafety((f) => ({ ...f, isMuted: true }))}
+      />
+
+      {shareSheet}
+
+      <DiscussionThreadModal
+        post={threadPost}
+        isOpen={Boolean(threadPost)}
+        onClose={() => setThreadPost(null)}
+        onPostUpdated={(updated) => {
+          setThreadPost(updated);
+          setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        }}
+      />
+
+      {/* Confirm before taking back a request or unfollowing */}
+      {confirmUndo && profile && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+          onClick={() => setConfirmUndo(false)}
+        >
+          <div
+            className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-center space-y-1.5">
+              <p className="text-base font-bold text-[#2C2623]">
+                {isRequested ? 'Take back your request?' : `Unfollow ${profile.displayName}?`}
+              </p>
+              <p className="text-xs text-stone-500">
+                {isRequested
+                  ? `${profile.displayName} won't see your request any more.`
+                  : 'You can follow her again anytime.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmUndo(false)}
+                className="py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-sm font-bold transition-colors"
+              >
+                {isRequested ? 'Keep request' : 'Stay'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmUndo(false);
+                  handleToggleFollow();
+                }}
+                className="py-2.5 rounded-full border border-[#EBE5DF] bg-white text-stone-600 text-sm font-bold hover:bg-[#FAF7F5] transition-colors"
+              >
+                {isRequested ? 'Take back' : 'Unfollow'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EmptyState({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="py-10 px-4 text-center text-stone-400 space-y-2">
+      <p className="text-sm">✨</p>
+      <p className="text-xs font-bold text-[#2C2623]">{title}</p>
+      <p className="text-[11px] text-stone-500 max-w-[240px] mx-auto">{body}</p>
     </div>
   );
 }
