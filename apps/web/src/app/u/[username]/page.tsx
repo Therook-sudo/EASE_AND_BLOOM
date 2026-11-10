@@ -11,7 +11,13 @@ import {
   CalendarDays,
   FileText,
   EyeOff,
+  MoreHorizontal,
+  Flag,
+  UserX,
+  VolumeX,
+  Volume2,
 } from 'lucide-react';
+import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '@/components/modals/SafetyModals';
 import { useAuthStore } from '@/lib/auth-store';
 import { apiRequest } from '@/lib/api';
 import { toast } from '@/components/ui/Toast';
@@ -70,6 +76,10 @@ export default function PublicProfilePage() {
   const [toggling, setToggling] = useState(false);
   /** Undoing a follow or request always asks first, so a stray tap can't do it */
   const [confirmUndo, setConfirmUndo] = useState(false);
+  // Safety: did I block/mute her, or did she block me?
+  const [safety, setSafety] = useState({ isBlocked: false, hasBlockedYou: false, isMuted: false });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [safetySheet, setSafetySheet] = useState<'report' | 'block' | 'mute' | null>(null);
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
   const [posts, setPosts] = useState<Post[]>([]);
@@ -88,15 +98,19 @@ export default function PublicProfilePage() {
       setReplies(null);
       try {
         const data = await apiRequest<PublicProfile>(`/users/${encodeURIComponent(username)}`);
-        const [status, userPosts] = await Promise.all([
+        const [status, userPosts, flags] = await Promise.all([
           isAuthenticated
             ? apiRequest<FollowStatus>(`/users/${data.userId}/follow-status`).catch(() => null)
             : Promise.resolve(null),
           apiRequest<Post[]>(`/posts/by/${data.userId}`).catch(() => []),
+          isAuthenticated
+            ? apiRequest<typeof safety>(`/safety/with/${data.userId}`).catch(() => null)
+            : Promise.resolve(null),
         ]);
         if (cancelled) return;
         setProfile(data);
         setFollowStatus(status);
+        setSafety(flags || { isBlocked: false, hasBlockedYou: false, isMuted: false });
         setPosts(Array.isArray(userPosts) ? userPosts : []);
       } catch (err: any) {
         if (!cancelled) toast(err.message || 'Could not load this member.', 'error');
@@ -199,6 +213,31 @@ export default function PublicProfilePage() {
   };
 
   const isSelf = Boolean(followStatus?.isSelf);
+  const isBlockedPair = !isSelf && (safety.isBlocked || safety.hasBlockedYou);
+
+  /** Unblock or unmute from this page */
+  const undoSafety = async (what: 'block' | 'mute') => {
+    if (!profile) return;
+    setMenuOpen(false);
+    try {
+      await apiRequest(`/safety/${what}/${profile.userId}`, { method: 'DELETE' });
+      if (what === 'block') {
+        setSafety((f) => ({ ...f, isBlocked: false }));
+        const [userPosts, status] = await Promise.all([
+          apiRequest<Post[]>(`/posts/by/${profile.userId}`).catch(() => []),
+          apiRequest<FollowStatus>(`/users/${profile.userId}/follow-status`).catch(() => null),
+        ]);
+        setPosts(Array.isArray(userPosts) ? userPosts : []);
+        if (status) setFollowStatus(status);
+        toast(`You unblocked ${profile.displayName}.`, 'success');
+      } else {
+        setSafety((f) => ({ ...f, isMuted: false }));
+        toast(`You unmuted ${profile.displayName}.`, 'success');
+      }
+    } catch (err: any) {
+      toast(err.message || 'Could not update right now.', 'error');
+    }
+  };
   const isFollowing = Boolean(followStatus?.isFollowing);
   const isRequested = Boolean(followStatus?.isRequested);
   const hasRequestedYou = Boolean(followStatus?.hasRequestedYou);
@@ -220,6 +259,16 @@ export default function PublicProfilePage() {
           </Link>
           <BrandLogo variant="header" />
         </div>
+        {profile && isAuthenticated && !isSelf && (
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            className="p-2 text-stone-600 hover:text-stone-900 rounded-full hover:bg-stone-100 transition-colors"
+            aria-label="More options"
+          >
+            <MoreHorizontal className="w-5 h-5" />
+          </button>
+        )}
       </header>
 
       <main className="flex-1 w-full max-w-2xl sm:max-w-lg mx-auto bg-white min-h-screen border-x border-[#EBE5DF] shadow-sm pb-24">
@@ -304,6 +353,29 @@ export default function PublicProfilePage() {
                 </div>
               )}
 
+              {/* Blocked either way: no follow or message buttons */}
+              {!isSelf && (safety.isBlocked || safety.hasBlockedYou) ? (
+                <div className="mt-4 mb-4 p-4 rounded-2xl bg-[#FAF7F5] border border-[#EBE5DF] space-y-3">
+                  <p className="text-sm font-semibold text-[#2C2623]">
+                    {safety.isBlocked
+                      ? `You blocked ${profile.displayName}`
+                      : `You can't follow or message ${profile.displayName}`}
+                  </p>
+                  {safety.isBlocked && (
+                    <>
+                      <p className="text-xs text-stone-500">You can&apos;t see each other&apos;s posts, follow or message.</p>
+                      <button
+                        type="button"
+                        onClick={() => undoSafety('block')}
+                        className="px-5 py-2 rounded-full border border-[#EBE5DF] bg-white text-[#2C2623] text-xs font-bold hover:bg-[#FAF5F0]"
+                      >
+                        Unblock
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+              <>
               {/* Two equal buttons, X-style */}
               <div className="grid grid-cols-2 gap-3 pt-4 pb-4">
                 {isSelf ? (
@@ -349,6 +421,8 @@ export default function PublicProfilePage() {
                   </>
                 )}
               </div>
+              </>
+              )}
             </div>
 
             {/* Tabs: Posts / Replies */}
@@ -378,11 +452,13 @@ export default function PublicProfilePage() {
             {activeTab === 'posts' &&
               (posts.length === 0 ? (
                 <EmptyState
-                  title={isSelf ? 'Share your first post' : 'No posts yet'}
+                  title={isBlockedPair ? 'Posts are hidden' : isSelf ? 'Share your first post' : 'No posts yet'}
                   body={
-                    isSelf
-                      ? 'When you post from the home feed, it will appear here.'
-                      : `${profile.displayName}'s garden is still budding.`
+                    isBlockedPair
+                      ? 'Blocked accounts can’t see each other’s posts.'
+                      : isSelf
+                        ? 'When you post from the home feed, it will appear here.'
+                        : `${profile.displayName}'s garden is still budding.`
                   }
                 />
               ) : (
@@ -418,9 +494,11 @@ export default function PublicProfilePage() {
                 <div className="py-10 text-center text-xs text-stone-400">Loading replies…</div>
               ) : replies.length === 0 ? (
                 <EmptyState
-                  title="No replies yet"
+                  title={isBlockedPair ? 'Replies are hidden' : 'No replies yet'}
                   body={
-                    isSelf
+                    isBlockedPair
+                      ? 'Blocked accounts can’t see each other’s replies.'
+                      : isSelf
                       ? 'When you reply to a post, it will appear here.'
                       : `When ${profile.displayName} replies to a post, it will appear here.`
                   }
@@ -480,6 +558,96 @@ export default function PublicProfilePage() {
           </>
         )}
       </main>
+
+      {/* ⋯ menu: mute, block, report */}
+      {menuOpen && profile && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+          onClick={() => setMenuOpen(false)}
+        >
+          <div
+            className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-1 shadow-2xl animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto mb-3 sm:hidden" />
+            {!safety.hasBlockedYou && (
+              <button
+                type="button"
+                onClick={() => (safety.isMuted ? undoSafety('mute') : (setMenuOpen(false), setSafetySheet('mute')))}
+                className="w-full flex items-center gap-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left"
+              >
+                <span className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600">
+                  {safety.isMuted ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                </span>
+                <span className="text-xs font-bold text-[#2C2623]">
+                  {safety.isMuted ? `Unmute @${profile.username}` : `Mute @${profile.username}`}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => (safety.isBlocked ? undoSafety('block') : (setMenuOpen(false), setSafetySheet('block')))}
+              className="w-full flex items-center gap-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left"
+            >
+              <span className="w-9 h-9 rounded-full bg-stone-100 flex items-center justify-center text-stone-600">
+                <UserX className="w-4 h-4" />
+              </span>
+              <span className="text-xs font-bold text-[#2C2623]">
+                {safety.isBlocked ? `Unblock @${profile.username}` : `Block @${profile.username}`}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setSafetySheet('report');
+              }}
+              className="w-full flex items-center gap-3 p-3 hover:bg-rose-50 rounded-2xl text-left"
+            >
+              <span className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-[#D12B58]">
+                <Flag className="w-4 h-4" />
+              </span>
+              <span className="text-xs font-bold text-[#D12B58]">Report @{profile.username}</span>
+            </button>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="w-full py-3 bg-[#FAF5F0] hover:bg-[#EFE8E1] text-stone-700 text-xs font-bold rounded-full"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ReportContentModal
+        isOpen={safetySheet === 'report'}
+        onClose={() => setSafetySheet(null)}
+        targetType="user"
+        targetId={profile?.userId}
+        authorDisplayName={profile?.displayName}
+      />
+      <BlockSisterModal
+        isOpen={safetySheet === 'block'}
+        onClose={() => setSafetySheet(null)}
+        targetUserId={profile?.userId}
+        targetDisplayName={profile?.displayName}
+        onBlocked={() => {
+          setSafety((f) => ({ ...f, isBlocked: true }));
+          setPosts([]);
+          setReplies([]);
+          setFollowStatus((f) => (f ? { ...f, isFollowing: false, isRequested: false, hasRequestedYou: false, isMutual: false } : f));
+        }}
+      />
+      <MuteSisterModal
+        isOpen={safetySheet === 'mute'}
+        onClose={() => setSafetySheet(null)}
+        targetUserId={profile?.userId}
+        username={profile?.username}
+        onMuted={() => setSafety((f) => ({ ...f, isMuted: true }))}
+      />
 
       <DiscussionThreadModal
         post={threadPost}

@@ -25,6 +25,7 @@ export class PostsController {
   }
 
   @Get()
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get community feed filtered by topic tags' })
   async getFeed(@Query() query: FeedQueryDto, @Req() req: any) {
     // Optional auth token extraction for personalized reaction & vote state
@@ -121,6 +122,7 @@ export class PostsController {
   }
 
   @Get(':id/comments')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get threaded comments for a post' })
   async getComments(@Param('id') id: string, @Req() req: any) {
     const currentUserId = req.user?.id;

@@ -98,6 +98,11 @@ export default function PrivacyPage() {
           account.
         </p>
         <p>
+          Links in posts, replies, messages and bios are also checked automatically for signs of scams, such as
+          look-alike bank addresses or shortened links. A link that looks unsafe isn&apos;t posted, and our team is told
+          about it. For private messages, our team only sees the link, not the rest of the message.
+        </p>
+        <p>
           We do not use AI to check posts or make decisions about accounts. If we ever add tools like this, we will update
           this policy and tell you before we start.
         </p>

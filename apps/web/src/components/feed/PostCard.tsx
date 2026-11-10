@@ -29,6 +29,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
 import { isAudioMediaUrl } from '../../lib/audio';
 import { timeAgo, pollTimeLeft } from '../../lib/time';
+import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '../modals/SafetyModals';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
 
 interface Props {
@@ -94,6 +95,10 @@ export default function PostCard({
   const [likesCount, setLikesCount] = useState(post.likesCount || 0);
   const [hasLiked, setHasLiked] = useState(post.hasLiked || false);
   const [showShareSheet, setShowShareSheet] = useState(false);
+  // Safety windows this card opens itself when the page doesn't handle them
+  const [safetySheet, setSafetySheet] = useState<'report' | 'block' | 'mute' | null>(null);
+  // Hidden after she mutes or blocks the author
+  const [hiddenByMe, setHiddenByMe] = useState(false);
   const [hasBookmarked, setHasBookmarked] = useState(post.hasBookmarked || false);
   const [poll, setPoll] = useState(post.poll);
   const [voting, setVoting] = useState(false);
@@ -244,8 +249,31 @@ export default function PostCard({
   // Topic tags render as real chips in the body — the header shows only the
   // member and time, so topics can never be mistaken for a content warning.
 
+  if (hiddenByMe) return null;
+
   return (
     <>
+      <ReportContentModal
+        isOpen={safetySheet === 'report'}
+        onClose={() => setSafetySheet(null)}
+        targetType="post"
+        targetId={post.id}
+        authorDisplayName={post.author.displayName}
+      />
+      <BlockSisterModal
+        isOpen={safetySheet === 'block'}
+        onClose={() => setSafetySheet(null)}
+        targetUserId={post.author.id}
+        targetDisplayName={post.author.displayName}
+        onBlocked={() => setHiddenByMe(true)}
+      />
+      <MuteSisterModal
+        isOpen={safetySheet === 'mute'}
+        onClose={() => setSafetySheet(null)}
+        targetUserId={post.author.id}
+        username={post.author.username}
+        onMuted={() => setHiddenByMe(true)}
+      />
       <article className="bg-white rounded-3xl p-5 border border-[#EBE5DF] shadow-sm relative transition-shadow hover:shadow-md">
         {/* Post Header */}
         <div className="flex items-start justify-between">
@@ -622,7 +650,7 @@ export default function PostCard({
                     type="button"
                     onClick={() => {
                       setShowOptionsMenu(false);
-                      toast(`@${post.author.username} has been muted.`, 'info');
+                      requireAuth(() => setSafetySheet('mute'));
                     }}
                     className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
                   >
@@ -642,10 +670,10 @@ export default function PostCard({
                     type="button"
                     onClick={() => {
                       setShowOptionsMenu(false);
-                      if (onOpenBlock) {
-                        onOpenBlock(post.author.id || 'author', post.author.displayName);
+                      if (onOpenBlock && post.author.id) {
+                        onOpenBlock(post.author.id, post.author.displayName);
                       } else {
-                        toast(`@${post.author.username} has been blocked.`, 'info');
+                        requireAuth(() => setSafetySheet('block'));
                       }
                     }}
                     className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
@@ -668,7 +696,7 @@ export default function PostCard({
                     if (onOpenReport) {
                       onOpenReport(post);
                     } else {
-                      toast('Thank you for your report. Our team will review this shortly.', 'success');
+                      requireAuth(() => setSafetySheet('report'));
                     }
                   }}
                   className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"

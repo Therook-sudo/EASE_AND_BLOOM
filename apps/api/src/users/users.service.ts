@@ -1,10 +1,16 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SafetyService } from '../safety/safety.service';
+import { LinkSafetyService } from '../safety/link-safety.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly safety: SafetyService,
+    private readonly links: LinkSafetyService,
+  ) {}
 
   async getMyProfile(userId: string) {
     const profile = await this.prisma.profile.findUnique({
@@ -50,6 +56,7 @@ export class UsersService {
   }
 
   async updateMyProfile(userId: string, dto: UpdateProfileDto) {
+    await this.links.assertSafe((dto as any).bio, userId, 'bio');
     const updated = await this.prisma.profile.update({
       where: { userId },
       data: {
@@ -151,6 +158,9 @@ export class UsersService {
 
     const key = { followerId_followingId: { followerId, followingId: targetUserId } };
     const existing = await this.prisma.follow.findUnique({ where: key });
+    if (!existing && (await this.safety.isBlockedEitherWay(followerId, targetUserId))) {
+      throw new ForbiddenException("You can't follow this account.");
+    }
 
     if (existing) {
       // Unfollow, or take back a request
@@ -224,6 +234,9 @@ export class UsersService {
     const request = await this.prisma.follow.findUnique({ where: key });
     if (!request) {
       throw new NotFoundException('This request is no longer waiting.');
+    }
+    if (await this.safety.isBlockedEitherWay(userId, requesterId)) {
+      throw new ForbiddenException("You can't accept this request.");
     }
 
     if (request.status !== 'accepted') {
@@ -361,6 +374,7 @@ export class UsersService {
     const take = Math.min(Math.max(limit, 1), 20);
     const search = q?.trim().replace(/^@/, '');
 
+    const blockedIds = await this.safety.blockedUserIds(userId);
     const [mine, toMe, openChats] = await Promise.all([
       this.prisma.follow.findMany({ where: { followerId: userId }, select: { followingId: true, status: true } }),
       this.prisma.follow.findMany({ where: { followingId: userId }, select: { followerId: true, status: true } }),
@@ -393,7 +407,7 @@ export class UsersService {
 
     const candidates = await this.prisma.user.findMany({
       where: {
-        id: { not: userId },
+        id: { notIn: [userId, ...blockedIds] },
         isSuspended: false,
         profile: {
           is: search

@@ -74,7 +74,7 @@ class RealtimeDmClient {
 
   /** Send through the socket; resolves the persisted message or null when unavailable. */
   send(conversationId: string, content: string): Promise<RealtimeMessage | null> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       if (!this.socket?.connected) {
         resolve(null);
         return;
@@ -82,6 +82,12 @@ class RealtimeDmClient {
       this.socket
         .timeout(10000)
         .emit('dms/send', { conversationId, content }, (err: unknown, ack: any) => {
+          // The server said no (e.g. blocked, or an unsafe link): show why, don't retry
+          if (!err && ack && ack.ok === false && ack.error && ack.error !== 'invalid_payload') {
+            reject(new Error(ack.error));
+            return;
+          }
+          // Connection trouble: the caller falls back to a normal request
           if (err || !ack?.ok) {
             resolve(null);
             return;

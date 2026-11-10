@@ -8,12 +8,18 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SendMessageDto } from './dto/send-message.dto';
+import { SafetyService } from '../safety/safety.service';
+import { LinkSafetyService } from '../safety/link-safety.service';
 
 @Injectable()
 export class DmsService implements OnModuleInit {
   private readonly logger = new Logger(DmsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly safety: SafetyService,
+    private readonly links: LinkSafetyService,
+  ) {}
 
   /**
    * Connect requests were replaced by follow requests. Any request still waiting
@@ -68,6 +74,7 @@ export class DmsService implements OnModuleInit {
 
   /** Connected sisters can message; an open inbox (EVERYONE) takes anyone; CLOSED takes no one new. */
   private async canMessage(senderId: string, recipientId: string) {
+    if (await this.safety.isBlockedEitherWay(senderId, recipientId)) return false;
     const profile = await this.prisma.profile.findUnique({
       where: { userId: recipientId },
       select: { dmPrivacy: true },
@@ -92,6 +99,9 @@ export class DmsService implements OnModuleInit {
       throw new NotFoundException('Sister not found.');
     }
 
+    if (await this.safety.isBlockedEitherWay(userId, recipientId)) {
+      throw new ForbiddenException("You can't message this account.");
+    }
     const isMutual = await this.isConnected(userId, recipientId);
     const allowed = await this.canMessage(userId, recipientId);
     const name = recipient.profile?.displayName || 'this sister';
@@ -171,8 +181,12 @@ export class DmsService implements OnModuleInit {
       },
     });
 
+    // Chats with people she blocked (or who blocked her) are hidden
+    const blocked = new Set(await this.safety.blockedUserIds(userId));
     return Promise.all(
-      conversations.map((c) => this.formatConversation(c, userId)),
+      conversations
+        .filter((c) => !c.participants.some((p: any) => blocked.has(p.userId)))
+        .map((c) => this.formatConversation(c, userId)),
     );
   }
 
@@ -288,6 +302,12 @@ export class DmsService implements OnModuleInit {
     if (!isParticipant) {
       throw new ForbiddenException('You cannot send messages to this conversation.');
     }
+
+    const otherId = conversation.participants.find((p) => p.userId !== senderId)?.userId;
+    if (await this.safety.isBlockedEitherWay(senderId, otherId)) {
+      throw new ForbiddenException("You can't message this account.");
+    }
+    await this.links.assertSafe(dto.content, senderId, 'message');
 
     // Only open chats take new messages
     if (conversation.status !== 'accepted') {

@@ -15,6 +15,7 @@ import {
 import { BrandLogo } from '../brand/BrandLogo';
 import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
 import { AccountRow, DeleteAccountSheet } from './AccountSettings';
+import { BlockedAccountsRow } from './BlockedAccounts';
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
@@ -240,6 +241,11 @@ export function AccountSettingsModal({
                     }`}
                   />
                 </button>
+              </div>
+
+              {/* Blocked and muted accounts */}
+              <div className="pt-1 border-t border-[#F0ECE7]">
+                <BlockedAccountsRow />
               </div>
             </div>
           </div>

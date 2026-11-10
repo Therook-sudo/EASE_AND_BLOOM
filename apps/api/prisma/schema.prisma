@@ -84,6 +84,12 @@ model User {
   pollVotes         PollVote[]
   
   passwordResetTokens PasswordResetToken[]
+  reportsMade       Report[]    @relation("ReportReporter")
+  reportsAgainst    Report[]    @relation("ReportReported")
+  blocking          Block[]     @relation("Blocker")
+  blockedBy         Block[]     @relation("Blocked")
+  muting            Mute[]      @relation("Muter")
+  mutedBy           Mute[]      @relation("Muted")
 
   following         Follow[]    @relation("UserFollowing")
   followers         Follow[]    @relation("UserFollowers")
@@ -415,4 +421,59 @@ model PasswordResetToken {
   createdAt         DateTime    @default(now())
 
   @@index([userId])
+}
+
+/// A report sent to the moderators, by a member or by the app (e.g. a blocked scam link).
+/// Kept after accounts are deleted (ids are cleared), as the Privacy Policy explains.
+model Report {
+  id                String      @id @default(uuid())
+  reporterId        String?     // null when the app made it (scam link)
+  reporter          User?       @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  reportedUserId    String?
+  reportedUser      User?       @relation("ReportReported", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  targetType        String      // post | comment | user | message | link
+  targetId          String?
+  reason            String      // scam | harassment | hate | health_misinfo | sexual | self_harm | other | scam_link
+  details           String?
+  snapshot          String?     // a copy of what was reported, so the evidence survives edits/deletes
+  status            String      @default("open") // open | actioned | dismissed
+  resolution        String?
+  reviewedById      String?
+  reviewedAt        DateTime?
+  createdAt         DateTime    @default(now())
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+}
+
+/// She blocked them: neither can see, follow or message the other.
+model Block {
+  blockerId         String
+  blockedId         String
+  blocker           User        @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked           User        @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  reason            String?
+  createdAt         DateTime    @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+/// She muted them: their posts are hidden from her feed. They aren't told.
+model Mute {
+  muterId           String
+  mutedId           String
+  muter             User        @relation("Muter", fields: [muterId], references: [id], onDelete: Cascade)
+  muted             User        @relation("Muted", fields: [mutedId], references: [id], onDelete: Cascade)
+  createdAt         DateTime    @default(now())
+
+  @@id([muterId, mutedId])
+}
+
+/// Websites moderators have marked as scams. Links to them can't be posted.
+model BlockedDomain {
+  domain            String      @id
+  reason            String?
+  addedById         String?
+  createdAt         DateTime    @default(now())
 }

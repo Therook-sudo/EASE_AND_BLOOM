@@ -21,6 +21,7 @@ import { toast } from '../../components/ui/Toast';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { EmojiPicker } from '../../components/ui/EmojiPicker';
 import { SuggestedSisters } from '../../components/dms/SuggestedSisters';
+import { ReportContentModal, BlockSisterModal } from '../../components/modals/SafetyModals';
 import { realtimeDm } from '../../lib/socket';
 import { timeAgo } from '../../lib/time';
 
@@ -75,6 +76,8 @@ function MessagesContent() {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showNewMessageModal, setShowNewMessageModal] = useState(false);
   const [followRequests, setFollowRequests] = useState<FollowRequest[]>([]);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false);
+  const [chatSafety, setChatSafety] = useState<'report' | 'block' | null>(null);
   const [actioningRequestId, setActioningRequestId] = useState<string | null>(null);
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
@@ -609,6 +612,49 @@ function MessagesContent() {
                     </p>
                   </div>
                 </div>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setChatMenuOpen((o) => !o)}
+                    className="p-1.5 text-stone-500 hover:text-stone-800 rounded-full hover:bg-stone-100"
+                    aria-label="Chat options"
+                  >
+                    <MoreHorizontal className="w-5 h-5" />
+                  </button>
+                  {chatMenuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-10" onClick={() => setChatMenuOpen(false)} />
+                      <div className="absolute right-0 mt-1 w-48 z-20 bg-white border border-[#EBE5DF] rounded-2xl shadow-lg p-1.5">
+                        <Link
+                          href={`/u/${activeConversation.otherParticipant.username}`}
+                          className="block px-3 py-2 rounded-xl text-xs font-semibold text-[#2C2623] hover:bg-[#FAF7F5]"
+                        >
+                          View profile
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setChatMenuOpen(false);
+                            setChatSafety('block');
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#2C2623] hover:bg-[#FAF7F5]"
+                        >
+                          Block {activeConversation.otherParticipant.displayName}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setChatMenuOpen(false);
+                            setChatSafety('report');
+                          }}
+                          className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-[#D12B58] hover:bg-rose-50"
+                        >
+                          Report {activeConversation.otherParticipant.displayName}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
 
               {/* Message History */}
@@ -682,6 +728,26 @@ function MessagesContent() {
           )}
         </div>
       </div>
+
+      {/* Report or block from a chat */}
+      <ReportContentModal
+        isOpen={chatSafety === 'report'}
+        onClose={() => setChatSafety(null)}
+        targetType="user"
+        targetId={activeConversation?.otherParticipant.id}
+        authorDisplayName={activeConversation?.otherParticipant.displayName}
+      />
+      <BlockSisterModal
+        isOpen={chatSafety === 'block'}
+        onClose={() => setChatSafety(null)}
+        targetUserId={activeConversation?.otherParticipant.id}
+        targetDisplayName={activeConversation?.otherParticipant.displayName}
+        onBlocked={() => {
+          setSelectedConvId(null);
+          if (searchParams.get('user')) router.replace('/messages');
+          loadConversations();
+        }}
+      />
 
       {/* New Message Dialog Modal */}
       {showNewMessageModal && (

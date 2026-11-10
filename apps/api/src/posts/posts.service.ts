@@ -5,15 +5,22 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ModerationService, ModerationTier } from '../moderation/moderation.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
+import { SafetyService } from '../safety/safety.service';
+import { LinkSafetyService } from '../safety/link-safety.service';
 
 @Injectable()
 export class PostsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly moderationService: ModerationService,
+    private readonly safety: SafetyService,
+    private readonly links: LinkSafetyService,
   ) {}
 
   async create(userId: string, dto: CreatePostDto) {
+    // Stop scam links before anything is saved
+    await this.links.assertSafe([dto.content, ...(dto.poll?.options || [])].filter(Boolean).join('\n'), userId, 'post');
+
     // 1. Process tags + hashtags (find or create).
     //    Tags may come from the composer, AND hashtags are derived from the
     //    post text itself — "#MentalHealth" in a post is a real hashtag.
@@ -155,6 +162,10 @@ export class PostsService {
       };
     }
 
+    // Hide people she blocked or muted, and people who blocked her
+    const hidden = await this.safety.hiddenUserIds(currentUserId);
+    if (hidden.length) whereClause.authorId = { notIn: hidden };
+
     if (query.communityId) {
       whereClause.communityId = query.communityId;
       // Community feeds cover all time: "Popular" is the most-loved posts ever shared there
@@ -281,6 +292,7 @@ export class PostsService {
    * state is the viewer's. A null viewer is a signed-out visitor.
    */
   async getUserPosts(userId: string, viewerId: string | null) {
+    if (await this.safety.isBlockedEitherWay(viewerId, userId)) return [];
     const isSelf = Boolean(viewerId) && viewerId === userId;
     const posts = await this.prisma.post.findMany({
       where: {
@@ -329,6 +341,7 @@ export class PostsService {
    * answers. Anonymous replies are only included for herself.
    */
   async getUserReplies(userId: string, viewerId: string | null) {
+    if (await this.safety.isBlockedEitherWay(viewerId, userId)) return [];
     const isSelf = Boolean(viewerId) && viewerId === userId;
     const comments = await this.prisma.comment.findMany({
       where: {
@@ -405,7 +418,15 @@ export class PostsService {
       },
     });
 
-    if (!post || post.status === 'deleted') {
+    // Removed posts are gone; posts waiting for review are only visible to their author
+    const isAuthor = Boolean(currentUserId) && post?.authorId === currentUserId;
+    if (
+      !post ||
+      post.status === 'deleted' ||
+      post.status === 'removed' ||
+      (post.status === 'under_review' && !isAuthor) ||
+      (await this.safety.isBlockedEitherWay(currentUserId, post.authorId))
+    ) {
       throw new NotFoundException('Post not found.');
     }
 
@@ -615,6 +636,11 @@ export class PostsService {
       throw new NotFoundException('Post not found.');
     }
 
+    if (await this.safety.isBlockedEitherWay(userId, post.authorId)) {
+      throw new ForbiddenException("You can't reply to this post.");
+    }
+    await this.links.assertSafe(dto.content, userId, 'comment');
+
     let parent: { authorId: string; postId: string } | null = null;
     if (dto.parentCommentId) {
       const existingParent = await this.prisma.comment.findUnique({
@@ -697,7 +723,10 @@ export class PostsService {
       },
     });
 
-    const formatted = rawComments.map((c) => this.formatComment(c, currentUserId));
+    const hidden = new Set(await this.safety.hiddenUserIds(currentUserId));
+    const formatted = rawComments
+      .filter((c) => !hidden.has(c.authorId))
+      .map((c) => this.formatComment(c, currentUserId));
 
     const topLevel: any[] = [];
     const repliesByParent: Record<string, any[]> = {};
