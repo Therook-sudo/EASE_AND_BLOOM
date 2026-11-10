@@ -32,7 +32,6 @@ import { ReportContentModal, BlockSisterModal } from '../components/modals/Safet
 import { BrandLogo } from '../components/brand/BrandLogo';
 import { NotificationDrawer } from '../components/notifications/NotificationDrawer';
 import { AppSidebar } from '../components/layout/AppSidebar';
-import { AppRightRail } from '../components/layout/AppRightRail';
 
 export default function HomeFeed() {
   const router = useRouter();
@@ -170,7 +169,7 @@ export default function HomeFeed() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex">
+    <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
       {/* Modals Suite */}
       <AuthModal />
       <ProfileModal />
@@ -373,8 +372,6 @@ export default function HomeFeed() {
           </p>
         </footer>
       </div>
-
-      <AppRightRail />
 
       {/* Fixed Bottom Navigation Bar (mobile; desktop uses AppSidebar) */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EBE5DF] lg:hidden">

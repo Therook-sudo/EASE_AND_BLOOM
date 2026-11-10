@@ -9,7 +9,6 @@ import { CommunitySummary, Post } from '../../../lib/types';
 import { apiRequest } from '../../../lib/api';
 import { toast } from '../../../components/ui/Toast';
 import { AppSidebar } from '../../../components/layout/AppSidebar';
-import { AppRightRail } from '../../../components/layout/AppRightRail';
 import AuthModal from '../../../components/auth/AuthModal';
 import PostCard from '../../../components/feed/PostCard';
 import { GuestGate } from '../../../components/auth/GuestGate';
@@ -154,7 +153,7 @@ function CommunityContent() {
   const color = community?.bannerColor || '#FCE4EF';
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex">
+    <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
       <AuthModal />
       <AppSidebar />
 
@@ -298,8 +297,6 @@ function CommunityContent() {
           </>
         )}
       </div>
-
-      <AppRightRail />
 
       {/* Write a post here (members) */}
       {community && isMember && (

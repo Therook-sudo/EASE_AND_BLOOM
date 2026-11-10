@@ -12,7 +12,6 @@ import { DiscussionThreadModal } from '../../components/feed/DiscussionThreadMod
 import { ReportContentModal, BlockSisterModal } from '../../components/modals/SafetyModals';
 import AuthModal from '../../components/auth/AuthModal';
 import { AppSidebar } from '../../components/layout/AppSidebar';
-import { AppRightRail } from '../../components/layout/AppRightRail';
 
 /**
  * Explore — X-style discovery surface.
@@ -63,7 +62,7 @@ export default function ExplorePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex">
+    <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
       <AuthModal />
 
       {/* X-like shell: left sidebar + centered feed + right rail on desktop */}
@@ -206,8 +205,6 @@ export default function ExplorePage() {
           {posts.length > 0 && <GuestGate />}
         </div>
       </div>
-
-      <AppRightRail />
 
       {/* Modals */}
       <DiscussionThreadModal

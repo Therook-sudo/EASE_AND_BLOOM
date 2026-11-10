@@ -9,7 +9,6 @@ import { CommunitySummary } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../../components/ui/Toast';
 import { AppSidebar } from '../../components/layout/AppSidebar';
-import { AppRightRail } from '../../components/layout/AppRightRail';
 import AuthModal from '../../components/auth/AuthModal';
 
 type Tab = 'all' | 'mine';
@@ -129,7 +128,7 @@ export default function CommunitiesPage() {
   const list = activeTab === 'mine' ? communities.filter((c) => c.isJoined) : communities;
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex">
+    <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
       <AuthModal />
       <AppSidebar />
 
@@ -256,8 +255,6 @@ export default function CommunitiesPage() {
           </ul>
         )}
       </div>
-
-      <AppRightRail />
 
       {/* Leave: "Stay" or "Leave" */}
       {leaving && (

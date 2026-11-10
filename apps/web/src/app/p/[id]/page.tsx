@@ -8,7 +8,6 @@ import { useAuthStore } from '../../../lib/auth-store';
 import { apiRequest } from '../../../lib/api';
 import { Post } from '../../../lib/types';
 import { AppSidebar } from '../../../components/layout/AppSidebar';
-import { AppRightRail } from '../../../components/layout/AppRightRail';
 import AuthModal from '../../../components/auth/AuthModal';
 import PostCard from '../../../components/feed/PostCard';
 import { GuestGate } from '../../../components/auth/GuestGate';
@@ -42,7 +41,7 @@ export default function SinglePostPage() {
   }, [postId, isAuthenticated]);
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex">
+    <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
       <AuthModal />
       <AppSidebar />
 
@@ -86,8 +85,6 @@ export default function SinglePostPage() {
           {post && <GuestGate fade={false} className="mt-4" title="Sign up to join the conversation" body="Join Ease & Bloom to see who posted this, read the replies and share your own. It’s free." />}
         </div>
       </div>
-
-      <AppRightRail />
 
       <DiscussionThreadModal
         post={post}
