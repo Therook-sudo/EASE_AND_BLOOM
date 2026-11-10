@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 
@@ -35,6 +35,36 @@ export class UploadsService {
     } else {
       this.logger.warn('Cloudflare R2 credentials not fully set. Media fallback is active.');
     }
+  }
+
+  /** The address prefix files are served from, so a public URL can be turned back into its storage key. */
+  private publicPrefix(): string | null {
+    if (this.publicDomain) {
+      const clean = this.publicDomain.replace(/\/+$/, '');
+      return `${clean.startsWith('http') ? clean : `https://${clean}`}/`;
+    }
+    const accountId = this.configService.get<string>('R2_ACCOUNT_ID');
+    return accountId && this.bucketName ? `https://${accountId}.r2.cloudflarestorage.com/${this.bucketName}/` : null;
+  }
+
+  /** Delete uploaded files (photos) by their public addresses. Skips anything that isn't ours. Never throws. */
+  async deleteByUrls(urls: (string | null | undefined)[]) {
+    if (!this.s3Client) this.initClient();
+    const prefix = this.publicPrefix();
+    if (!this.s3Client || !this.bucketName || !prefix) return 0;
+    let deleted = 0;
+    for (const url of urls) {
+      if (!url || !url.startsWith(prefix)) continue;
+      const key = decodeURIComponent(url.slice(prefix.length).split('?')[0]);
+      if (!key || key.includes('..')) continue;
+      try {
+        await this.s3Client.send(new DeleteObjectCommand({ Bucket: this.bucketName, Key: key }));
+        deleted++;
+      } catch (err) {
+        this.logger.warn(`Could not delete stored file: ${(err as Error).message}`);
+      }
+    }
+    return deleted;
   }
 
   isConfigured(): boolean {

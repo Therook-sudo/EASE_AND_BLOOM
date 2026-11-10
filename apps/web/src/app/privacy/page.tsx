@@ -106,8 +106,8 @@ export default function PrivacyPage() {
       <Section n={6} title="Who we share data with">
         <p>We do not sell or rent your data, and we do not share it with advertisers.</p>
         <p>
-          We share only what is needed with service providers who help us run the app: Amazon Web Services (AWS) to host
-          the app and its data, Cloudflare to store photos you upload, and an email service to send sign-in and account
+          We share only what is needed with service providers who help us run the app: Contabo to host the app and its
+          data, Cloudflare to store photos you upload, and an email service to send sign-in and account
           emails. They may only use your data to provide their service to us.
         </p>
         <p>

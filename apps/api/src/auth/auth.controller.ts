@@ -1,4 +1,5 @@
 import { Controller, Post, Body, Get, UseGuards, HttpCode, HttpStatus, Req } from '@nestjs/common';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
@@ -51,6 +52,15 @@ export class AuthController {
   @ApiOperation({ summary: 'Change password (needs the current one); signs out other devices' })
   async changePassword(@Body() dto: ChangePasswordDto, @CurrentUser() user: any) {
     return this.authService.changePassword(user.id, dto.currentPassword, dto.newPassword);
+  }
+
+  @Post('delete-account')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Permanently delete your account (needs your password, or DELETE for Google accounts)' })
+  async deleteAccount(@Body() dto: DeleteAccountDto, @CurrentUser() user: any) {
+    return this.authService.deleteAccount(user.id, dto);
   }
 
   @Post('send-password-link')

@@ -9,6 +9,7 @@ import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { MailService, emailLayout, escapeHtml } from '../mail/mail.service';
 import { RateLimiter } from './rate-limiter';
+import { UploadsService } from '../uploads/uploads.service';
 
 const BCRYPT_ROUNDS = 12;
 const RESET_LINK_MINUTES = 30;
@@ -39,6 +40,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly mail: MailService,
+    private readonly uploads: UploadsService,
   ) {}
 
   private readonly logger = new Logger(AuthService.name);
@@ -50,6 +52,7 @@ export class AuthService {
   private readonly forgotByEmail = new RateLimiter(3, 60 * MINUTE);
   private readonly resetByIp = new RateLimiter(20, 15 * MINUTE);
   private readonly changeByUser = new RateLimiter(5, 15 * MINUTE);
+  private readonly deleteByUser = new RateLimiter(5, 15 * MINUTE);
 
   private tooMany(): never {
     throw new HttpException('Too many attempts. Please wait a few minutes and try again.', HttpStatus.TOO_MANY_REQUESTS);
@@ -451,6 +454,107 @@ export class AuthService {
       token: this.generateToken(updated),
       user: this.sanitizeUser(updated),
     };
+  }
+
+  /**
+   * Delete her account and everything that belongs to it: profile, posts (and their replies,
+   * likes and photos), replies, likes, votes, notes, follows, conversations and messages,
+   * memberships, notifications and crisis records. Needs her password (or typing DELETE for
+   * Google accounts). Can't be undone.
+   */
+  async deleteAccount(userId: string, input: { password?: string; confirmation?: string }) {
+    if (!this.deleteByUser.hit(userId)) this.tooMany();
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { profile: true } });
+    if (!user) throw new UnauthorizedException();
+
+    if (user.hasPassword) {
+      const ok = await bcrypt.compare(input.password || '', user.passwordHash);
+      if (!ok) throw new BadRequestException("Your password isn't right.");
+    } else if ((input.confirmation || '').trim().toUpperCase() !== 'DELETE') {
+      throw new BadRequestException('Type DELETE to confirm.');
+    }
+
+    // Never leave the app without an admin, and keep the official communities
+    const otherAdmin = await this.prisma.user.findFirst({
+      where: { role: 'SUPER_ADMIN', id: { not: userId } },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (user.role === 'SUPER_ADMIN' && !otherAdmin) {
+      throw new BadRequestException(
+        "You're the only admin, so this account can't be deleted. Make someone else an admin first.",
+      );
+    }
+    const ownsCommunities = await this.prisma.community.count({ where: { creatorId: userId } });
+    if (ownsCommunities > 0) {
+      if (!otherAdmin) {
+        throw new BadRequestException('Please email hello@easeandbloom.org to delete this account.');
+      }
+      await this.prisma.community.updateMany({ where: { creatorId: userId }, data: { creatorId: otherAdmin.id } });
+    }
+
+    // What to recount on other people's posts afterwards
+    const [reactions, comments, votes, posts] = await Promise.all([
+      this.prisma.reaction.findMany({ where: { userId }, select: { postId: true } }),
+      this.prisma.comment.findMany({ where: { authorId: userId }, select: { postId: true } }),
+      this.prisma.pollVote.findMany({ where: { userId }, select: { pollId: true, optionId: true } }),
+      this.prisma.post.findMany({ where: { authorId: userId }, select: { id: true, mediaUrls: true } }),
+    ]);
+    const ownPostIds = new Set(posts.map((p) => p.id));
+    const touchedPostIds = [...new Set([...reactions, ...comments].map((r) => r.postId))].filter((id) => !ownPostIds.has(id));
+    const touchedPollIds = [...new Set(votes.map((v) => v.pollId))];
+    const touchedOptionIds = [...new Set(votes.map((v) => v.optionId))];
+    const photos = [user.profile?.avatarUrl, ...posts.flatMap((p) => p.mediaUrls || [])];
+
+    await this.prisma.$transaction([
+      // Records that only mention her by id
+      this.prisma.notification.deleteMany({ where: { actorId: userId } }),
+      this.prisma.crisisEscalationLog.deleteMany({ where: { userId } }),
+      // Whole conversations she was in (the other person can't reply to a deleted account)
+      this.prisma.conversation.deleteMany({ where: { participants: { some: { userId } } } }),
+      // Everything else is linked to her account and goes with it
+      this.prisma.user.delete({ where: { id: userId } }),
+    ]);
+
+    // Bring the counters on other people's posts and polls back in line
+    for (const postId of touchedPostIds) {
+      const [likes, hugs, bookmarks, replies] = await Promise.all([
+        this.prisma.reaction.count({ where: { postId, reactionType: 'like' } }),
+        this.prisma.reaction.count({ where: { postId, reactionType: 'hug_support' } }),
+        this.prisma.reaction.count({ where: { postId, reactionType: 'bookmark' } }),
+        this.prisma.comment.count({ where: { postId } }),
+      ]);
+      await this.prisma.post
+        .update({ where: { id: postId }, data: { likesCount: likes, hugsCount: hugs, bookmarksCount: bookmarks, commentsCount: replies } })
+        .catch(() => undefined);
+    }
+    for (const optionId of touchedOptionIds) {
+      const count = await this.prisma.pollVote.count({ where: { optionId } });
+      await this.prisma.pollOption.update({ where: { id: optionId }, data: { votesCount: count } }).catch(() => undefined);
+    }
+    for (const pollId of touchedPollIds) {
+      const count = await this.prisma.pollVote.count({ where: { pollId } });
+      await this.prisma.poll.update({ where: { id: pollId }, data: { totalVotes: count } }).catch(() => undefined);
+    }
+
+    // Her photos in storage, then a goodbye email (both best effort)
+    await this.uploads.deleteByUrls(photos).catch(() => 0);
+    this.mail
+      .send({
+        to: user.email,
+        subject: 'Your Ease & Bloom account has been deleted',
+        text: `Hi ${user.profile?.displayName || 'there'},\n\nYour Ease & Bloom account and everything in it have been deleted, as you asked. Copies in our backups are removed within 30 days.\n\nIf you didn't do this, reply to this email straight away.\n\nThank you for being part of Ease & Bloom. You're always welcome back.`,
+        html: emailLayout(
+          'Your account has been deleted',
+          `<p>Hi ${escapeHtml(user.profile?.displayName || 'there')},</p>
+           <p>Your Ease &amp; Bloom account and everything in it have been deleted, as you asked. Copies in our backups are removed within 30 days.</p>
+           <p>If you didn't do this, reply to this email straight away.</p>
+           <p>Thank you for being part of Ease &amp; Bloom. You're always welcome back. 🌸</p>`,
+        ),
+      })
+      .catch(() => undefined);
+
+    return { message: 'Your account has been deleted.' };
   }
 
   private sendPasswordChangedEmail(user: { email: string; profile?: { displayName?: string | null } | null }) {

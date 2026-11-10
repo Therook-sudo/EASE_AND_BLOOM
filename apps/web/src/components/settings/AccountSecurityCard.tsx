@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Mail, KeyRound, ChevronRight, X } from 'lucide-react';
+import { Mail, KeyRound, ChevronRight, X, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
@@ -15,7 +16,12 @@ interface Me {
 
 /** Settings > Account: her email, and change (or set) her password. */
 export function AccountSecurityCard() {
-  const { isAuthenticated, setAuth } = useAuthStore();
+  const router = useRouter();
+  const { isAuthenticated, setAuth, logout } = useAuthStore();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteInput, setDeleteInput] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [changing, setChanging] = useState(false);
   const [sendingLink, setSendingLink] = useState(false);
@@ -34,6 +40,34 @@ export function AccountSecurityCard() {
   }, [isAuthenticated]);
 
   if (!isAuthenticated) return null;
+
+  const usesPassword = me?.hasPassword !== false;
+  const canDelete = usesPassword ? deleteInput.length > 0 : deleteInput.trim().toUpperCase() === 'DELETE';
+
+  const closeDelete = () => {
+    setDeleting(false);
+    setDeleteInput('');
+    setDeleteError(null);
+  };
+
+  const deleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canDelete || deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await apiRequest('/auth/delete-account', {
+        method: 'POST',
+        body: JSON.stringify(usesPassword ? { password: deleteInput } : { confirmation: deleteInput }),
+      });
+      logout();
+      router.push('/');
+      toast('Your account has been deleted. Take care 🌸', 'success');
+    } catch (err: any) {
+      setDeleteError(err.message || 'Could not delete your account.');
+      setDeleteBusy(false);
+    }
+  };
 
   const closeSheet = () => {
     setChanging(false);
@@ -145,7 +179,92 @@ export function AccountSecurityCard() {
             <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FE6CC5] transition-colors shrink-0" />
           </button>
         )}
+
+        {/* Delete account */}
+        <button
+          type="button"
+          onClick={() => setDeleting(true)}
+          className="w-full pt-3 pb-1 flex items-center justify-between text-left group"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-rose-600 shrink-0">
+              <Trash2 className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-rose-600">Delete account</p>
+              <p className="text-[11px] text-stone-500">Permanently remove your account and everything in it</p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-rose-600 transition-colors shrink-0" />
+        </button>
       </div>
+
+      {/* Delete account sheet */}
+      {deleting && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+          onClick={closeDelete}
+        >
+          <form
+            onSubmit={deleteAccount}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200"
+          >
+            <div className="text-center space-y-2">
+              <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <p className="text-base font-bold text-[#2C2623]">Delete your account?</p>
+              <p className="text-xs text-stone-500 leading-relaxed">
+                This permanently deletes your profile, posts, replies, likes, messages and photos. It can&apos;t be undone.
+              </p>
+            </div>
+
+            {deleteError && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700">{deleteError}</div>
+            )}
+
+            {usesPassword ? (
+              <PasswordField
+                label="Enter your password to confirm"
+                value={deleteInput}
+                onChange={setDeleteInput}
+                autoComplete="current-password"
+              />
+            ) : (
+              <div>
+                <label className="block text-xs font-semibold text-[#2C2623] mb-1">Type DELETE to confirm</label>
+                <input
+                  type="text"
+                  value={deleteInput}
+                  onChange={(e) => setDeleteInput(e.target.value)}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  placeholder="DELETE"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-sm text-stone-800 placeholder-stone-300 focus:outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400"
+                />
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={closeDelete}
+                className="w-full py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-sm font-bold transition-colors"
+              >
+                Keep my account
+              </button>
+              <button
+                type="submit"
+                disabled={!canDelete || deleteBusy}
+                className="w-full py-2.5 rounded-full border border-rose-200 bg-white text-rose-600 text-sm font-bold hover:bg-rose-50 transition-colors disabled:opacity-40"
+              >
+                {deleteBusy ? 'Deleting…' : 'Delete my account'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Change password sheet */}
       {changing && (
