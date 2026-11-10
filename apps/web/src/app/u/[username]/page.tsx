@@ -25,6 +25,7 @@ import { BrandLogo } from '@/components/brand/BrandLogo';
 import { timeAgo } from '@/lib/time';
 import { Post } from '@/lib/types';
 import PostCard from '@/components/feed/PostCard';
+import { useShare } from '@/components/share/ShareSheet';
 import { GuestGate } from '@/components/auth/GuestGate';
 import { DiscussionThreadModal } from '@/components/feed/DiscussionThreadModal';
 
@@ -197,18 +198,14 @@ export default function PublicProfilePage() {
     router.push(`/messages?user=${profile.userId}`);
   };
 
-  const shareProfile = async () => {
-    try {
-      const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
-      if (navigator.share) {
-        await navigator.share({ title: `${profile?.displayName} on Ease & Bloom`, url: shareUrl });
-      } else {
-        await navigator.clipboard.writeText(shareUrl);
-        toast('Profile link copied', 'success');
-      }
-    } catch {
-      // Closing the share sheet is not an error
-    }
+  const { share, sheet: shareSheet } = useShare();
+  const shareProfile = () => {
+    if (!profile) return;
+    share({
+      url: `${window.location.origin}/u/${encodeURIComponent(profile.username)}`,
+      title: `${profile.displayName} on Ease & Bloom`,
+      text: `Find ${profile.displayName} on Ease & Bloom`,
+    });
   };
 
   const openReplyThread = async (postId: string) => {
@@ -664,6 +661,8 @@ export default function PublicProfilePage() {
         username={profile?.username}
         onMuted={() => setSafety((f) => ({ ...f, isMuted: true }))}
       />
+
+      {shareSheet}
 
       <DiscussionThreadModal
         post={threadPost}

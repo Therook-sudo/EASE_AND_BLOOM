@@ -16,6 +16,7 @@ import {
   Bell,
   Trash2
 } from 'lucide-react';
+import { useShare } from '../share/ShareSheet';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { AccountSettingsModal } from '../settings/AccountSettingsModal';
@@ -91,20 +92,14 @@ export default function ProfileModal() {
   };
 
   // Copy (or share) the real profile address, e.g. https://easeandbloom.org/u/ndidiezeliora
-  const shareProfileLink = async () => {
+  const { share, sheet: shareSheet } = useShare();
+  const shareProfileLink = () => {
     const handle = user?.profile?.username || username;
-    const url = `${window.location.origin}/u/${encodeURIComponent(handle)}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: `${displayName} on Ease & Bloom`, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      toast('Profile link copied', 'success');
-    } catch (err: any) {
-      // Closing the share sheet isn't an error; otherwise show the link to copy by hand
-      if (err?.name !== 'AbortError') toast(`Copy this link: ${url}`, 'info');
-    }
+    share({
+      url: `${window.location.origin}/u/${encodeURIComponent(handle)}`,
+      title: `${displayName} on Ease & Bloom`,
+      text: `Find ${displayName} on Ease & Bloom`,
+    });
   };
 
   if (!isProfileModalOpen) return null;
@@ -185,6 +180,7 @@ export default function ProfileModal() {
 
   return (
     <>
+      {shareSheet}
       <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm overflow-hidden">
         <div className="w-full max-w-sm sm:max-w-md bg-[#FAF7F5] sm:rounded-3xl shadow-2xl border border-[#EBE5DF] flex flex-col h-full sm:h-[90vh] max-h-[840px] overflow-hidden">
           
