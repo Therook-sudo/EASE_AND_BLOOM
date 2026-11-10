@@ -19,8 +19,8 @@ export class GoogleAuthDto {
   @IsBoolean()
   acceptedTerms?: boolean;
 
-  @ApiProperty({ required: false, description: 'Needed to create a new account: consents to sensitive data and transfers' })
+  @ApiProperty({ required: false, description: 'Needed to create a new account: the community pledge' })
   @IsOptional()
   @IsBoolean()
-  acceptedDataConsent?: boolean;
+  acceptedPledge?: boolean;
 }

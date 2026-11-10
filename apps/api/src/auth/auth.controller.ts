@@ -79,7 +79,7 @@ export class AuthController {
   async googleAuth(@Body() dto: GoogleAuthDto) {
     return this.authService.googleAuth(dto.credential, dto.profile, {
       acceptedTerms: dto.acceptedTerms === true,
-      acceptedDataConsent: dto.acceptedDataConsent === true,
+      acceptedPledge: dto.acceptedPledge === true,
     });
   }
 

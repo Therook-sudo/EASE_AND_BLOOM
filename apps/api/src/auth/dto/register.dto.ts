@@ -30,7 +30,7 @@ export class RegisterDto {
   @Equals(true, { message: 'Please confirm you are 18 or older and agree to the Terms of Service and Privacy Policy.' })
   acceptedTerms: boolean;
 
-  @ApiProperty({ example: true, description: 'Ticked: consents to sensitive data and transfers outside Nigeria' })
-  @Equals(true, { message: 'Please agree to how we store the health details you share.' })
-  acceptedDataConsent: boolean;
+  @ApiProperty({ example: true, description: 'Ticked: the community pledge' })
+  @Equals(true, { message: 'Please tick the community pledge to continue.' })
+  acceptedPledge: boolean;
 }

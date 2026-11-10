@@ -115,7 +115,6 @@ export class AuthService {
         passwordHash,
         termsAcceptedAt: new Date(),
         termsVersion: TERMS_VERSION,
-        dataConsentAt: new Date(),
         quizVerified: true,
         quizCompletedAt: new Date(),
         profile: {
@@ -169,7 +168,7 @@ export class AuthService {
   async googleAuth(
     credential: string,
     fallbackProfile?: { displayName?: string; avatarUrl?: string },
-    consent: { acceptedTerms: boolean; acceptedDataConsent: boolean } = { acceptedTerms: false, acceptedDataConsent: false },
+    consent: { acceptedTerms: boolean; acceptedPledge: boolean } = { acceptedTerms: false, acceptedPledge: false },
   ) {
     let email: string | undefined;
     let name: string | undefined = fallbackProfile?.displayName;
@@ -228,7 +227,7 @@ export class AuthService {
     const isNewUser = !user;
     if (!user) {
       // New accounts must agree first (existing members just sign in)
-      if (!consent.acceptedTerms || !consent.acceptedDataConsent) {
+      if (!consent.acceptedTerms || !consent.acceptedPledge) {
         throw new BadRequestException(
           'To create an account, go to Create Account and tick both boxes first.',
         );
@@ -260,8 +259,7 @@ export class AuthService {
           hasPassword: false,
           termsAcceptedAt: new Date(),
           termsVersion: TERMS_VERSION,
-          dataConsentAt: new Date(),
-          quizVerified: true,
+            quizVerified: true,
           quizCompletedAt: new Date(),
           profile: {
             create: {

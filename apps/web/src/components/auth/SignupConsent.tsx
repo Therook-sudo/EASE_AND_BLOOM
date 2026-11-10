@@ -6,17 +6,17 @@ import { Check } from 'lucide-react';
 
 export interface ConsentState {
   acceptedTerms: boolean;
-  acceptedDataConsent: boolean;
+  acceptedPledge: boolean;
 }
 
-export const NO_CONSENT: ConsentState = { acceptedTerms: false, acceptedDataConsent: false };
-export const consentGiven = (c: ConsentState) => c.acceptedTerms && c.acceptedDataConsent;
+export const NO_CONSENT: ConsentState = { acceptedTerms: false, acceptedPledge: false };
+export const consentGiven = (c: ConsentState) => c.acceptedTerms && c.acceptedPledge;
 export const CONSENT_MISSING = 'Please tick both boxes to create your account.';
 
 /**
  * The two boxes every new member must tick (both start unticked):
  * 1. 18+ and agrees to the Terms and Privacy Policy
- * 2. Consent to health data being stored and to transfers outside Nigeria (Nigeria Data Protection Act)
+ * 2. The community pledge
  */
 export function SignupConsent({
   value,
@@ -52,11 +52,10 @@ export function SignupConsent({
         {link('/privacy', 'Privacy Policy')}.
       </ConsentBox>
       <ConsentBox
-        checked={value.acceptedDataConsent}
-        onToggle={() => onChange({ ...value, acceptedDataConsent: !value.acceptedDataConsent })}
+        checked={value.acceptedPledge}
+        onToggle={() => onChange({ ...value, acceptedPledge: !value.acceptedPledge })}
       >
-        I agree to Ease &amp; Bloom storing the health details I choose to share, and to my data being stored outside
-        Nigeria, as the Privacy Policy explains.
+        I&apos;m a woman, and I&apos;ll help keep this space kind, honest and safe for every sister here.
       </ConsentBox>
     </div>
   );

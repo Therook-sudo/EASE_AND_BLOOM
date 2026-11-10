@@ -9,7 +9,7 @@ import { toast } from '../ui/Toast';
 interface Props {
   onSuccess?: (info: { isNewUser: boolean }) => void;
   /** On Create Account: both boxes must be ticked before Google can make an account */
-  consent?: { acceptedTerms: boolean; acceptedDataConsent: boolean };
+  consent?: { acceptedTerms: boolean; acceptedPledge: boolean };
   onError?: (err: string) => void;
   className?: string;
 }
@@ -28,7 +28,7 @@ export function GoogleAuthButton({ onSuccess, onError, consent, className = '' }
           body: JSON.stringify({
             credential: tokenResponse.access_token,
             acceptedTerms: consent?.acceptedTerms === true,
-            acceptedDataConsent: consent?.acceptedDataConsent === true,
+            acceptedPledge: consent?.acceptedPledge === true,
           }),
         });
 
@@ -46,7 +46,7 @@ export function GoogleAuthButton({ onSuccess, onError, consent, className = '' }
   });
 
   const handleClick = () => {
-    if (consent && !(consent.acceptedTerms && consent.acceptedDataConsent)) {
+    if (consent && !(consent.acceptedTerms && consent.acceptedPledge)) {
       onError?.('Please tick both boxes below to create your account.');
       return;
     }
