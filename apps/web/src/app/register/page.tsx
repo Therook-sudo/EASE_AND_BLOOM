@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { showWelcomeInstall } from '../../components/pwa/InstallAppPrompt';
+import { showSignupWelcome } from '../../components/onboarding/FollowSuggestions';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Check } from 'lucide-react';
@@ -48,7 +48,7 @@ export default function RegisterPage() {
       });
       setAuth(res.user, res.token);
       router.push('/');
-      showWelcomeInstall();
+      showSignupWelcome();
     } catch (err: any) {
       setError(err.message || 'Failed to register account. Please check your details.');
     } finally {
@@ -89,7 +89,7 @@ export default function RegisterPage() {
             consent={consent}
             onSuccess={({ isNewUser }) => {
               router.push('/');
-              if (isNewUser) showWelcomeInstall();
+              if (isNewUser) showSignupWelcome();
             }}
             onError={(msg) => setError(msg)}
           />

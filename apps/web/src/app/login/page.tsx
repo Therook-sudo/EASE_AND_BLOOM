@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { showWelcomeInstall } from '../../components/pwa/InstallAppPrompt';
+import { showSignupWelcome } from '../../components/onboarding/FollowSuggestions';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -122,7 +122,7 @@ export default function LoginPage() {
           <GoogleAuthButton
             onSuccess={({ isNewUser }) => {
               router.push('/');
-              if (isNewUser) showWelcomeInstall();
+              if (isNewUser) showSignupWelcome();
             }}
             onError={(msg) => setError(msg)}
           />

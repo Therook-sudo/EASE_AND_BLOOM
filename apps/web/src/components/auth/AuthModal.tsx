@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { showWelcomeInstall } from '../pwa/InstallAppPrompt';
+import { showSignupWelcome } from '../onboarding/FollowSuggestions';
 import Link from 'next/link';
 import { X, ArrowRight, Check } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
@@ -58,7 +58,7 @@ export default function AuthModal() {
         });
         setAuth(res.user, res.token);
         closeAuthModal();
-        showWelcomeInstall();
+        showSignupWelcome();
       } else {
         const res = await apiRequest<{ user: any; token: string }>('/auth/login', {
           method: 'POST',
@@ -132,7 +132,7 @@ export default function AuthModal() {
                 consent={consent}
                 onSuccess={({ isNewUser }) => {
                   closeAuthModal();
-                  if (isNewUser) showWelcomeInstall();
+                  if (isNewUser) showSignupWelcome();
                 }}
                 onError={(msg) => setError(msg)}
               />
@@ -271,7 +271,7 @@ export default function AuthModal() {
               <GoogleAuthButton
                 onSuccess={({ isNewUser }) => {
                   closeAuthModal();
-                  if (isNewUser) showWelcomeInstall();
+                  if (isNewUser) showSignupWelcome();
                 }}
                 onError={(msg) => setError(msg)}
               />

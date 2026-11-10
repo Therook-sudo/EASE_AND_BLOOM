@@ -41,7 +41,8 @@ export class UsersService {
           where: { reactionType: 'like', post: { authorId: userId } },
         }),
         // Only shown to her on her own profile (follower counts are not shown anywhere)
-        this.prisma.follow.count({ where: { followerId: userId, status: 'accepted' } }),
+        // Everyone she has followed, including requests still waiting to be accepted
+        this.prisma.follow.count({ where: { followerId: userId } }),
       ]);
 
     return {
@@ -443,7 +444,7 @@ export class UsersService {
         const followsYou = herStatus.get(u.id) === 'accepted';
         const connection = connectionFor(u.id);
         const isNew = Date.now() - u.createdAt.getTime() < 30 * 24 * 60 * 60 * 1000;
-        let reason = isNew ? 'New to the sanctuary' : 'Suggested for you';
+        let reason = isNew ? 'New to Ease & Bloom' : 'Suggested for you';
         if (followsYou) reason = 'Follows you';
         else if (shared > 1) reason = `Followed by ${sharedName.get(u.id)} and ${shared - 1} other${shared > 2 ? 's' : ''}`;
         else if (shared === 1) reason = `Followed by ${sharedName.get(u.id)}`;
