@@ -2,9 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, SESSION_EXPIRED_EVENT } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
-import { ToastProvider } from '../ui/Toast';
+import { ToastProvider, toast } from '../ui/Toast';
 import { InstallAppPrompt } from '../pwa/InstallAppPrompt';
 
 const FALLBACK_DUMMY_ID = '1234567890-dummyclientidforbuild.apps.googleusercontent.com';
@@ -18,6 +18,23 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   // opening /messages or a profile directly still knows who she is.
   useEffect(() => {
     useAuthStore.getState().initialize();
+
+    // If her saved sign-in stops working, sign out cleanly and ask her to sign in again
+    let handled = false;
+    const onExpired = () => {
+      if (handled || !useAuthStore.getState().isAuthenticated) return;
+      handled = true;
+      useAuthStore.getState().logout();
+      toast('Please sign in again 🌸', 'info');
+      setTimeout(() => (handled = false), 3000);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+
+    // Check the saved sign-in is still good (fires the event above if not)
+    if (useAuthStore.getState().isAuthenticated) {
+      apiRequest('/auth/me').catch(() => {});
+    }
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
   useEffect(() => {

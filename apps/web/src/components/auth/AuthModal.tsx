@@ -274,13 +274,13 @@ export default function AuthModal() {
 
             {/* Forgot password */}
             <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => toast('Password reset link will be sent to your email.', 'info')}
+              <Link
+                href="/forgot-password"
+                onClick={closeAuthModal}
                 className="text-xs font-semibold text-[#FE6CC5] hover:text-[#E02885] transition-colors"
               >
                 Forgot password?
-              </button>
+              </Link>
             </div>
 
             {/* Continue Button */}

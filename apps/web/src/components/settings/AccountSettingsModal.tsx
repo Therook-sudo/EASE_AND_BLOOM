@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
 import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
+import { AccountSecurityCard } from './AccountSecurityCard';
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
@@ -92,6 +93,9 @@ export function AccountSettingsModal({
 
         {/* Content Body */}
         <div className="p-4 space-y-4 overflow-y-auto max-h-[calc(100vh-120px)] sm:max-h-[80vh]">
+          {/* Account Card: email and password */}
+          <AccountSecurityCard />
+
           {/* Notifications Card */}
           <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-4 shadow-sm">
             <div>

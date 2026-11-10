@@ -58,6 +58,10 @@ model User {
   id                String      @id @default(uuid())
   email             String      @unique
   passwordHash      String
+  // False for accounts made with Google that never set a password
+  hasPassword       Boolean     @default(true)
+  // Sign-ins from before this time are signed out (set when the password changes)
+  passwordChangedAt DateTime?
   role              Role        @default(MEMBER)
   quizVerified      Boolean     @default(false)
   quizCompletedAt   DateTime?
@@ -74,6 +78,8 @@ model User {
   noteRatings       CommunityNoteRating[]
   pollVotes         PollVote[]
   
+  passwordResetTokens PasswordResetToken[]
+
   following         Follow[]    @relation("UserFollowing")
   followers         Follow[]    @relation("UserFollowers")
   
@@ -390,4 +396,18 @@ model CommunityMembership {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([communityId, userId])
+}
+
+/// "Forgot password" links. Only a SHA-256 hash of the link's secret is stored,
+/// each link works once, and it expires after 30 minutes.
+model PasswordResetToken {
+  id                String      @id @default(uuid())
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash         String      @unique
+  expiresAt         DateTime
+  usedAt            DateTime?
+  createdAt         DateTime    @default(now())
+
+  @@index([userId])
 }

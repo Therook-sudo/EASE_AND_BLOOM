@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, ConflictException, BadRequestException, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
@@ -6,6 +6,17 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { OAuth2Client } from 'google-auth-library';
 import * as bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'crypto';
+import { MailService, emailLayout, escapeHtml } from '../mail/mail.service';
+import { RateLimiter } from './rate-limiter';
+
+const BCRYPT_ROUNDS = 12;
+const RESET_LINK_MINUTES = 30;
+const MINUTE = 60 * 1000;
+// Compared against when an email has no account, so a wrong email takes as long as a wrong password
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-ease-and-bloom', 10);
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 export interface QuizQuestion {
   id: number;
@@ -24,7 +35,26 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly mail: MailService,
   ) {}
+
+  private readonly logger = new Logger(AuthService.name);
+
+  // Limits that stop password guessing and email flooding
+  private readonly loginByIp = new RateLimiter(30, 15 * MINUTE);
+  private readonly loginByEmail = new RateLimiter(8, 15 * MINUTE);
+  private readonly forgotByIp = new RateLimiter(10, 60 * MINUTE);
+  private readonly forgotByEmail = new RateLimiter(3, 60 * MINUTE);
+  private readonly resetByIp = new RateLimiter(20, 15 * MINUTE);
+  private readonly changeByUser = new RateLimiter(5, 15 * MINUTE);
+
+  private tooMany(): never {
+    throw new HttpException('Too many attempts. Please wait a few minutes and try again.', HttpStatus.TOO_MANY_REQUESTS);
+  }
+
+  private appUrl() {
+    return (this.configService.get<string>('APP_URL') || 'https://easeandbloom.org').replace(/\/+$/, '');
+  }
 
   private readonly quizQuestions: QuizQuestion[] = [
     {
@@ -71,8 +101,7 @@ export class AuthService {
       throw new ConflictException('This username is already taken. Please choose another.');
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(dto.password, salt);
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
 
     const user = await this.prisma.user.create({
       data: {
@@ -100,20 +129,21 @@ export class AuthService {
     };
   }
 
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, ip = 'unknown') {
+    const email = dto.email.trim().toLowerCase();
+    if (!this.loginByIp.hit(ip) || !this.loginByEmail.hit(email)) this.tooMany();
+
     const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase() },
+      where: { email },
       include: { profile: true },
     });
 
-    if (!user) {
+    // Same work either way, so the reply time doesn't reveal which emails have accounts
+    const isMatch = await bcrypt.compare(dto.password, user?.passwordHash || DUMMY_HASH);
+    if (!user || !isMatch) {
       throw new UnauthorizedException('Invalid email or password.');
     }
-
-    const isMatch = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!isMatch) {
-      throw new UnauthorizedException('Invalid email or password.');
-    }
+    this.loginByEmail.reset(email);
 
     if (user.isSuspended) {
       throw new UnauthorizedException(user.suspendedReason || 'Account suspended by moderation.');
@@ -207,6 +237,7 @@ export class AuthService {
         data: {
           email,
           passwordHash,
+          hasPassword: false,
           quizVerified: true,
           quizCompletedAt: new Date(),
           profile: {
@@ -275,6 +306,150 @@ export class AuthService {
     return this.sanitizeUser(user);
   }
 
+  /**
+   * "Forgot password": email a single-use link that works for 30 minutes.
+   * Always gives the same answer, so nobody can use it to find out who has an account.
+   */
+  async forgotPassword(rawEmail: string, ip = 'unknown') {
+    if (!this.forgotByIp.hit(ip)) this.tooMany();
+    const email = rawEmail.trim().toLowerCase();
+    const answer = {
+      message: `If there's an account with that email, we've sent a link to reset your password. It works for ${RESET_LINK_MINUTES} minutes.`,
+    };
+    if (!this.forgotByEmail.hit(email)) return answer;
+
+    const user = await this.prisma.user.findUnique({ where: { email }, include: { profile: true } });
+    if (!user || user.isSuspended) return answer;
+
+    await this.sendResetLink(user);
+    return answer;
+  }
+
+  /** Signed-in: send a link to her own email (used to set a password on a Google account). */
+  async sendPasswordLinkToMe(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { profile: true } });
+    if (!user) throw new UnauthorizedException();
+    if (!this.forgotByEmail.hit(user.email)) this.tooMany();
+    await this.sendResetLink(user);
+    return { message: `We've sent a link to ${user.email}. It works for ${RESET_LINK_MINUTES} minutes.` };
+  }
+
+  private async sendResetLink(user: { id: string; email: string; hasPassword: boolean; profile?: { displayName?: string | null } | null }) {
+    // A fresh secret; only its hash is stored. Older unused links stop working.
+    const secret = randomBytes(32).toString('base64url');
+    await this.prisma.$transaction([
+      this.prisma.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } }),
+      this.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: sha256(secret),
+          expiresAt: new Date(Date.now() + RESET_LINK_MINUTES * MINUTE),
+        },
+      }),
+    ]);
+
+    const link = `${this.appUrl()}/reset-password?token=${secret}`;
+    const name = escapeHtml(user.profile?.displayName || 'there');
+    const action = user.hasPassword ? 'reset your password' : 'set a password';
+    // Not awaited: the reply shouldn't take longer just because the account exists
+    this.mail
+      .send({
+        to: user.email,
+        subject: user.hasPassword ? 'Reset your Ease & Bloom password' : 'Set your Ease & Bloom password',
+        text: `Hi ${user.profile?.displayName || 'there'},\n\nTap this link to ${action}. It works once, for ${RESET_LINK_MINUTES} minutes:\n${link}\n\nDidn't ask for this? You can ignore this email. Your password won't change.`,
+        html: emailLayout(
+          user.hasPassword ? 'Reset your password' : 'Set your password',
+          `<p>Hi ${name},</p>
+           <p>Tap the button to ${action}. The link works once, for ${RESET_LINK_MINUTES} minutes.</p>
+           <p style="padding:12px 0"><a href="${link}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">${user.hasPassword ? 'Reset password' : 'Set password'}</a></p>
+           <p style="font-size:12px;color:#9C918A">Didn't ask for this? You can ignore this email. Your password won't change.</p>`,
+        ),
+      })
+      .catch(() => undefined);
+  }
+
+  /** Use the emailed link to choose a new password. Signs out every other device. */
+  async resetPassword(secret: string, newPassword: string, ip = 'unknown') {
+    if (!this.resetByIp.hit(ip)) this.tooMany();
+
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash: sha256(secret) },
+      include: { user: { include: { profile: true } } },
+    });
+    if (!record || record.usedAt || record.expiresAt.getTime() < Date.now() || record.user.isSuspended) {
+      throw new BadRequestException('This link has expired or was already used. Please ask for a new one.');
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { passwordHash, hasPassword: true, passwordChangedAt: now },
+      }),
+      this.prisma.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: now } }),
+      this.prisma.passwordResetToken.deleteMany({ where: { userId: record.userId, id: { not: record.id } } }),
+    ]);
+    this.loginByEmail.reset(record.user.email);
+    this.sendPasswordChangedEmail(record.user);
+
+    return { message: 'Your password has been updated. You can sign in with it now.' };
+  }
+
+  /** Settings: change password with the current one. This device stays signed in; others are signed out. */
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    if (!this.changeByUser.hit(userId)) this.tooMany();
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { profile: true } });
+    if (!user) throw new UnauthorizedException();
+    if (!user.hasPassword) {
+      throw new BadRequestException('You sign in with Google. Use "Set a password" to get a link by email.');
+    }
+
+    const matches = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!matches) {
+      // 400, not 401, so the app doesn't treat it as being signed out
+      throw new BadRequestException("Your current password isn't right.");
+    }
+    if (await bcrypt.compare(newPassword, user.passwordHash)) {
+      throw new BadRequestException('Choose a password different from your current one.');
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, passwordChangedAt: new Date() },
+      include: { profile: true },
+    });
+    await this.prisma.passwordResetToken.deleteMany({ where: { userId } });
+    this.changeByUser.reset(userId);
+    this.sendPasswordChangedEmail(user);
+
+    return {
+      message: 'Password changed. Other devices have been signed out.',
+      // A fresh sign-in for this device, since older ones no longer work
+      token: this.generateToken(updated),
+      user: this.sanitizeUser(updated),
+    };
+  }
+
+  private sendPasswordChangedEmail(user: { email: string; profile?: { displayName?: string | null } | null }) {
+    const name = escapeHtml(user.profile?.displayName || 'there');
+    this.mail
+      .send({
+        to: user.email,
+        subject: 'Your Ease & Bloom password was changed',
+        text: `Hi ${user.profile?.displayName || 'there'},\n\nYour Ease & Bloom password was just changed, and other devices were signed out.\n\nIf this wasn't you, reset your password straight away at ${this.appUrl()}/forgot-password and reply to this email.`,
+        html: emailLayout(
+          'Your password was changed',
+          `<p>Hi ${name},</p>
+           <p>Your Ease &amp; Bloom password was just changed, and other devices were signed out.</p>
+           <p><b>Wasn't you?</b> <a href="${this.appUrl()}/forgot-password" style="color:#E0399B">Reset your password</a> straight away and reply to this email.</p>`,
+        ),
+      })
+      .catch(() => undefined);
+  }
+
   private generateToken(user: any) {
     return this.jwtService.sign({
       sub: user.id,
@@ -285,7 +460,7 @@ export class AuthService {
   }
 
   private sanitizeUser(user: any) {
-    const { passwordHash, ...sanitized } = user;
+    const { passwordHash, passwordResetTokens, ...sanitized } = user;
     return sanitized;
   }
 }
