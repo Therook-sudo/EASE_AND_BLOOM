@@ -68,6 +68,8 @@ export default function PublicProfilePage() {
   const [followStatus, setFollowStatus] = useState<FollowStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
+  /** Undoing a follow or request always asks first, so a stray tap can't do it */
+  const [confirmUndo, setConfirmUndo] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
   const [posts, setPosts] = useState<Post[]>([]);
@@ -335,7 +337,7 @@ export default function PublicProfilePage() {
                     <button
                       type="button"
                       disabled={toggling}
-                      onClick={handleToggleFollow}
+                      onClick={() => (isFollowing || isRequested ? setConfirmUndo(true) : handleToggleFollow())}
                       className={`py-2.5 rounded-full text-sm font-bold transition-colors disabled:opacity-50 ${
                         isFollowing || isRequested
                           ? 'border border-[#EBE5DF] bg-white text-[#2C2623] hover:border-rose-300 hover:text-rose-600'
@@ -488,6 +490,49 @@ export default function PublicProfilePage() {
           setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
         }}
       />
+
+      {/* Confirm before taking back a request or unfollowing */}
+      {confirmUndo && profile && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+          onClick={() => setConfirmUndo(false)}
+        >
+          <div
+            className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-center space-y-1.5">
+              <p className="text-base font-bold text-[#2C2623]">
+                {isRequested ? 'Take back your request?' : `Unfollow ${profile.displayName}?`}
+              </p>
+              <p className="text-xs text-stone-500">
+                {isRequested
+                  ? `${profile.displayName} won't see your request any more.`
+                  : 'You can follow her again anytime.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmUndo(false)}
+                className="py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-sm font-bold transition-colors"
+              >
+                {isRequested ? 'Keep request' : 'Stay'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmUndo(false);
+                  handleToggleFollow();
+                }}
+                className="py-2.5 rounded-full border border-[#EBE5DF] bg-white text-stone-600 text-sm font-bold hover:bg-[#FAF7F5] transition-colors"
+              >
+                {isRequested ? 'Take back' : 'Unfollow'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
