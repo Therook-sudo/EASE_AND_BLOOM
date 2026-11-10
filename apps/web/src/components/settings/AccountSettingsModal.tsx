@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
 import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
-import { AccountSecurityCard } from './AccountSecurityCard';
+import { AccountRow, DeleteAccountSheet } from './AccountSettings';
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
@@ -41,6 +41,7 @@ export function AccountSettingsModal({
 
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [showHelplines, setShowHelplines] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!isOpen) return null;
 
@@ -93,8 +94,8 @@ export function AccountSettingsModal({
 
         {/* Content Body */}
         <div className="p-4 space-y-4 overflow-y-auto max-h-[calc(100vh-120px)] sm:max-h-[80vh]">
-          {/* Account Card: email and password */}
-          <AccountSecurityCard />
+          {/* Account: one row that opens email and password */}
+          <AccountRow />
 
           {/* Notifications Card */}
           <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-4 shadow-sm">
@@ -441,18 +442,15 @@ export function AccountSettingsModal({
                 Need to step away?{' '}
                 <button
                   type="button"
-                  onClick={() => {
-                    if (confirm('Are you sure you want to delete your account? All your posts, profile, and data will be permanently wiped.')) {
-                      onSignOut?.();
-                      onClose();
-                    }
-                  }}
+                  onClick={() => setConfirmDelete(true)}
                   className="underline text-stone-700 hover:text-rose-600 font-medium"
                 >
                   Delete my account
                 </button>
               </p>
             </div>
+
+            {confirmDelete && <DeleteAccountSheet onClose={() => setConfirmDelete(false)} />}
 
             <p className="text-[11px] text-stone-400">
               Ease &amp; Bloom v2.4 · No ads · Your data stays encrypted
