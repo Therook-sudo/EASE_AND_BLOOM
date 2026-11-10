@@ -7,6 +7,8 @@ export type NotificationEventType =
   | 'note_verified'
   | 'new_message'
   | 'follow_received'
+  | 'follow_request'
+  | 'follow_accepted'
   | 'connect_request'
   | 'connect_accepted';
 
@@ -14,6 +16,8 @@ export type NotificationEventType =
 const INDIVIDUAL_EVENTS = new Set([
   'new_message',
   'follow_received',
+  'follow_request',
+  'follow_accepted',
   'connect_request',
   'connect_accepted',
 ]);
@@ -122,14 +126,18 @@ export class NotificationsService {
       const titles: Record<string, string> = {
         new_message: `${actorName} sent you a direct message 💬`,
         follow_received: `${actorName} followed you 🌷`,
+        follow_request: `${actorName} wants to follow you 🌸`,
+        follow_accepted: `${actorName} accepted your follow. You can message each other now 💬`,
         connect_request: `${actorName} wants to connect with you 🌸`,
         connect_accepted: `${actorName} accepted your request. You can message her now 💬`,
       };
       const bodies: Record<string, string> = {
-        connect_request: 'Accept to start messaging each other.',
+        follow_request: 'Accept to connect and message each other.',
       };
       let href: string | undefined;
-      if (row.eventType === 'follow_received') {
+      if (row.eventType === 'follow_request' || row.eventType === 'connect_request') {
+        href = '/messages?tab=requests';
+      } else if (row.eventType === 'follow_received') {
         href = actorUsername ? `/u/${actorUsername}` : undefined;
       } else if (row.actorId) {
         href = `/messages?user=${row.actorId}`;

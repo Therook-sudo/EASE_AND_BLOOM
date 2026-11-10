@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Search, UserPlus, Clock, MessageCircle } from 'lucide-react';
+import { Search, UserPlus, Clock, MessageCircle, Check } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
 
@@ -14,20 +14,20 @@ export interface SuggestedSister {
   bio?: string;
   followsYou: boolean;
   reason: string;
-  /** none = can send a request; requested = waiting on her; incoming = she asked you; connected = chat open */
-  connection: 'none' | 'requested' | 'incoming' | 'connected';
-  /** A new conversation would open straight away, no request needed */
+  /** none = can ask to follow; requested = waiting on her; incoming = she asked you; following = one way; connected = can message */
+  connection: 'none' | 'requested' | 'incoming' | 'following' | 'connected';
+  /** You can message her right now */
   canMessageNow: boolean;
 }
 
 interface SuggestedSistersProps {
   /** Open (or start) the chat with this sister */
   onOpenChat: (sister: SuggestedSister) => void;
-  /** Called after a connect request is sent, so the parent can refresh its inbox */
+  /** Called after a follow request changes, so the parent can refresh its lists */
   onRequestSent?: () => void;
 }
 
-/** Search + "Sisters you may want to connect with" list for the new-message flows. */
+/** Search + "Sisters you may want to follow" list for the new-message flows. */
 export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSistersProps) {
   const [query, setQuery] = useState('');
   const [sisters, setSisters] = useState<SuggestedSister[]>([]);
@@ -52,22 +52,29 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
     };
   }, [query]);
 
-  const sendConnectRequest = async (sis: SuggestedSister) => {
+  const setConnection = (userId: string, connection: SuggestedSister['connection'], canMessageNow?: boolean) =>
+    setSisters((prev) =>
+      prev.map((s) =>
+        s.userId === userId ? { ...s, connection, canMessageNow: canMessageNow ?? s.canMessageNow } : s,
+      ),
+    );
+
+  /** Ask to follow her. She picks Accept or Not now. */
+  const sendFollowRequest = async (sis: SuggestedSister) => {
     setBusyId(sis.userId);
     try {
-      const conv = await apiRequest<{ status?: string }>('/dms/conversations', {
+      const res = await apiRequest<{ isMutual: boolean; isFollowing: boolean }>(`/users/${sis.userId}/follow`, {
         method: 'POST',
-        body: JSON.stringify({ recipientId: sis.userId }),
       });
-      if (conv?.status === 'accepted') {
-        // Her inbox is open to you, so the chat starts right away
-        onOpenChat(sis);
-        return;
+      if (res.isMutual) {
+        setConnection(sis.userId, 'connected', true);
+        toast(`You and ${sis.displayName} are connected 🌸`, 'success');
+      } else if (res.isFollowing) {
+        setConnection(sis.userId, 'following');
+      } else {
+        setConnection(sis.userId, 'requested');
+        toast(`Request sent to ${sis.displayName} 🌸 You can message once she accepts.`, 'success');
       }
-      setSisters((prev) =>
-        prev.map((s) => (s.userId === sis.userId ? { ...s, connection: 'requested' } : s)),
-      );
-      toast(`Request sent to ${sis.displayName} 🌸 You can message once she accepts.`, 'success');
       onRequestSent?.();
     } catch (err: any) {
       toast(err.message || 'Could not send your request right now', 'error');
@@ -76,18 +83,25 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
     }
   };
 
+  /** She asked to follow me: accept, and we're connected */
+  const acceptRequest = async (sis: SuggestedSister) => {
+    setBusyId(sis.userId);
+    try {
+      await apiRequest(`/users/${sis.userId}/follow-request/accept`, { method: 'POST' });
+      setConnection(sis.userId, 'connected', true);
+      toast(`You and ${sis.displayName} are connected 🌸`, 'success');
+      onRequestSent?.();
+    } catch (err: any) {
+      toast(err.message || 'Could not accept right now', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const actionFor = (sis: SuggestedSister) => {
     const base =
       'px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center space-x-1 shrink-0 transition-colors disabled:opacity-50';
-    if (sis.connection === 'requested') {
-      return (
-        <span className={`${base} bg-[#FAF7F5] text-stone-500 border border-[#EBE5DF]`}>
-          <Clock className="w-3 h-3" />
-          <span>Requested</span>
-        </span>
-      );
-    }
-    if (sis.connection === 'connected' || sis.connection === 'incoming' || sis.canMessageNow) {
+    if (sis.connection === 'connected' || sis.canMessageNow) {
       return (
         <button
           type="button"
@@ -95,19 +109,40 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
           className={`${base} bg-[#FE6CC5] hover:bg-[#e855b0] text-white`}
         >
           <MessageCircle className="w-3 h-3" />
-          <span>{sis.connection === 'incoming' ? 'Respond' : 'Message'}</span>
+          <span>Message</span>
         </button>
+      );
+    }
+    if (sis.connection === 'incoming') {
+      return (
+        <button
+          type="button"
+          disabled={busyId === sis.userId}
+          onClick={() => acceptRequest(sis)}
+          className={`${base} bg-[#FE6CC5] hover:bg-[#e855b0] text-white`}
+        >
+          <Check className="w-3 h-3" />
+          <span>Accept</span>
+        </button>
+      );
+    }
+    if (sis.connection === 'requested' || sis.connection === 'following') {
+      return (
+        <span className={`${base} bg-[#FAF7F5] text-stone-500 border border-[#EBE5DF]`}>
+          {sis.connection === 'requested' ? <Clock className="w-3 h-3" /> : <Check className="w-3 h-3" />}
+          <span>{sis.connection === 'requested' ? 'Requested' : 'Following'}</span>
+        </span>
       );
     }
     return (
       <button
         type="button"
         disabled={busyId === sis.userId}
-        onClick={() => sendConnectRequest(sis)}
+        onClick={() => sendFollowRequest(sis)}
         className={`${base} bg-[#FFF0F7] text-[#5B103F] border border-[#FCE7F3] hover:bg-[#FCE7F3]`}
       >
         <UserPlus className="w-3 h-3" />
-        <span>Connect</span>
+        <span>Follow</span>
       </button>
     );
   };
@@ -127,7 +162,7 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
 
       {!query.trim() && sisters.length > 0 && (
         <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-400 px-1">
-          Sisters you may want to connect with
+          Sisters you may want to follow
         </p>
       )}
 
@@ -137,7 +172,7 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
         <p className="py-4 text-center text-[11px] text-stone-500 max-w-[240px] mx-auto leading-relaxed">
           {query.trim()
             ? 'No sisters match that name yet.'
-            : "You've connected with everyone we'd suggest right now. Search above to find someone."}
+            : "You've followed everyone we'd suggest right now. Search above to find someone."}
         </p>
       ) : (
         <div className="space-y-2">

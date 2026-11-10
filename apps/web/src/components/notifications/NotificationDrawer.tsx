@@ -19,7 +19,7 @@ interface NotificationItem {
   entityType: string;
   entityId: string;
   eventType?: string;
-  /** Where tapping it goes (follows open her profile, connect requests open the chat) */
+  /** Where tapping it goes (follow requests open Requests, follows open her profile) */
   href?: string;
 }
 
@@ -81,7 +81,7 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
   };
 
   const iconFor = (item: NotificationItem) => {
-    if (item.eventType === 'follow_received' || item.eventType === 'connect_request') {
+    if (item.eventType?.startsWith('follow_') || item.eventType === 'connect_request') {
       return <UserPlus className="w-4 h-4 text-[#FE6CC5]" />;
     }
     if (item.entityType === 'direct_message') {
@@ -155,7 +155,7 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
                     All caught up for today
                   </h3>
                   <p className="text-xs text-stone-500 max-w-[240px] mx-auto mt-1 leading-relaxed">
-                    When sisters follow you, ask to connect, or reply to your posts, you'll see it here.
+                    When sisters ask to follow you or reply to your posts, you'll see it here.
                   </p>
                 </div>
               </div>

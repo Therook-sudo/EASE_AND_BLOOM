@@ -111,10 +111,14 @@ model Follow {
   followingId       String
   follower          User        @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
   following         User        @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+  // Follows are requests: "pending" until she taps Accept, "accepted" once she does,
+  // "declined" if she taps Not now. Follows made before requests existed stay "accepted".
+  status            String      @default("accepted")
   createdAt         DateTime    @default(now())
 
   @@id([followerId, followingId])
   @@index([followingId])
+  @@index([followingId, status])
 }
 
 model Tag {

@@ -33,6 +33,12 @@ interface PublicProfile {
 interface FollowStatus {
   isFollowing: boolean;
   isSelf: boolean;
+  /** I asked and she hasn't accepted */
+  isRequested?: boolean;
+  /** She asked to follow me */
+  hasRequestedYou?: boolean;
+  /** We follow each other, so we can message */
+  isMutual?: boolean;
 }
 
 interface ProfileReply {
@@ -111,20 +117,48 @@ export default function PublicProfilePage() {
       .finally(() => setLoadingReplies(false));
   }, [activeTab, profile, replies]);
 
+  /** Follow sends a request; tapping again takes it back (or unfollows) */
   const handleToggleFollow = async () => {
     if (!isAuthenticated || !profile) {
       openAuthModal('register');
       return;
     }
+    const before = followStatus;
     setToggling(true);
     try {
-      const res = await apiRequest<{ isFollowing: boolean }>(`/users/${profile.userId}/follow`, {
+      const res = await apiRequest<FollowStatus>(`/users/${profile.userId}/follow`, {
         method: 'POST',
       });
-      setFollowStatus({ isFollowing: res.isFollowing, isSelf: false });
-      toast(res.isFollowing ? `You follow ${profile.displayName} 🌷` : 'Unfollowed', 'success');
+      setFollowStatus({ ...res, isSelf: false });
+      if (res.isMutual && !before?.isMutual) {
+        toast(`You and ${profile.displayName} are connected 🌸`, 'success');
+      } else if (res.isRequested) {
+        toast(`Request sent to ${profile.displayName} 🌸`, 'success');
+      } else if (before?.isRequested) {
+        toast('Request taken back', 'success');
+      } else if (!res.isFollowing) {
+        toast('Unfollowed', 'success');
+      }
     } catch (err: any) {
       toast(err.message || 'Could not update follow.', 'error');
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  /** Answer her request to follow me */
+  const answerRequest = async (accept: boolean) => {
+    if (!profile) return;
+    setToggling(true);
+    try {
+      await apiRequest(`/users/${profile.userId}/follow-request/${accept ? 'accept' : 'decline'}`, {
+        method: 'POST',
+      });
+      const fresh = await apiRequest<FollowStatus>(`/users/${profile.userId}/follow-status`);
+      setFollowStatus(fresh);
+      if (accept) toast(`You and ${profile.displayName} are connected 🌸`, 'success');
+    } catch (err: any) {
+      toast(err.message || 'Could not update right now.', 'error');
     } finally {
       setToggling(false);
     }
@@ -135,7 +169,7 @@ export default function PublicProfilePage() {
       openAuthModal('register');
       return;
     }
-    // The messages page opens the chat, or sends a connect request if needed
+    // The messages page opens the chat (or explains she needs to accept first)
     router.push(`/messages?user=${profile.userId}`);
   };
 
@@ -164,6 +198,8 @@ export default function PublicProfilePage() {
 
   const isSelf = Boolean(followStatus?.isSelf);
   const isFollowing = Boolean(followStatus?.isFollowing);
+  const isRequested = Boolean(followStatus?.isRequested);
+  const hasRequestedYou = Boolean(followStatus?.hasRequestedYou);
 
   const tabs: { key: ProfileTab; label: string; icon: React.ReactNode }[] = [
     { key: 'posts', label: 'Posts', icon: <FileText className="w-4 h-4" /> },
@@ -239,6 +275,33 @@ export default function PublicProfilePage() {
                 </span>
               </p>
 
+              {/* She asked to follow me */}
+              {!isSelf && hasRequestedYou && (
+                <div className="mt-4 p-3 rounded-2xl bg-[#FFF9FC] border border-[#FCE7F3] space-y-2.5">
+                  <p className="text-xs font-semibold text-[#2C2623]">
+                    {profile.displayName} wants to follow you
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={toggling}
+                      onClick={() => answerRequest(true)}
+                      className="py-2 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      disabled={toggling}
+                      onClick={() => answerRequest(false)}
+                      className="py-2 rounded-full border border-stone-200 bg-white text-stone-500 hover:bg-stone-50 text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                      Not now
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Two equal buttons, X-style */}
               <div className="grid grid-cols-2 gap-3 pt-4 pb-4">
                 {isSelf ? (
@@ -274,12 +337,12 @@ export default function PublicProfilePage() {
                       disabled={toggling}
                       onClick={handleToggleFollow}
                       className={`py-2.5 rounded-full text-sm font-bold transition-colors disabled:opacity-50 ${
-                        isFollowing
+                        isFollowing || isRequested
                           ? 'border border-[#EBE5DF] bg-white text-[#2C2623] hover:border-rose-300 hover:text-rose-600'
                           : 'bg-[#2C2623] hover:bg-[#5B103F] text-white'
                       }`}
                     >
-                      {isFollowing ? 'Following' : 'Follow'}
+                      {isFollowing ? 'Following' : isRequested ? 'Requested' : 'Follow'}
                     </button>
                   </>
                 )}

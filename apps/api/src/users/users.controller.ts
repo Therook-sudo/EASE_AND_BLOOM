@@ -35,7 +35,7 @@ export class UsersController {
   @Post(':id/follow')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Follow or unfollow a sister' })
+  @ApiOperation({ summary: 'Ask to follow, take back a request, or unfollow' })
   async toggleFollow(@Param('id') id: string, @CurrentUser() user: any) {
     return this.usersService.toggleFollow(user.id, id);
   }
@@ -46,6 +46,30 @@ export class UsersController {
   @ApiOperation({ summary: 'Check mutual follow relationship status with a sister' })
   async getFollowStatus(@Param('id') id: string, @CurrentUser() user: any) {
     return this.usersService.getFollowStatus(user.id, id);
+  }
+
+  @Get('follow-requests')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Sisters waiting for you to accept their follow request' })
+  async getFollowRequests(@CurrentUser() user: any) {
+    return this.usersService.getFollowRequests(user.id);
+  }
+
+  @Post(':id/follow-request/accept')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Accept her follow request: you are connected and can message' })
+  async acceptFollowRequest(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.usersService.acceptFollowRequest(user.id, id);
+  }
+
+  @Post(':id/follow-request/decline')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Not now: quietly close her follow request' })
+  async declineFollowRequest(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.usersService.declineFollowRequest(user.id, id);
   }
 
   @Get('connections/mutuals')

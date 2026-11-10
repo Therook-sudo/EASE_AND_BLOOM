@@ -65,7 +65,7 @@ export default function HomeFeed() {
   }, [activeCommunityId]);
 
   // Pink dot only when there is something genuinely unread
-  // Refreshes every minute so new follows and connect requests show without a reload
+  // Refreshes every minute so new follows and follow requests show without a reload
   useEffect(() => {
     if (!isAuthenticated) return;
     const refresh = async () => {

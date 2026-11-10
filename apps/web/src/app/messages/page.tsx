@@ -49,12 +49,15 @@ interface ConversationItem {
   };
   unreadCount?: number;
   timeAgo?: string;
-  /** Message-request flow: pending = waiting on the recipient, accepted = live chat */
-  status?: 'accepted' | 'pending' | 'declined';
-  /** True when another sister sent ME this request (I must accept to chat) */
-  isPending?: boolean;
-  /** True when I sent the request and it still awaits acceptance */
-  isWaitingForAccept?: boolean;
+}
+
+/** A sister asking to follow me. Accepting connects us so we can message. */
+interface FollowRequest {
+  userId: string;
+  displayName: string;
+  username: string;
+  avatarUrl?: string | null;
+  requestedAt: string;
 }
 
 function MessagesContent() {
@@ -62,14 +65,16 @@ function MessagesContent() {
   const searchParams = useSearchParams();
   const { user, isAuthenticated, openAuthModal } = useAuthStore();
 
-  const [activeTab, setActiveTab] = useState<'all' | 'requests'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'requests'>(
+    searchParams.get('tab') === 'requests' ? 'requests' : 'all',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showNewMessageModal, setShowNewMessageModal] = useState(false);
-  const [messageRequests, setMessageRequests] = useState<ConversationItem[]>([]);
+  const [followRequests, setFollowRequests] = useState<FollowRequest[]>([]);
   const [actioningRequestId, setActioningRequestId] = useState<string | null>(null);
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
@@ -114,9 +119,8 @@ function MessagesContent() {
       });
       setConversations((prev) => {
         if (!prev.some((c) => c.id === conversationId)) {
-          // Unknown conversation = a brand-new message request — refresh the list
+          // Unknown conversation = a new chat started by her — refresh the list
           loadConversations();
-          loadMessageRequests();
           return prev;
         }
         return prev.map((c) =>
@@ -139,64 +143,40 @@ function MessagesContent() {
     return () => realtimeDm.offNewMessage(handleIncoming);
   }, [isAuthenticated]);
 
-  const loadMessageRequests = async () => {
+  const loadFollowRequests = async () => {
     if (!isAuthenticated) return;
     try {
-      const data = await apiRequest<any[]>('/dms/requests');
-      if (Array.isArray(data)) {
-        setMessageRequests(
-          data.map((c) => ({
-            id: c.id,
-            otherParticipant: {
-              id: c.otherParticipant?.id || '',
-              displayName: c.otherParticipant?.displayName || 'Sister',
-              username: c.otherParticipant?.username || 'member',
-              avatarUrl: c.otherParticipant?.avatarUrl,
-              isMutual: c.otherParticipant?.isMutual ?? false,
-            },
-            lastMessage: c.lastMessage
-              ? {
-                  content: c.lastMessage.content,
-                  createdAt: timeAgo(c.lastMessage.createdAt),
-                }
-              : undefined,
-            unreadCount: (c.unreadCount || 0) > 0 ? 1 : 0,
-            timeAgo: c.lastMessageAt ? timeAgo(c.lastMessageAt) : undefined,
-            status: 'pending' as const,
-            isPending: true,
-            isWaitingForAccept: false,
-          })),
-        );
-      }
+      const data = await apiRequest<FollowRequest[]>('/users/follow-requests');
+      setFollowRequests(Array.isArray(data) ? data : []);
     } catch {
-      setMessageRequests([]);
+      setFollowRequests([]);
     }
   };
 
-  const handleAcceptRequest = async (convId: string) => {
-    setActioningRequestId(convId);
+  /** Accept: we're connected, so open a chat with her straight away */
+  const handleAcceptRequest = async (req: FollowRequest) => {
+    setActioningRequestId(req.userId);
     try {
-      await apiRequest(`/dms/conversations/${convId}/accept`, { method: 'POST' });
-      setMessageRequests((prev) => prev.filter((r) => r.id !== convId));
-      await loadConversations();
-      setSelectedConvId(convId);
+      await apiRequest(`/users/${req.userId}/follow-request/accept`, { method: 'POST' });
+      setFollowRequests((prev) => prev.filter((r) => r.userId !== req.userId));
+      toast(`You and ${req.displayName} are connected 🌸`, 'success');
       setActiveTab('all');
-    } catch {
-      // keep the card so the sister can retry
+      await startConversationWith(req.userId);
+    } catch (err: any) {
+      toast(err.message || 'Could not accept right now.', 'error');
     } finally {
       setActioningRequestId(null);
     }
   };
 
-  const handleDeclineRequest = async (convId: string) => {
-    setActioningRequestId(convId);
+  /** Not now: the request closes quietly. She isn't told. */
+  const handleNotNow = async (req: FollowRequest) => {
+    setActioningRequestId(req.userId);
     try {
-      await apiRequest(`/dms/conversations/${convId}/decline`, { method: 'POST' });
-      setMessageRequests((prev) => prev.filter((r) => r.id !== convId));
-      await loadConversations();
-      if (selectedConvIdRef.current === convId) setSelectedConvId(null);
-    } catch {
-      // keep the card so the sister can retry
+      await apiRequest(`/users/${req.userId}/follow-request/decline`, { method: 'POST' });
+      setFollowRequests((prev) => prev.filter((r) => r.userId !== req.userId));
+    } catch (err: any) {
+      toast(err.message || 'Could not update right now.', 'error');
     } finally {
       setActioningRequestId(null);
     }
@@ -225,9 +205,6 @@ function MessagesContent() {
             : undefined,
           unreadCount: c.unreadCount || 0,
           timeAgo: c.lastMessageAt ? timeAgo(c.lastMessageAt) : undefined,
-          status: c.status || 'accepted',
-          isPending: Boolean(c.isPending),
-          isWaitingForAccept: Boolean(c.isWaitingForAccept),
         }));
         setConversations(mapped);
       }
@@ -268,7 +245,7 @@ function MessagesContent() {
   useEffect(() => {
     if (isAuthenticated) {
       loadConversations();
-      loadMessageRequests();
+      loadFollowRequests();
     }
   }, [isAuthenticated]);
 
@@ -295,7 +272,11 @@ function MessagesContent() {
               loadConversations();
             }
           })
-          .catch(() => {});
+          .catch((err: any) => {
+            // Not connected yet: say why, and don't keep retrying
+            toast(err.message || 'Unable to open conversation.', 'error');
+            router.replace('/messages');
+          });
       }
     } else if (conversations.length > 0 && window.innerWidth >= 768 && !selectedConvId) {
       setSelectedConvId(conversations[0].id);
@@ -334,13 +315,6 @@ function MessagesContent() {
   const handleSendMessage = async () => {
     const text = messageText.trim();
     if (!text || !selectedConvId) return;
-    // Request flow: no replying until the request is accepted
-    const currentConv = conversations.find((c) => c.id === selectedConvId);
-    if (currentConv?.isPending || currentConv?.status === 'declined') {
-      toast('Accept the request before replying 🌸', 'error');
-      return;
-    }
-
     setSending(true);
     try {
       const appendMessage = (res: any) => {
@@ -388,26 +362,15 @@ function MessagesContent() {
     }
   };
 
-  const filteredConversations =
-    activeTab === 'requests'
-      ? messageRequests.filter((c) => {
-          if (!searchQuery.trim()) return true;
-          const q = searchQuery.toLowerCase();
-          return (
-            c.otherParticipant.displayName.toLowerCase().includes(q) ||
-            c.otherParticipant.username.toLowerCase().includes(q)
-          );
-        })
-      : conversations.filter((c) => {
-          if (searchQuery.trim()) {
-            const q = searchQuery.toLowerCase();
-            return (
-              c.otherParticipant.displayName.toLowerCase().includes(q) ||
-              c.otherParticipant.username.toLowerCase().includes(q)
-            );
-          }
-          return true;
-        });
+  const matches = (name: string, handle: string) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return name.toLowerCase().includes(q) || handle.toLowerCase().includes(q);
+  };
+  const filteredConversations = conversations.filter((c) =>
+    matches(c.otherParticipant.displayName, c.otherParticipant.username),
+  );
+  const filteredRequests = followRequests.filter((r) => matches(r.displayName, r.username));
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
@@ -474,9 +437,9 @@ function MessagesContent() {
                 }`}
               >
                 <span>Requests</span>
-                {messageRequests.length > 0 && (
+                {followRequests.length > 0 && (
                   <span className="w-4 h-4 rounded-full bg-[#FE6CC5] text-white text-[9px] font-bold flex items-center justify-center">
-                    {messageRequests.length}
+                    {followRequests.length}
                   </span>
                 )}
               </button>
@@ -485,106 +448,115 @@ function MessagesContent() {
 
           {/* Conversation List */}
           <div className="flex-1 overflow-y-auto divide-y divide-[#F7F4F0]">
-            {loadingConvs ? (
+            {activeTab === 'requests' ? (
+              filteredRequests.length === 0 ? (
+                <div className="p-8 text-center text-stone-400 space-y-3">
+                  <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
+                    📩
+                  </div>
+                  <p className="text-xs font-bold text-[#2C2623]">No follow requests</p>
+                  <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
+                    When a sister asks to follow you, she'll appear here.
+                  </p>
+                </div>
+              ) : (
+                filteredRequests.map((r) => (
+                  <div key={r.userId} className="p-3.5 space-y-2.5">
+                    <Link href={`/u/${r.username}`} className="flex items-center space-x-3">
+                      <div className="w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
+                        {r.avatarUrl ? (
+                          <img src={r.avatarUrl} alt={r.displayName} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
+                            {r.displayName.charAt(0)}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#2C2623] truncate">{r.displayName}</span>
+                          <span className="text-[10px] text-stone-400 shrink-0 ml-1">{timeAgo(r.requestedAt)}</span>
+                        </div>
+                        <p className="text-xs text-stone-500 truncate mt-0.5">Wants to follow you</p>
+                      </div>
+                    </Link>
+                    <div className="flex items-center space-x-2">
+                      <button
+                        onClick={() => handleAcceptRequest(r)}
+                        disabled={actioningRequestId === r.userId}
+                        className="flex-1 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
+                      >
+                        Accept
+                      </button>
+                      <button
+                        onClick={() => handleNotNow(r)}
+                        disabled={actioningRequestId === r.userId}
+                        className="flex-1 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
+                      >
+                        Not now
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )
+            ) : loadingConvs ? (
               <div className="p-8 text-center text-xs text-stone-400">
                 Loading conversations...
               </div>
             ) : filteredConversations.length === 0 ? (
               <div className="p-8 text-center text-stone-400 space-y-3">
                 <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
-                  {activeTab === 'requests' ? '📩' : '🌸'}
+                  🌸
                 </div>
-                {activeTab === 'requests' ? (
-                  <>
-                    <p className="text-xs font-bold text-[#2C2623]">No connect requests</p>
-                    <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
-                      When a sister asks to connect with you, she'll appear here for you to accept.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
-                    <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
-                      Connect with a sister to start a conversation. Once she accepts, you can message each other.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewMessageModal(true)}
-                      className="mt-1 px-3.5 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#e855b0] transition-colors"
-                    >
-                      Start conversation
-                    </button>
-                  </>
-                )}
+                <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
+                <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
+                  Follow a sister to start a conversation. Once she accepts, you can message each other.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowNewMessageModal(true)}
+                  className="mt-1 px-3.5 py-1.5 rounded-full bg-[#FE6CC5] text-white text-xs font-semibold hover:bg-[#e855b0] transition-colors"
+                >
+                  Start conversation
+                </button>
               </div>
             ) : (
               filteredConversations.map((c) => {
                 const isSelected = c.id === selectedConvId;
                 return (
-                  <div key={c.id}>
-                    <div
-                      onClick={() => setSelectedConvId(c.id)}
-                      className={`p-3.5 flex items-center space-x-3 cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#FFF0F7]' : 'hover:bg-[#FAF7F5]'
-                      }`}
-                    >
-                      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
-                        {c.otherParticipant.avatarUrl ? (
-                          <img
-                            src={c.otherParticipant.avatarUrl}
-                            alt={c.otherParticipant.displayName}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
-                            {c.otherParticipant.displayName.charAt(0)}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-1.5 truncate">
-                            <span className="text-xs font-bold text-[#2C2623] truncate">
-                              {c.otherParticipant.displayName}
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-stone-400 shrink-0 ml-1">{c.timeAgo}</span>
+                  <div
+                    key={c.id}
+                    onClick={() => setSelectedConvId(c.id)}
+                    className={`p-3.5 flex items-center space-x-3 cursor-pointer transition-colors ${
+                      isSelected ? 'bg-[#FFF0F7]' : 'hover:bg-[#FAF7F5]'
+                    }`}
+                  >
+                    <div className="relative w-11 h-11 rounded-full overflow-hidden bg-stone-100 shrink-0 border border-[#EBE5DF]">
+                      {c.otherParticipant.avatarUrl ? (
+                        <img
+                          src={c.otherParticipant.avatarUrl}
+                          alt={c.otherParticipant.displayName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-[#FE6CC5] font-bold text-sm">
+                          {c.otherParticipant.displayName.charAt(0)}
                         </div>
-                        <p className="text-xs text-stone-500 truncate mt-0.5">
-                          {c.isWaitingForAccept
-                            ? 'Request sent · waiting for her to accept'
-                            : c.status === 'pending'
-                              ? 'Wants to connect with you'
-                              : c.lastMessage?.content || 'Started a conversation'}
-                        </p>
-                      </div>
-                      {Boolean(c.unreadCount) && (
-                        <span className="w-2 h-2 rounded-full bg-[#FE6CC5] shrink-0" />
                       )}
                     </div>
-                    {activeTab === 'requests' && (
-                      <div className="px-3.5 pb-3 flex items-center space-x-2">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleAcceptRequest(c.id);
-                          }}
-                          disabled={actioningRequestId === c.id}
-                          className="flex-1 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
-                        >
-                          Accept
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeclineRequest(c.id);
-                          }}
-                          disabled={actioningRequestId === c.id}
-                          className="flex-1 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
-                        >
-                          Not now
-                        </button>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#2C2623] truncate">
+                          {c.otherParticipant.displayName}
+                        </span>
+                        <span className="text-[10px] text-stone-400 shrink-0 ml-1">{c.timeAgo}</span>
                       </div>
+                      <p className="text-xs text-stone-500 truncate mt-0.5">
+                        {c.lastMessage?.content || 'Started a conversation'}
+                      </p>
+                    </div>
+                    {Boolean(c.unreadCount) && (
+                      <span className="w-2 h-2 rounded-full bg-[#FE6CC5] shrink-0" />
                     )}
                   </div>
                 );
@@ -637,49 +609,7 @@ function MessagesContent() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center space-x-1">
-                  {activeConversation.isPending && (
-                    <span className="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-semibold">
-                      Wants to connect
-                    </span>
-                  )}
-                  {activeConversation.isWaitingForAccept && (
-                    <span className="text-[10px] bg-[#FFF0F7] text-[#5B103F] border border-[#FCE7F3] px-2 py-0.5 rounded-full font-semibold">
-                      ⏳ Awaiting acceptance
-                    </span>
-                  )}
-                </div>
               </div>
-
-              {/* Pending request banner (recipient view) */}
-              {activeConversation.isPending && (
-                <div className="px-4 py-3 bg-[#FFF9FC] border-b border-[#FCE7F3] flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-[#2C2623]">
-                      {activeConversation.otherParticipant.displayName} wants to connect
-                    </p>
-                    <p className="text-[10px] text-stone-500">
-                      Accept to start messaging each other.
-                    </p>
-                  </div>
-                  <div className="flex items-center space-x-2 shrink-0">
-                    <button
-                      onClick={() => handleAcceptRequest(activeConversation.id)}
-                      disabled={actioningRequestId === activeConversation.id}
-                      className="px-3 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      onClick={() => handleDeclineRequest(activeConversation.id)}
-                      disabled={actioningRequestId === activeConversation.id}
-                      className="px-3 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
-                    >
-                      Not now
-                    </button>
-                  </div>
-                </div>
-              )}
 
               {/* Message History */}
               <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAF7F5]">
@@ -714,23 +644,7 @@ function MessagesContent() {
                 </div>
               )}
 
-              {/* Message Input Box — locked until a pending request is accepted */}
-              {activeConversation.isWaitingForAccept ? (
-                <div className="p-4 border-t border-[#F0ECE7] bg-[#FFF9FC] text-center">
-                  <p className="text-xs font-semibold text-[#5B103F]">
-                    Request sent to {activeConversation.otherParticipant.displayName} 🌸
-                  </p>
-                  <p className="text-[10px] text-stone-500 pt-0.5">
-                    You can message each other as soon as she accepts.
-                  </p>
-                </div>
-              ) : activeConversation.isPending ? (
-                <div className="p-4 border-t border-[#F0ECE7] bg-[#FFF9FC] text-center">
-                  <p className="text-xs font-semibold text-[#2C2623]">
-                    Accept the request above to reply
-                  </p>
-                </div>
-              ) : (
+              {/* Message Input Box */}
               <div className="p-3 border-t border-[#F0ECE7] bg-white flex items-center space-x-2">
                 <button
                   type="button"
@@ -758,7 +672,6 @@ function MessagesContent() {
                   <Send className="w-3.5 h-3.5 fill-current ml-0.5" />
                 </button>
               </div>
-              )}
             </>
           ) : (
             <div className="text-center p-8 text-stone-400 space-y-2">
@@ -777,7 +690,7 @@ function MessagesContent() {
             <div className="flex items-center justify-between pb-2 border-b border-[#F0ECE7]">
               <div>
                 <h3 className="font-bold text-sm text-[#2C2623]">New conversation</h3>
-                <p className="text-[10px] text-stone-400">Connect with a sister to start a conversation</p>
+                <p className="text-[10px] text-stone-400">Follow a sister. Once she accepts, you can message each other.</p>
               </div>
               <button
                 type="button"
@@ -791,7 +704,7 @@ function MessagesContent() {
             <div className="flex-1 overflow-y-auto space-y-4">
               <SuggestedSisters
                 onOpenChat={(sis) => startConversationWith(sis.userId)}
-                onRequestSent={loadConversations}
+                onRequestSent={loadFollowRequests}
               />
             </div>
           </div>
