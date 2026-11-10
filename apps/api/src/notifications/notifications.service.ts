@@ -5,7 +5,18 @@ export type NotificationEventType =
   | 'like_received'
   | 'reply_received'
   | 'note_verified'
-  | 'new_message';
+  | 'new_message'
+  | 'follow_received'
+  | 'connect_request'
+  | 'connect_accepted';
+
+/** Events that always show on their own line (never folded into a batch). */
+const INDIVIDUAL_EVENTS = new Set([
+  'new_message',
+  'follow_received',
+  'connect_request',
+  'connect_accepted',
+]);
 
 /**
  * Gentle Notification Engine
@@ -74,7 +85,7 @@ export class NotificationsService {
 
     // Urgent rows (DMs) render individually; social ones are batched by type.
     const urgent = hydrated.filter(
-      (r) => r.eventType === 'new_message' || r.entityType === 'direct_message',
+      (r) => INDIVIDUAL_EVENTS.has(r.eventType) || r.entityType === 'direct_message',
     );
     const socialRows = hydrated.filter((r) => !urgent.includes(r));    const batchTypes: Record<string, string> = {
       like_received: 'sent you some love',
@@ -100,18 +111,36 @@ export class NotificationsService {
       createdAt: Date;
       entityType: string;
       entityId: string;
+      eventType: string;
+      /** Where tapping the notification takes her (if anywhere) */
+      href?: string;
     }> = [];
 
     for (const row of urgent) {
       const actorName = row.actor?.profile?.displayName || 'A sister';
+      const actorUsername = row.actor?.profile?.username;
+      const titles: Record<string, string> = {
+        new_message: `${actorName} sent you a direct message 💬`,
+        follow_received: `${actorName} followed you 🌷`,
+        connect_request: `${actorName} wants to connect with you 🌸`,
+        connect_accepted: `${actorName} accepted your request. You can message her now 💬`,
+      };
+      const bodies: Record<string, string> = {
+        connect_request: 'Accept to start messaging each other.',
+      };
+      let href: string | undefined;
+      if (row.eventType === 'follow_received') {
+        href = actorUsername ? `/u/${actorUsername}` : undefined;
+      } else if (row.actorId) {
+        href = `/messages?user=${row.actorId}`;
+      }
       items.push({
         id: row.id,
         type: 'urgent',
-        title:
-          row.eventType === 'new_message'
-            ? `${actorName} sent you a direct message 💬`
-            : `${actorName} notified you`,
-        body: undefined,
+        title: titles[row.eventType] || `${actorName} notified you`,
+        body: bodies[row.eventType],
+        eventType: row.eventType,
+        href,
         actorCount: 1,
         isRead: row.isRead,
         heldByQuietHours: false,
@@ -157,6 +186,7 @@ export class NotificationsService {
         createdAt: mostRecent.createdAt,
         entityType: mostRecent.entityType,
         entityId: mostRecent.entityId,
+        eventType,
       });
     }
 

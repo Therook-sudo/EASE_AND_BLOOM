@@ -146,7 +146,6 @@ export class DmsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       // sendMessage validates participation and persists + notifies
       const message: any = await this.dmsService.sendMessage(conversationId, userId, {
         content: content.trim().slice(0, 4000),
-        mediaUrl: payload?.mediaUrl || undefined,
       });
 
       // Deliver to every participant's own room — including the sender's *other* devices.

@@ -111,6 +111,19 @@ export class DmsService {
       },
     });
 
+    // Let her know a sister wants to connect (accepting unlocks messaging)
+    if (!startsAccepted) {
+      await this.prisma.notification.create({
+        data: {
+          recipientId,
+          actorId: userId,
+          eventType: 'connect_request',
+          entityType: 'direct_message',
+          entityId: newConv.id,
+        },
+      });
+    }
+
     return this.formatConversation(newConv, userId, isMutual);
   }
 
@@ -214,6 +227,18 @@ export class DmsService {
         where: { id: conversationId },
         data: { status: 'accepted' },
       });
+      // Tell the sister who asked that she can message now
+      if (conversation.requestedById) {
+        await this.prisma.notification.create({
+          data: {
+            recipientId: conversation.requestedById,
+            actorId: userId,
+            eventType: 'connect_accepted',
+            entityType: 'direct_message',
+            entityId: conversationId,
+          },
+        });
+      }
     }
     return { message: 'Request accepted — you can chat now 🌸', conversationId };
   }
@@ -364,7 +389,8 @@ export class DmsService {
           conversationId,
           senderId,
           content: dto.content,
-          mediaUrl: dto.mediaUrl || null,
+          // Text-only messaging: voice notes and other attachments were removed
+          mediaUrl: null,
         },
         include: {
           sender: {

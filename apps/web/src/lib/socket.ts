@@ -73,11 +73,7 @@ class RealtimeDmClient {
   }
 
   /** Send through the socket; resolves the persisted message or null when unavailable. */
-  send(
-    conversationId: string,
-    content: string,
-    mediaUrl?: string,
-  ): Promise<RealtimeMessage | null> {
+  send(conversationId: string, content: string): Promise<RealtimeMessage | null> {
     return new Promise((resolve) => {
       if (!this.socket?.connected) {
         resolve(null);
@@ -85,7 +81,7 @@ class RealtimeDmClient {
       }
       this.socket
         .timeout(10000)
-        .emit('dms/send', { conversationId, content, mediaUrl }, (err: unknown, ack: any) => {
+        .emit('dms/send', { conversationId, content }, (err: unknown, ack: any) => {
           if (err || !ack?.ok) {
             resolve(null);
             return;

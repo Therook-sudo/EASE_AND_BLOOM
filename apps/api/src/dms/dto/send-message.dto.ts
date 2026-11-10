@@ -12,7 +12,7 @@ export class SendMessageDto {
   content: string;
 
   @ApiPropertyOptional({
-    description: 'Optional image or media URL attached to message',
+    description: 'Deprecated and ignored: messages are text-only (kept so older app versions still send)',
   })
   @IsOptional()
   @IsString()
