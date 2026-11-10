@@ -27,13 +27,15 @@ export class UsersService {
       throw new NotFoundException('Profile not found.');
     }
 
-    const [postsCount, likesGiven, likesReceived] =
+    const [postsCount, likesGiven, likesReceived, followingCount] =
       await Promise.all([
         this.prisma.post.count({ where: { authorId: userId, status: 'published' } }),
         this.prisma.reaction.count({ where: { userId, reactionType: 'like' } }),
         this.prisma.reaction.count({
           where: { reactionType: 'like', post: { authorId: userId } },
         }),
+        // Only shown to her on her own profile (follower counts are not shown anywhere)
+        this.prisma.follow.count({ where: { followerId: userId } }),
       ]);
 
     return {
@@ -42,6 +44,7 @@ export class UsersService {
         posts: postsCount,
         likesGiven,
         likesReceived,
+        following: followingCount,
       },
     };
   }
