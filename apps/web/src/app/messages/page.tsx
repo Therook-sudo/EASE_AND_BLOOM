@@ -582,7 +582,7 @@ function MessagesContent() {
                           disabled={actioningRequestId === c.id}
                           className="flex-1 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
                         >
-                          Decline
+                          Not now
                         </button>
                       </div>
                     )}
@@ -675,7 +675,7 @@ function MessagesContent() {
                       disabled={actioningRequestId === activeConversation.id}
                       className="px-3 py-1.5 rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50 text-[11px] font-bold transition-colors disabled:opacity-50"
                     >
-                      Decline
+                      Not now
                     </button>
                   </div>
                 </div>
