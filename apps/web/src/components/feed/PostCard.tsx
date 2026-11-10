@@ -27,7 +27,7 @@ import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
 import { isAudioMediaUrl } from '../../lib/audio';
-import { timeAgo } from '../../lib/time';
+import { timeAgo, pollTimeLeft } from '../../lib/time';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
 
 interface Props {
@@ -161,9 +161,14 @@ export default function PostCard({
     });
   };
 
+  // Closed if the server says so, or the end time has passed while the page was open
+  const pollHasEnded = Boolean(
+    poll && (poll.hasEnded || (poll.expiresAt && new Date(poll.expiresAt).getTime() <= Date.now())),
+  );
+
   const handleVotePoll = async (optionId: string) => {
     requireAuth(async () => {
-      if (!poll || voting || poll.userVotedOptionId) return;
+      if (!poll || voting || poll.userVotedOptionId || pollHasEnded) return;
       setVoting(true);
 
       const updatedTotal = (poll.totalVotes || 0) + 1;
@@ -371,7 +376,7 @@ export default function PostCard({
                 <div className="space-y-2">
                   {poll.options.map((opt) => {
                     const isUserVote = poll.userVotedOptionId === opt.id;
-                    const showResults = Boolean(poll.userVotedOptionId || poll.hasEnded);
+                    const showResults = Boolean(poll.userVotedOptionId || pollHasEnded);
 
                     return (
                       <button
@@ -418,7 +423,8 @@ export default function PostCard({
                 </div>
 
                 <p className="text-[11px] text-stone-500 pt-1">
-                  👥 {poll.totalVotes || 128} of us voted · 18h left
+                  👥 {poll.totalVotes ? `${poll.totalVotes} of us voted` : 'No votes yet'}
+                  {poll.expiresAt ? ` · ${pollTimeLeft(poll.expiresAt)}` : ''}
                 </p>
               </div>
             )}

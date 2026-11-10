@@ -58,6 +58,8 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
   // Poll state
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState<string[]>(['Taking it slow', 'I need a hug']);
+  // Poll duration in days (1 to 5), defaults to 1 day
+  const [pollDays, setPollDays] = useState(1);
 
   // Submission state
   const [submitting, setSubmitting] = useState(false);
@@ -247,7 +249,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
         payload.poll = {
           question: pollQuestion.trim(),
           options: pollOptions.filter((o) => o.trim().length > 0),
-          durationHours: 24,
+          durationHours: pollDays * 24,
         };
       }
 
@@ -268,6 +270,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
       setAudioUrl(null);
       setRecordedBlob(null);
       setShowPollBuilder(false);
+      setPollDays(1);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to share post. Please try again.');
@@ -560,6 +563,22 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
                 <span>Add option</span>
               </button>
             )}
+
+            {/* Poll duration: 1 to 5 days */}
+            <label className="block pt-2 border-t border-[#EBE5DF]">
+              <span className="block text-[11px] font-bold text-[#2C2623] mb-1">Poll duration</span>
+              <select
+                value={pollDays}
+                onChange={(e) => setPollDays(Number(e.target.value))}
+                className="w-full text-xs p-2 rounded-xl border border-[#EBE5DF] bg-white focus:outline-none focus:border-[#FE6CC5]"
+              >
+                {[1, 2, 3, 4, 5].map((d) => (
+                  <option key={d} value={d}>
+                    {d} {d === 1 ? 'day' : 'days'}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         )}
       </div>

@@ -82,7 +82,12 @@ export class PostsService {
           ? {
               create: {
                 question: dto.poll.question,
-                expiresAt: new Date(Date.now() + (dto.poll.durationHours || 24) * 60 * 60 * 1000),
+                // 1 hour to 5 days; defaults to 1 day (DTO validates, this is a safety net)
+                expiresAt: new Date(
+                  Date.now() +
+                    Math.min(Math.max(Math.round(dto.poll.durationHours || 24), 1), 120) *
+                      60 * 60 * 1000,
+                ),
                 options: {
                   create: dto.poll.options.map((optText, index) => ({
                     optionText: optText,

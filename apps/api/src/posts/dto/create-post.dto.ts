@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsBoolean, IsArray, ValidateNested, ArrayMinSize, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsBoolean, IsArray, ValidateNested, ArrayMinSize, MaxLength, IsInt, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -21,8 +21,14 @@ export class CreatePollDto {
   @IsString({ each: true })
   options: string[];
 
-  @ApiPropertyOptional({ example: 24, description: 'Poll duration in hours' })
+  @ApiPropertyOptional({
+    example: 24,
+    description: 'How long the poll stays open, in hours (1 hour to 5 days). Defaults to 24.',
+  })
   @IsOptional()
+  @IsInt({ message: 'Poll length must be a whole number of hours.' })
+  @Min(1, { message: 'A poll must stay open for at least 1 hour.' })
+  @Max(120, { message: 'A poll can stay open for at most 5 days.' })
   durationHours?: number;
 }
 
