@@ -72,27 +72,33 @@ export default function PublicProfilePage() {
   // Profile, follow state and posts
   useEffect(() => {
     if (!username) return;
+    // This runs again once the saved sign-in is restored; ignore the older,
+    // signed-out load if it finishes last.
+    let cancelled = false;
     (async () => {
       setLoading(true);
       setReplies(null);
       try {
         const data = await apiRequest<PublicProfile>(`/users/${encodeURIComponent(username)}`);
-        setProfile(data);
-
         const [status, userPosts] = await Promise.all([
           isAuthenticated
             ? apiRequest<FollowStatus>(`/users/${data.userId}/follow-status`).catch(() => null)
             : Promise.resolve(null),
           apiRequest<Post[]>(`/posts/by/${data.userId}`).catch(() => []),
         ]);
+        if (cancelled) return;
+        setProfile(data);
         setFollowStatus(status);
         setPosts(Array.isArray(userPosts) ? userPosts : []);
       } catch (err: any) {
-        toast(err.message || 'Could not load this member.', 'error');
+        if (!cancelled) toast(err.message || 'Could not load this member.', 'error');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [username, isAuthenticated]);
 
   // Replies load the first time the tab is opened
