@@ -182,6 +182,7 @@ export class AuthService {
       include: { profile: true },
     });
 
+    const isNewUser = !user;
     if (!user) {
       // 4. Create new user & profile
       const salt = await bcrypt.genSalt(10);
@@ -226,6 +227,8 @@ export class AuthService {
       message: 'Signed in successfully with Google!',
       user: this.sanitizeUser(user),
       token,
+      /** True the first time, so the app can show the welcome steps */
+      isNewUser,
     };
   }
 

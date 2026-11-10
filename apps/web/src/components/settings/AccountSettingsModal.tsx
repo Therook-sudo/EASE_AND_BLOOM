@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ChevronLeft,
@@ -10,9 +10,11 @@ import {
   Check,
   Shield,
   Heart,
-  HelpCircle
+  HelpCircle,
+  Smartphone
 } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
+import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
@@ -26,6 +28,9 @@ export function AccountSettingsModal({
   onSignOut
 }: AccountSettingsModalProps) {
   const [quietHours, setQuietHours] = useState(true);
+  // Checked after load, so the server and phone agree on the first render
+  const [installed, setInstalled] = useState(false);
+  useEffect(() => setInstalled(isInstalled()), []);
   const [bundleAlerts, setBundleAlerts] = useState(true);
   const [soundsVibration, setSoundsVibration] = useState(true);
 
@@ -318,6 +323,42 @@ export function AccountSettingsModal({
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* App Card */}
+          <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-3 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-[#2C2623]">App</h2>
+              <p className="text-xs text-stone-500">Keep Ease &amp; Bloom one tap away</p>
+            </div>
+
+            {installed ? (
+              <div className="flex items-center gap-3 pt-1">
+                <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] shrink-0">
+                  <Check className="w-4 h-4" />
+                </div>
+                <p className="text-xs font-semibold text-[#2C2623]">Ease &amp; Bloom is on your home screen</p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => showInstallInstructions()}
+                className="w-full pt-1 flex items-center justify-between text-left group"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] shrink-0">
+                    <Smartphone className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-[#2C2623] group-hover:text-[#FE6CC5] transition-colors">
+                      Add to Home Screen
+                    </p>
+                    <p className="text-[11px] text-stone-500">Open it like an app on your iPhone or Android</p>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FE6CC5] transition-colors shrink-0" />
+              </button>
+            )}
           </div>
 
           {/* About Card */}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { showWelcomeInstall } from '../../components/pwa/InstallAppPrompt';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Check } from 'lucide-react';
@@ -44,6 +45,7 @@ export default function RegisterPage() {
       });
       setAuth(res.user, res.token);
       router.push('/');
+      showWelcomeInstall();
     } catch (err: any) {
       setError(err.message || 'Failed to register account. Please check your details.');
     } finally {
@@ -81,7 +83,10 @@ export default function RegisterPage() {
         {/* Social Buttons */}
         <div className="grid grid-cols-2 gap-2.5 mb-4">
           <GoogleAuthButton
-            onSuccess={() => router.push('/')}
+            onSuccess={({ isNewUser }) => {
+              router.push('/');
+              if (isNewUser) showWelcomeInstall();
+            }}
             onError={(msg) => setError(msg)}
           />
           <button

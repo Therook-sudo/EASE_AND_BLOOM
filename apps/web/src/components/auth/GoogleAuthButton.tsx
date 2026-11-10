@@ -7,7 +7,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
 
 interface Props {
-  onSuccess?: () => void;
+  onSuccess?: (info: { isNewUser: boolean }) => void;
   onError?: (err: string) => void;
   className?: string;
 }
@@ -21,7 +21,7 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
     onSuccess: async (tokenResponse) => {
       setLoading(true);
       try {
-        const res = await apiRequest<{ user: any; token: string }>('/auth/google', {
+        const res = await apiRequest<{ user: any; token: string; isNewUser?: boolean }>('/auth/google', {
           method: 'POST',
           body: JSON.stringify({
             credential: tokenResponse.access_token,
@@ -29,7 +29,7 @@ export function GoogleAuthButton({ onSuccess, onError, className = '' }: Props) 
         });
 
         setAuth(res.user, res.token);
-        onSuccess?.();
+        onSuccess?.({ isNewUser: Boolean(res.isNewUser) });
       } catch (err: any) {
         onError?.(err.message || 'Google sign-in failed. Please try again.');
       } finally {

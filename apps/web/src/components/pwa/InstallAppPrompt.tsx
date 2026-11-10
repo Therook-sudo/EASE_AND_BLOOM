@@ -3,12 +3,17 @@
 import React, { useEffect, useState } from 'react';
 import { X, Share, Plus, MoreVertical } from 'lucide-react';
 
-/** Fire this from anywhere (e.g. a menu button) to show the add-to-home-screen steps. */
+/** Fire this from anywhere to show the add-to-home-screen sheet. */
 export const SHOW_INSTALL_EVENT = 'eb:show-install';
-export const showInstallInstructions = () => window.dispatchEvent(new Event(SHOW_INSTALL_EVENT));
+export const showInstallInstructions = (opts: { welcome?: boolean } = {}) =>
+  window.dispatchEvent(new CustomEvent(SHOW_INSTALL_EVENT, { detail: opts }));
 
-const DISMISS_KEY = 'eb_install_dismissed_at';
-const DISMISS_DAYS = 14;
+/** Right after sign-up: welcome her and offer the home screen (phones only, if not already added). */
+export const showWelcomeInstall = () => {
+  if (isInstalled() || detectPlatform() === 'other') return;
+  // Let the sign-up window close first
+  setTimeout(() => showInstallInstructions({ welcome: true }), 400);
+};
 
 type Platform = 'ios' | 'android' | 'other';
 
@@ -40,164 +45,127 @@ function inAppBrowser() {
 }
 
 /**
- * "Add Ease & Bloom to your home screen"
- *  - Android / Chrome: a banner whose Add button opens the phone's own install prompt.
- *  - iPhone / iPad: Apple has no prompt, so the banner opens simple steps (Share → Add to Home Screen).
- * Hidden once installed, and for two weeks after "Not now".
+ * The "Add to your home screen" sheet. It opens in two places:
+ *  - right after sign-up (welcome version, phones only), and
+ *  - from Settings > App, any time.
+ * On Android/Chrome the Add button opens the phone's own install box;
+ * on iPhone/iPad (no install box) it shows the Share > Add to Home Screen steps.
  */
 export function InstallAppPrompt() {
   const [platform, setPlatform] = useState<Platform>('other');
   const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
-  const [showBanner, setShowBanner] = useState(false);
-  const [showSteps, setShowSteps] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [welcome, setWelcome] = useState(false);
 
   useEffect(() => {
     // Register the service worker (needed for Android installs)
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
-    if (isInstalled()) return;
+    setPlatform(detectPlatform());
 
-    const p = detectPlatform();
-    setPlatform(p);
-
-    let dismissedRecently = false;
-    try {
-      const at = Number(localStorage.getItem(DISMISS_KEY) || 0);
-      dismissedRecently = Date.now() - at < DISMISS_DAYS * 24 * 60 * 60 * 1000;
-    } catch {
-      // Storage blocked: just show it
-    }
-
+    // Keep Android's install box for when she taps Add (don't show Chrome's own mini-bar)
     const onPrompt = (e: Event) => {
       e.preventDefault();
       setDeferred(e as InstallPromptEvent);
-      if (!dismissedRecently) setShowBanner(true);
     };
     const onInstalled = () => {
-      setShowBanner(false);
-      setShowSteps(false);
+      setOpen(false);
       setDeferred(null);
     };
-    const onShowSteps = () => setShowSteps(true);
+    const onShow = (e: Event) => {
+      setWelcome(Boolean((e as CustomEvent).detail?.welcome));
+      setOpen(true);
+    };
 
     window.addEventListener('beforeinstallprompt', onPrompt);
     window.addEventListener('appinstalled', onInstalled);
-    window.addEventListener(SHOW_INSTALL_EVENT, onShowSteps);
-
-    // iPhones never get an install prompt, so offer the steps after a moment
-    const timer =
-      p === 'ios' && !dismissedRecently ? setTimeout(() => setShowBanner(true), 4000) : undefined;
-
+    window.addEventListener(SHOW_INSTALL_EVENT, onShow);
     return () => {
       window.removeEventListener('beforeinstallprompt', onPrompt);
       window.removeEventListener('appinstalled', onInstalled);
-      window.removeEventListener(SHOW_INSTALL_EVENT, onShowSteps);
-      if (timer) clearTimeout(timer);
+      window.removeEventListener(SHOW_INSTALL_EVENT, onShow);
     };
   }, []);
 
-  const notNow = () => {
-    setShowBanner(false);
-    try {
-      localStorage.setItem(DISMISS_KEY, String(Date.now()));
-    } catch {
-      // ignore
-    }
+  const installNow = async () => {
+    if (!deferred) return;
+    await deferred.prompt();
+    await deferred.userChoice.catch(() => null);
+    setDeferred(null);
+    setOpen(false);
   };
 
-  const add = async () => {
-    if (deferred) {
-      setShowBanner(false);
-      await deferred.prompt();
-      const choice = await deferred.userChoice.catch(() => null);
-      if (choice?.outcome !== 'accepted') notNow();
-      setDeferred(null);
-      return;
-    }
-    setShowBanner(false);
-    setShowSteps(true);
-  };
-
-  /** Called from the menu button: use the phone's prompt when there is one */
-  useEffect(() => {
-    if (showSteps && deferred) {
-      setShowSteps(false);
-      add();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSteps]);
+  if (!open) return null;
 
   return (
-    <>
-      {showBanner && !showSteps && (
-        <div className="fixed left-3 right-3 bottom-20 lg:bottom-6 lg:left-auto lg:right-6 lg:w-96 z-[60] animate-in slide-in-from-bottom duration-300">
-          <div className="bg-white border border-[#EBE5DF] rounded-3xl shadow-xl p-4 flex items-center gap-3">
-            <img src="/apple-touch-icon.png" alt="" className="w-12 h-12 rounded-2xl border border-[#F3EFEA] shrink-0" />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-[#2C2623] leading-snug">Add Ease & Bloom to your home screen</p>
-              <p className="text-[11px] text-stone-500 leading-snug pt-0.5">Open it like an app, in one tap.</p>
-            </div>
-            <div className="flex flex-col gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={add}
-                className="px-4 py-1.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-xs font-bold transition-colors"
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={notNow}
-                className="px-4 py-1 rounded-full text-stone-400 hover:text-stone-600 text-[11px] font-semibold transition-colors"
-              >
-                Not now
-              </button>
+    <div
+      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
+      onClick={() => setOpen(false)}
+    >
+      <div
+        className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-6 space-y-5 shadow-2xl animate-in slide-in-from-bottom duration-200"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img src="/apple-touch-icon.png" alt="" className="w-12 h-12 rounded-2xl border border-[#F3EFEA]" />
+            <div>
+              <p className="text-base font-bold text-[#2C2623] leading-snug">
+                {welcome ? 'Welcome to Ease & Bloom 🌸' : 'Add to your home screen'}
+              </p>
+              <p className="text-xs text-stone-500 leading-snug">
+                {welcome
+                  ? 'Add the app to your home screen so it’s always one tap away.'
+                  : 'Open Ease & Bloom like an app, in one tap.'}
+              </p>
             </div>
           </div>
-        </div>
-      )}
-
-      {showSteps && !deferred && (
-        <div
-          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm"
-          onClick={() => setShowSteps(false)}
-        >
-          <div
-            className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-6 space-y-5 shadow-2xl animate-in slide-in-from-bottom duration-200"
-            onClick={(e) => e.stopPropagation()}
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="p-1 text-stone-400 hover:text-stone-700 shrink-0"
+            aria-label="Close"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <img src="/apple-touch-icon.png" alt="" className="w-12 h-12 rounded-2xl border border-[#F3EFEA]" />
-                <div>
-                  <p className="text-base font-bold text-[#2C2623]">Add to your home screen</p>
-                  <p className="text-xs text-stone-500">Takes a few seconds</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowSteps(false)}
-                className="p-1 text-stone-400 hover:text-stone-700"
-                aria-label="Close"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-            <InstallSteps platform={platform} />
+        {deferred ? null : <InstallSteps platform={platform} />}
 
+        <div className="space-y-2">
+          {deferred ? (
             <button
               type="button"
-              onClick={() => setShowSteps(false)}
+              onClick={installNow}
+              className="w-full py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-sm font-bold transition-colors"
+            >
+              Add to Home Screen
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
               className="w-full py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-sm font-bold transition-colors"
             >
               Got it
             </button>
-          </div>
+          )}
+          {welcome && (
+            <>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="w-full py-2 rounded-full text-stone-500 hover:text-stone-700 text-xs font-semibold transition-colors"
+              >
+                Maybe later
+              </button>
+              <p className="text-[11px] text-stone-400 text-center">You can find this anytime in Settings.</p>
+            </>
+          )}
         </div>
-      )}
-    </>
+      </div>
+    </div>
   );
 }
 
