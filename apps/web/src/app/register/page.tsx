@@ -9,6 +9,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { GoogleAuthButton } from '../../components/auth/GoogleAuthButton';
+import { PasswordField } from '../../components/auth/PasswordField';
 import { SignupConsent, ConsentState, NO_CONSENT, consentGiven, CONSENT_MISSING } from '../../components/auth/SignupConsent';
 import { toast } from '../../components/ui/Toast';
 
@@ -139,44 +140,14 @@ export default function RegisterPage() {
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#2C2623] mb-1">Password</label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Create a strong password"
-              className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5] focus:ring-1 focus:ring-[#FE6CC5] transition-all"
-            />
-            {/* Live strength checklist — mirrors the API's ValidationPipe rules */}
-            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
-              {[
-                { label: '8+ characters', ok: password.length >= 8 },
-                { label: 'Uppercase (A-Z)', ok: /[A-Z]/.test(password) },
-                { label: 'Lowercase (a-z)', ok: /[a-z]/.test(password) },
-                { label: 'Number (0-9)', ok: /[0-9]/.test(password) },
-                { label: 'Special character (!@#…)', ok: /[^A-Za-z0-9\s]/.test(password) },
-              ].map((rule) => (
-                <span
-                  key={rule.label}
-                  className={`text-[10px] flex items-center space-x-1 transition-colors ${
-                    rule.ok ? 'text-emerald-700' : 'text-stone-400'
-                  }`}
-                >
-                  <span
-                    className={`w-3 h-3 rounded-full flex items-center justify-center text-[8px] font-bold ${
-                      rule.ok ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-100 text-stone-400'
-                    }`}
-                  >
-                    {rule.ok ? '✓' : '•'}
-                  </span>
-                  {rule.label}
-                </span>
-              ))}
-            </div>
-          </div>
+          <PasswordField
+            label="Password"
+            value={password}
+            onChange={setPassword}
+            autoComplete="new-password"
+            placeholder="Create a strong password"
+            showRules
+          />
 
           {/* Both boxes must be ticked to sign up */}
           <SignupConsent value={consent} onChange={setConsent} />

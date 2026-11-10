@@ -51,12 +51,19 @@ export function PasswordField({ label, value, onChange, autoComplete, placeholde
         </button>
       </div>
       {showRules && (
-        <ul className="pt-2 space-y-1">
+        <ul className="pt-2 space-y-1" aria-label="Your password needs">
+          <li className="text-[11px] font-semibold text-stone-500">Your password needs:</li>
           {PASSWORD_RULES.map((r) => {
             const ok = r.test(value);
             return (
-              <li key={r.label} className={`flex items-center gap-1.5 text-[11px] ${ok ? 'text-emerald-600' : 'text-stone-400'}`}>
-                <Check className={`w-3 h-3 ${ok ? 'opacity-100' : 'opacity-30'}`} />
+              <li key={r.label} className={`flex items-center gap-1.5 text-[11px] ${ok ? 'text-emerald-700' : 'text-stone-500'}`}>
+                <span
+                  className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 ${
+                    ok ? 'bg-emerald-500 text-white' : 'border border-stone-300'
+                  }`}
+                >
+                  {ok && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                </span>
                 <span>{r.label}</span>
               </li>
             );
