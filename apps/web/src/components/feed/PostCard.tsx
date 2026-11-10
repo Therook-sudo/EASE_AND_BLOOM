@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import {
   Heart,
   MessageCircle,
-  Share2,
+  Share,
   Bookmark,
+  Mail,
   MoreHorizontal,
   EyeOff,
   FilePlus,
@@ -92,12 +93,11 @@ export default function PostCard({
   const [isCwRevealed, setIsCwRevealed] = useState(!post.contentWarning);
   const [likesCount, setLikesCount] = useState(post.likesCount || 0);
   const [hasLiked, setHasLiked] = useState(post.hasLiked || false);
-  const [sharesCount, setSharesCount] = useState(post.sharesCount ?? 0);
+  const [showShareSheet, setShowShareSheet] = useState(false);
   const [hasBookmarked, setHasBookmarked] = useState(post.hasBookmarked || false);
   const [poll, setPoll] = useState(post.poll);
   const [voting, setVoting] = useState(false);
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -132,14 +132,48 @@ export default function PostCard({
     });
   };
 
-  const handleShare = () => {
-    setSharesCount((prev) => prev + 1);
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(`${window.location.origin}/#post-${post.id}`);
-      setCopiedLink(true);
-      toast('Link copied to clipboard ✨', 'success');
-      setTimeout(() => setCopiedLink(false), 2000);
+  /** The post's own page, so a shared link opens this post */
+  const postUrl = () => `${window.location.origin}/p/${post.id}`;
+  /** A short preview for messages (never the text of a post behind a content warning) */
+  const shareText = () => {
+    if (post.contentWarning || !post.content) return 'A post on Ease & Bloom';
+    const text = post.content.trim();
+    return text.length > 120 ? `${text.slice(0, 117)}…` : text;
+  };
+
+  /** Copy link: only copies */
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(postUrl());
+      toast('Link copied 🔗', 'success');
+    } catch {
+      toast('Could not copy the link.', 'error');
     }
+  };
+
+  /** Share: the phone's share sheet (WhatsApp, Messages…); our own menu where there isn't one */
+  const handleShare = async () => {
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({ title: 'Ease & Bloom', text: shareText(), url: postUrl() });
+      } catch {
+        // Closing the share sheet is not an error
+      }
+      return;
+    }
+    setShowShareSheet(true);
+  };
+
+  const shareTo = (where: 'whatsapp' | 'x' | 'email') => {
+    const url = postUrl();
+    const text = shareText();
+    const links = {
+      whatsapp: `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`,
+      x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+      email: `mailto:?subject=${encodeURIComponent('A post on Ease & Bloom')}&body=${encodeURIComponent(`${text}\n\n${url}`)}`,
+    };
+    window.open(links[where], where === 'email' ? '_self' : '_blank', 'noopener');
+    setShowShareSheet(false);
   };
 
   const handleBookmark = () => {
@@ -482,9 +516,11 @@ export default function PostCard({
             type="button"
             onClick={handleShare}
             className="flex items-center space-x-1.5 hover:text-[#5B103F] transition-colors"
+            aria-label="Share"
+            title="Share"
           >
-            <Share2 className="w-4 h-4" />
-            <span>{copiedLink ? 'Copied' : sharesCount}</span>
+            <Share className="w-4 h-4" />
+            <span>Share</span>
           </button>
 
           {/* Bookmark */}
@@ -529,7 +565,7 @@ export default function PostCard({
                 <button
                   type="button"
                   onClick={() => {
-                    handleShare();
+                    copyLink();
                     setShowOptionsMenu(false);
                   }}
                   className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
@@ -650,7 +686,7 @@ export default function PostCard({
                 <button
                   type="button"
                   onClick={() => {
-                    handleShare();
+                    copyLink();
                     setShowOptionsMenu(false);
                   }}
                   className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
@@ -670,6 +706,46 @@ export default function PostCard({
               <button
                 type="button"
                 onClick={() => setShowOptionsMenu(false)}
+                className="w-full py-3 bg-[#FAF5F0] hover:bg-[#EFE8E1] text-stone-700 text-xs font-bold rounded-full transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Share menu (computers without a built-in share sheet) */}
+      {showShareSheet && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm"
+          onClick={() => setShowShareSheet(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-[#EBE5DF] space-y-1 animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 bg-stone-300 rounded-full mx-auto mb-3 sm:hidden" />
+            <p className="text-sm font-bold text-[#2C2623] text-center pb-2">Share post</p>
+            {([
+              { id: 'whatsapp', label: 'WhatsApp', icon: <MessageCircle className="w-4 h-4" />, tint: 'bg-emerald-50 text-emerald-600' },
+              { id: 'x', label: 'X (Twitter)', icon: <span className="text-sm font-bold">𝕏</span>, tint: 'bg-stone-100 text-[#2C2623]' },
+              { id: 'email', label: 'Email', icon: <Mail className="w-4 h-4" />, tint: 'bg-[#FFF0F7] text-[#E0399B]' },
+            ] as const).map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => shareTo(o.id)}
+                className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+              >
+                <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${o.tint}`}>{o.icon}</div>
+                <p className="text-xs font-bold text-[#2C2623]">{o.label}</p>
+              </button>
+            ))}
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setShowShareSheet(false)}
                 className="w-full py-3 bg-[#FAF5F0] hover:bg-[#EFE8E1] text-stone-700 text-xs font-bold rounded-full transition-colors"
               >
                 Cancel

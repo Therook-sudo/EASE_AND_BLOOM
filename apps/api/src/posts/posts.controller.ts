@@ -73,6 +73,7 @@ export class PostsController {
   }
 
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get post by ID' })
   async getPost(@Param('id') id: string, @Req() req: any) {
     const currentUserId = req.user?.id;

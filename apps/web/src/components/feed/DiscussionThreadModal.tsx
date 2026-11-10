@@ -9,7 +9,6 @@ import { EmojiPicker } from '../ui/EmojiPicker';
 import {
   ArrowLeft,
   Heart,
-  Share2,
   Bookmark,
   MoreHorizontal,
   Send,
@@ -231,10 +230,6 @@ export function DiscussionThreadModal({
                   <span className="flex items-center space-x-1.5">
                     <span className="font-semibold">{post.commentsCount || 0}</span>
                     <span>comments</span>
-                  </span>
-                  <span className="flex items-center space-x-1.5">
-                    <Share2 className="w-4 h-4" />
-                    <span>{post.sharesCount || 0}</span>
                   </span>
                   <Bookmark className="w-4 h-4" />
                 </div>
