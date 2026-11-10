@@ -31,7 +31,7 @@ export class UploadsService {
           secretAccessKey,
         },
       });
-      this.logger.log(`🌸 Cloudflare R2 Client initialized for bucket: ${this.bucketName}`);
+      this.logger.log(` Cloudflare R2 Client initialized for bucket: ${this.bucketName}`);
     } else {
       this.logger.warn('Cloudflare R2 credentials not fully set. Media fallback is active.');
     }

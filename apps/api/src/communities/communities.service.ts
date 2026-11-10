@@ -83,7 +83,7 @@ export class CommunitiesService implements OnModuleInit {
     for (const [re, emoji] of map) {
       if (re.test(name)) return emoji;
     }
-    return '🌸';
+    return '💬';
   }
 
   async create(userId: string, dto: CreateCommunityDto) {
@@ -250,7 +250,7 @@ export class CommunitiesService implements OnModuleInit {
     }
     if (membership.role === 'owner') {
       throw new ForbiddenException(
-        'Community creators cannot leave their own community. It exists while you do 🌷',
+        'Community creators cannot leave their own community. It exists while you do',
       );
     }
 

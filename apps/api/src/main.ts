@@ -59,6 +59,6 @@ async function bootstrap() {
 
   const port = process.env.PORT || 4000;
   await app.listen(port);
-  console.log(`🌸 Ease & Bloom API listening on port ${port}`);
+  console.log(` Ease & Bloom API listening on port ${port}`);
 }
 bootstrap();

@@ -276,7 +276,7 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
       logout();
       onClose();
       router.push('/');
-      toast('Your account has been deleted. Take care 🌸', 'success');
+      toast('Your account has been deleted. Take care', 'success');
     } catch (err: any) {
       setError(err.message || 'Could not delete your account.');
       setBusy(false);

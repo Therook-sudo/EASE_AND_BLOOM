@@ -123,7 +123,7 @@ export class AuthService {
             username: dto.username.toLowerCase(),
             displayName: dto.displayName,
             avatarUrl: null,
-            bio: "Member of the Ease & Bloom community 🌸",
+            bio: "Member of the Ease & Bloom community",
           },
         },
       },
@@ -268,7 +268,7 @@ export class AuthService {
               username: uniqueUsername,
               displayName: name || 'Sister',
               avatarUrl: picture,
-              bio: 'Member of the Ease & Bloom community 🌸',
+              bio: 'Member of the Ease & Bloom community',
             },
           },
         },
@@ -549,7 +549,7 @@ export class AuthService {
           `<p>Hi ${escapeHtml(user.profile?.displayName || 'there')},</p>
            <p>Your Ease &amp; Bloom account and everything in it have been deleted, as you asked. Copies in our backups are removed within 30 days.</p>
            <p>If you didn't do this, reply to this email straight away.</p>
-           <p>Thank you for being part of Ease &amp; Bloom. You're always welcome back. 🌸</p>`,
+           <p>Thank you for being part of Ease &amp; Bloom. You're always welcome back.</p>`,
         ),
       })
       .catch(() => undefined);

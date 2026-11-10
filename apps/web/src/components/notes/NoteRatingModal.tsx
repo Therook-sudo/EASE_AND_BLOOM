@@ -270,7 +270,7 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
               disabled={submitting}
               className="w-full py-3 px-5 rounded-full bg-gradient-to-r from-[#FE6CC5] to-[#E02885] hover:opacity-95 text-white font-semibold text-xs shadow-md shadow-rose-200/50 transition-all active:scale-[0.98] disabled:opacity-50"
             >
-              {submitting ? 'Recording your strawpoll evaluation...' : 'Confirm Sisterhood Evaluation 🌸'}
+              {submitting ? 'Recording your strawpoll evaluation...' : 'Confirm Sisterhood Evaluation'}
             </button>
           </div>
         </div>

@@ -157,7 +157,7 @@ export default function CommunitiesPage() {
           <div className="py-16 text-center text-xs text-stone-400">Gathering communities…</div>
         ) : list.length === 0 ? (
           <div className="py-16 px-8 text-center space-y-2">
-            <p className="text-2xl">🌸</p>
+            <p className="text-2xl">✨</p>
             <p className="text-sm text-stone-600 leading-relaxed max-w-xs mx-auto">
               {activeTab === 'mine'
                 ? "You haven't joined any communities yet. Start with one that feels like you."
@@ -189,7 +189,7 @@ export default function CommunitiesPage() {
                         style={{ backgroundColor: c.bannerColor || '#FCE4EF' }}
                         aria-hidden="true"
                       >
-                        {c.iconEmoji || '🌸'}
+                        {c.iconEmoji || '💬'}
                       </div>
 
                       <div className="flex-1 min-w-0">

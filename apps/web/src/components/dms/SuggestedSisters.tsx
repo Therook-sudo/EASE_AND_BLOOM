@@ -68,12 +68,12 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
       });
       if (res.isMutual) {
         setConnection(sis.userId, 'connected', true);
-        toast(`You and ${sis.displayName} are connected 🌸`, 'success');
+        toast(`You and ${sis.displayName} are connected`, 'success');
       } else if (res.isFollowing) {
         setConnection(sis.userId, 'following');
       } else {
         setConnection(sis.userId, 'requested');
-        toast(`Request sent to ${sis.displayName} 🌸 You can message once she accepts.`, 'success');
+        toast(`Request sent to ${sis.displayName} You can message once she accepts.`, 'success');
       }
       onRequestSent?.();
     } catch (err: any) {
@@ -89,7 +89,7 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
     try {
       await apiRequest(`/users/${sis.userId}/follow-request/accept`, { method: 'POST' });
       setConnection(sis.userId, 'connected', true);
-      toast(`You and ${sis.displayName} are connected 🌸`, 'success');
+      toast(`You and ${sis.displayName} are connected`, 'success');
       onRequestSent?.();
     } catch (err: any) {
       toast(err.message || 'Could not accept right now', 'error');

@@ -296,7 +296,7 @@ export class ModerationService {
         elapsedMinutes,
         slaRemainingMinutes,
         isSlaBreached: elapsedMinutes > 45 && log.outreachStatus === 'pending_outreach',
-        suggestedWarmDraft: `Hey love, I read what you shared and just wanted to check in on you. You don\'t have to carry this by yourself. I\'m here if you want to chat, and here are some confidential 24/7 resources: [Call 988 / Text 741741]. No pressure to reply, just wanted you to know you are seen. 🌸`,
+        suggestedWarmDraft: `Hey love, I read what you shared and just wanted to check in on you. You don\'t have to carry this by yourself. I\'m here if you want to chat, and here are some confidential 24/7 resources: [Call 988 / Text 741741]. No pressure to reply, just wanted you to know you are seen.`,
       };
     });
   }

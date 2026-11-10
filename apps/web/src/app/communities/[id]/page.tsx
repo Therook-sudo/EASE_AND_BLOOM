@@ -12,6 +12,7 @@ import { AppSidebar } from '../../../components/layout/AppSidebar';
 import { AppRightRail } from '../../../components/layout/AppRightRail';
 import AuthModal from '../../../components/auth/AuthModal';
 import PostCard from '../../../components/feed/PostCard';
+import { GuestGate } from '../../../components/auth/GuestGate';
 import CreatePostModal from '../../../components/feed/CreatePostModal';
 import { DiscussionThreadModal } from '../../../components/feed/DiscussionThreadModal';
 import { ReportContentModal, BlockSisterModal } from '../../../components/modals/SafetyModals';
@@ -162,7 +163,7 @@ function CommunityContent() {
           <div className="py-16 text-center text-xs text-stone-400">Opening the community…</div>
         ) : !community ? (
           <div className="py-16 px-6 text-center space-y-3">
-            <p className="text-base">🌸</p>
+            <p className="text-base">✨</p>
             <h2 className="text-sm font-bold text-[#2C2623]">Community not found</h2>
             <Link
               href="/communities"
@@ -179,7 +180,7 @@ function CommunityContent() {
                 className="absolute -right-4 top-6 text-[120px] leading-none opacity-30 select-none pointer-events-none"
                 aria-hidden="true"
               >
-                {community.iconEmoji || '🌸'}
+                {community.iconEmoji || '💬'}
               </span>
 
               <Link
@@ -191,7 +192,7 @@ function CommunityContent() {
               </Link>
 
               <div className="relative pt-8 pr-16 space-y-2">
-                <p className="text-4xl" aria-hidden="true">{community.iconEmoji || '🌸'}</p>
+                <p className="text-4xl" aria-hidden="true">{community.iconEmoji || '💬'}</p>
                 <h1 className="font-sans text-2xl font-extrabold text-[#2C2623] leading-tight">
                   {community.name}
                 </h1>
@@ -262,7 +263,7 @@ function CommunityContent() {
                 <div className="py-12 text-center text-xs text-stone-400">Loading posts…</div>
               ) : posts.length === 0 ? (
                 <div className="py-12 px-4 text-center space-y-3">
-                  <p className="text-3xl">{community.iconEmoji || '🌱'}</p>
+                  <p className="text-3xl">{community.iconEmoji || '💬'}</p>
                   <h3 className="text-sm font-bold text-[#2C2623]">No posts here yet</h3>
                   <p className="text-xs text-stone-500 max-w-xs mx-auto leading-relaxed">
                     {isMember
@@ -292,6 +293,7 @@ function CommunityContent() {
                   />
                 ))
               )}
+              {posts.length > 0 && <GuestGate />}
             </div>
           </>
         )}

@@ -22,6 +22,7 @@ import AuthModal from '../components/auth/AuthModal';
 import ProfileModal from '../components/auth/ProfileModal';
 import CreatePostModal from '../components/feed/CreatePostModal';
 import PostCard from '../components/feed/PostCard';
+import { GuestGate } from '../components/auth/GuestGate';
 import ProposeNoteModal from '../components/notes/ProposeNoteModal';
 import NoteRatingModal from '../components/notes/NoteRatingModal';
 import ReviewQueueModal from '../components/notes/ReviewQueueModal';
@@ -292,7 +293,7 @@ export default function HomeFeed() {
                     : 'bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF]'
                 }`}
               >
-                <span>{c.iconEmoji || '🌸'}</span>
+                <span>{c.iconEmoji || '💬'}</span>
                 <span className="max-w-[140px] truncate">{c.name}</span>
               </button>
             );
@@ -328,7 +329,7 @@ export default function HomeFeed() {
           ) : posts.length === 0 ? (
             <div className="py-16 px-4 text-center flex flex-col items-center justify-center space-y-3 bg-[#FAF7F5] rounded-3xl border border-[#EBE5DF] my-4">
               <div className="w-12 h-12 rounded-full bg-[#FFF0F7] flex items-center justify-center text-xl text-[#FE6CC5]">
-                🌸
+                ✨
               </div>
               <div className="space-y-1">
                 <h3 className="font-serif text-base font-bold text-[#2C2623]">
@@ -343,7 +344,7 @@ export default function HomeFeed() {
                 onClick={handleComposeClick}
                 className="mt-2 px-5 py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white font-semibold text-xs transition-colors shadow-sm"
               >
-                Create first post 🌸
+                Create first post
               </button>
             </div>
           ) : (
@@ -366,6 +367,7 @@ export default function HomeFeed() {
               />
             ))
           )}
+          {posts.length > 0 && <GuestGate />}
         </div>
 
         {/* Footer Links */}

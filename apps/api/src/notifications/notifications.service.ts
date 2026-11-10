@@ -125,10 +125,10 @@ export class NotificationsService {
       const actorUsername = row.actor?.profile?.username;
       const titles: Record<string, string> = {
         new_message: `${actorName} sent you a direct message 💬`,
-        follow_received: `${actorName} followed you 🌷`,
-        follow_request: `${actorName} wants to follow you 🌸`,
+        follow_received: `${actorName} followed you`,
+        follow_request: `${actorName} wants to follow you`,
         follow_accepted: `${actorName} accepted your follow. You can message each other now 💬`,
-        connect_request: `${actorName} wants to connect with you 🌸`,
+        connect_request: `${actorName} wants to connect with you`,
         connect_accepted: `${actorName} accepted your request. You can message her now 💬`,
       };
       const bodies: Record<string, string> = {
@@ -240,6 +240,6 @@ export class NotificationsService {
       });
     }
 
-    return { message: 'Notifications marked as read 🌸' };
+    return { message: 'Notifications marked as read' };
   }
 }

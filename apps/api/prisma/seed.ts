@@ -4,7 +4,7 @@ import * as bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌸 [Ease & Bloom] Seeding sanctuary database...');
+  console.log(' [Ease & Bloom] Seeding sanctuary database...');
 
   const defaultPassword = await bcrypt.hash('Sanctuary2026!', 10);
 
@@ -149,7 +149,7 @@ async function main() {
     data: {
       authorId: sarah.id,
       content:
-        'Today I finally opened up about my PCOS journey with my family. It felt terrifying to be so honest about my body and fertility fears, but shedding that silence was liberating. Thank you to everyone here who shared advice last month! 🌸 #PCOS #SelfCare #Wellness',
+        'Today I finally opened up about my PCOS journey with my family. It felt terrifying to be so honest about my body and fertility fears, but shedding that silence was liberating. Thank you to everyone here who shared advice last month! #PCOS #SelfCare #Wellness',
       mediaUrls: [
         'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=800&auto=format&fit=crop&q=80',
       ],

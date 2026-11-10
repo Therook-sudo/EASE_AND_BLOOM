@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ShieldCheck, BookOpen, Flower2 } from 'lucide-react';
+import { ShieldCheck, BookOpen, Sparkles } from 'lucide-react';
 
 /**
  * Desktop right rail (xl+). Uses the space X reserves for trends & info —
@@ -13,7 +13,7 @@ export function AppRightRail() {
     <aside className="hidden xl:flex flex-col w-80 shrink-0 px-6 py-6 space-y-4">
       <div className="bg-white border border-[#EBE5DF] rounded-3xl p-5 space-y-2">
         <div className="flex items-center space-x-2 text-[#FE6CC5]">
-          <Flower2 className="w-5 h-5" />
+          <Sparkles className="w-5 h-5" />
           <h3 className="font-serif text-sm font-bold text-[#2C2623]">Your gentle space</h3>
         </div>
         <p className="text-[11px] text-stone-500 leading-relaxed">

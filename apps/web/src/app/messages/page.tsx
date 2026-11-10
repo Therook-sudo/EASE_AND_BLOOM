@@ -162,7 +162,7 @@ function MessagesContent() {
     try {
       await apiRequest(`/users/${req.userId}/follow-request/accept`, { method: 'POST' });
       setFollowRequests((prev) => prev.filter((r) => r.userId !== req.userId));
-      toast(`You and ${req.displayName} are connected 🌸`, 'success');
+      toast(`You and ${req.displayName} are connected`, 'success');
       setActiveTab('all');
       await startConversationWith(req.userId);
     } catch (err: any) {
@@ -509,7 +509,7 @@ function MessagesContent() {
             ) : filteredConversations.length === 0 ? (
               <div className="p-8 text-center text-stone-400 space-y-3">
                 <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
-                  🌸
+                  💬
                 </div>
                 <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
                 <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">

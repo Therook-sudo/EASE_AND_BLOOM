@@ -9,7 +9,7 @@ export class UpdateProfileDto {
   @MaxLength(80)
   displayName?: string;
 
-  @ApiPropertyOptional({ example: 'Advocate for hormonal balance and women\'s mental health 🌸' })
+  @ApiPropertyOptional({ example: 'Advocate for hormonal balance and women\'s mental health' })
   @IsOptional()
   @IsString()
   @MaxLength(280)

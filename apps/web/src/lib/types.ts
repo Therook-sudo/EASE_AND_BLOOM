@@ -6,6 +6,8 @@ export interface PostAuthor {
   isAnonymous: boolean;
   quizVerified: boolean;
   role?: string;
+  /** Signed-out visitors: the real name is withheld and shown blurred */
+  isHidden?: boolean;
 }
 
 export interface PostTag {

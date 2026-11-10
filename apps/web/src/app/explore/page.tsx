@@ -6,6 +6,7 @@ import { ArrowLeft, Compass, TrendingUp, Search, Flame } from 'lucide-react';
 import { Post, TrendingHashtag } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import PostCard from '../../components/feed/PostCard';
+import { GuestGate } from '../../components/auth/GuestGate';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { DiscussionThreadModal } from '../../components/feed/DiscussionThreadModal';
 import { ReportContentModal, BlockSisterModal } from '../../components/modals/SafetyModals';
@@ -171,9 +172,9 @@ export default function ExplorePage() {
             </div>
           ) : posts.length === 0 ? (
             <div className="py-16 px-4 text-center space-y-2 bg-[#FAF7F5] rounded-3xl border border-[#EBE5DF] my-2">
-              <p className="text-base">🌷</p>
+              <p className="text-base">✨</p>
               <h3 className="font-serif text-sm font-bold text-[#2C2623]">
-                Nothing buzzing in #{activeTag === 'all' ? 'the garden' : activeTag} yet
+                Nothing in {activeTag === 'all' ? 'Explore' : `#${activeTag}`} yet
               </h3>
               <p className="text-xs text-stone-500">
                 Posts with the most love and replies from the last 7 days appear here.
@@ -202,6 +203,7 @@ export default function ExplorePage() {
                 />
               ))
           )}
+          {posts.length > 0 && <GuestGate />}
         </div>
       </div>
 

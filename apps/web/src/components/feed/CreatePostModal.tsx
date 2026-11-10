@@ -259,7 +259,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
       });
 
       const newPost = res?.post || res;
-      toast('Post published to community 🌸', 'success');
+      toast('Post published to community', 'success');
       if (newPost && newPost.id) {
         onPostCreated(newPost);
       }

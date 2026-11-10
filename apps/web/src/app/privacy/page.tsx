@@ -58,7 +58,7 @@ export default function PrivacyPage() {
 
       <Section n={3} title="Health and other sensitive information">
         <p>
-          Many Bloomers talk about their periods, health, mental wellbeing or relationships. The law treats this as
+          Many members talk about their periods, health, mental wellbeing or relationships. The law treats this as
           sensitive personal data. You choose what to share, and you never have to share health details to belong here.
         </p>
         <p>

@@ -112,7 +112,7 @@ export function InstallAppPrompt() {
             <img src="/apple-touch-icon.png" alt="" className="w-12 h-12 rounded-2xl border border-[#F3EFEA]" />
             <div>
               <p className="text-base font-bold text-[#2C2623] leading-snug">
-                {welcome ? 'Welcome to Ease & Bloom 🌸' : 'Add to your home screen'}
+                {welcome ? 'Welcome to Ease & Bloom' : 'Add to your home screen'}
               </p>
               <p className="text-xs text-stone-500 leading-snug">
                 {welcome

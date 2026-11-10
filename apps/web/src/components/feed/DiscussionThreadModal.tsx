@@ -89,7 +89,7 @@ export function DiscussionThreadModal({
       setCommentText('');
       setReplyingTo(null);
       await fetchComments();
-      toast('Reply posted 🌸', 'success');
+      toast('Reply posted', 'success');
       if (onPostUpdated) {
         onPostUpdated({
           ...post,
@@ -244,7 +244,7 @@ export function DiscussionThreadModal({
             <div className="space-y-3">
               {comments.length === 0 ? (
                 <div className="py-8 text-center space-y-2 bg-white rounded-2xl border border-[#EBE5DF]">
-                  <p className="text-base">🌸</p>
+                  <p className="text-base">💬</p>
                   <p className="text-xs font-bold text-[#2C2623]">No replies yet</p>
                   <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto">
                     Be the first sister to leave a gentle, supportive reply.

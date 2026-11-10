@@ -11,6 +11,7 @@ import { AppSidebar } from '../../../components/layout/AppSidebar';
 import { AppRightRail } from '../../../components/layout/AppRightRail';
 import AuthModal from '../../../components/auth/AuthModal';
 import PostCard from '../../../components/feed/PostCard';
+import { GuestGate } from '../../../components/auth/GuestGate';
 import { DiscussionThreadModal } from '../../../components/feed/DiscussionThreadModal';
 import { ReportContentModal, BlockSisterModal } from '../../../components/modals/SafetyModals';
 
@@ -62,7 +63,7 @@ export default function SinglePostPage() {
             <div className="py-16 text-center text-xs text-stone-400">Loading post…</div>
           ) : !post ? (
             <div className="py-16 px-6 text-center space-y-3">
-              <p className="text-base">🌸</p>
+              <p className="text-base">✨</p>
               <h2 className="text-sm font-bold text-[#2C2623]">This post isn't available</h2>
               <p className="text-xs text-stone-500">It may have been deleted.</p>
               <Link
@@ -82,6 +83,7 @@ export default function SinglePostPage() {
               onOpenBlock={(id, name) => setBlockSister({ id, name })}
             />
           )}
+          {post && <GuestGate fade={false} className="mt-4" title="Sign up to join the conversation" body="Join Ease & Bloom to see who posted this, read the replies and share your own. It’s free." />}
         </div>
       </div>
 

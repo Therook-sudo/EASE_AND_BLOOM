@@ -148,7 +148,7 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
             <div className="flex flex-col items-center justify-center text-center">
               <div className="space-y-3 py-12 px-4">
                 <div className="w-12 h-12 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto">
-                  🌸
+                  🔔
                 </div>
                 <div>
                   <h3 className="font-serif text-sm font-bold text-[#2C2623]">
@@ -213,12 +213,12 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
               className="flex items-center space-x-1.5 text-[11px] text-stone-500 font-medium hover:text-[#5B103F] transition-colors disabled:opacity-50"
             >
               <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{markingAll ? 'Marking…' : hasUnread ? 'Mark all as read 🌸' : 'All caught up 🌸'}</span>
+              <span>{markingAll ? 'Marking…' : hasUnread ? 'Mark all as read' : 'All caught up'}</span>
             </button>
           ) : (
             <span className="flex items-center space-x-1.5 text-[11px] text-stone-500 font-medium">
               <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>All caught up 🌸</span>
+              <span>All caught up</span>
             </span>
           )}
         </div>

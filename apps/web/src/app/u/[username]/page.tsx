@@ -25,6 +25,7 @@ import { BrandLogo } from '@/components/brand/BrandLogo';
 import { timeAgo } from '@/lib/time';
 import { Post } from '@/lib/types';
 import PostCard from '@/components/feed/PostCard';
+import { GuestGate } from '@/components/auth/GuestGate';
 import { DiscussionThreadModal } from '@/components/feed/DiscussionThreadModal';
 
 interface PublicProfile {
@@ -68,7 +69,7 @@ export default function PublicProfilePage() {
   const router = useRouter();
   const params = useParams();
   const username = String(params?.username || '').toLowerCase();
-  const { isAuthenticated, openAuthModal, openProfileModal } = useAuthStore();
+  const { isAuthenticated, isReady, openAuthModal, openProfileModal } = useAuthStore();
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [followStatus, setFollowStatus] = useState<FollowStatus | null>(null);
@@ -93,6 +94,13 @@ export default function PublicProfilePage() {
     // This runs again once the saved sign-in is restored; ignore the older,
     // signed-out load if it finishes last.
     let cancelled = false;
+    // Profiles are for members: visitors see a sign-up card instead
+    if (!isAuthenticated) {
+      setProfile(null);
+      // Keep showing "Loading" until we know she's really signed out
+      setLoading(!useAuthStore.getState().isReady);
+      return;
+    }
     (async () => {
       setLoading(true);
       setReplies(null);
@@ -121,7 +129,7 @@ export default function PublicProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [username, isAuthenticated]);
+  }, [username, isAuthenticated, isReady]);
 
   // Replies load the first time the tab is opened
   useEffect(() => {
@@ -147,9 +155,9 @@ export default function PublicProfilePage() {
       });
       setFollowStatus({ ...res, isSelf: false });
       if (res.isMutual && !before?.isMutual) {
-        toast(`You and ${profile.displayName} are connected 🌸`, 'success');
+        toast(`You and ${profile.displayName} are connected`, 'success');
       } else if (res.isRequested) {
-        toast(`Request sent to ${profile.displayName} 🌸`, 'success');
+        toast(`Request sent to ${profile.displayName}`, 'success');
       } else if (before?.isRequested) {
         toast('Request taken back', 'success');
       } else if (!res.isFollowing) {
@@ -172,7 +180,7 @@ export default function PublicProfilePage() {
       });
       const fresh = await apiRequest<FollowStatus>(`/users/${profile.userId}/follow-status`);
       setFollowStatus(fresh);
-      if (accept) toast(`You and ${profile.displayName} are connected 🌸`, 'success');
+      if (accept) toast(`You and ${profile.displayName} are connected`, 'success');
     } catch (err: any) {
       toast(err.message || 'Could not update right now.', 'error');
     } finally {
@@ -196,7 +204,7 @@ export default function PublicProfilePage() {
         await navigator.share({ title: `${profile?.displayName} on Ease & Bloom`, url: shareUrl });
       } else {
         await navigator.clipboard.writeText(shareUrl);
-        toast('Profile link copied 🌸', 'success');
+        toast('Profile link copied', 'success');
       }
     } catch {
       // Closing the share sheet is not an error
@@ -274,12 +282,20 @@ export default function PublicProfilePage() {
       <main className="flex-1 w-full max-w-2xl sm:max-w-lg mx-auto bg-white min-h-screen border-x border-[#EBE5DF] shadow-sm pb-24">
         {loading ? (
           <div className="py-16 text-center text-xs text-stone-400">Loading member…</div>
+        ) : !isAuthenticated ? (
+          <div className="px-4 pt-16">
+            <GuestGate
+              fade={false}
+              title="Sign up to see profiles"
+              body="For everyone’s privacy, only members can see who’s who on Ease & Bloom. Joining is free."
+            />
+          </div>
         ) : !profile ? (
           <div className="py-16 text-center space-y-2">
-            <p className="text-base">🌸</p>
+            <p className="text-base">✨</p>
             <h2 className="text-sm font-bold text-[#2C2623]">Member not found</h2>
             <p className="text-xs text-stone-500">
-              She may have changed her handle or the garden welcomed her elsewhere.
+              She may have changed her username or deleted her account.
             </p>
           </div>
         ) : (
@@ -458,7 +474,7 @@ export default function PublicProfilePage() {
                       ? 'Blocked accounts can’t see each other’s posts.'
                       : isSelf
                         ? 'When you post from the home feed, it will appear here.'
-                        : `${profile.displayName}'s garden is still budding.`
+                        : `${profile.displayName} hasn't posted yet.`
                   }
                 />
               ) : (
@@ -708,7 +724,7 @@ export default function PublicProfilePage() {
 function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div className="py-10 px-4 text-center text-stone-400 space-y-2">
-      <p className="text-sm">🌱</p>
+      <p className="text-sm">✨</p>
       <p className="text-xs font-bold text-[#2C2623]">{title}</p>
       <p className="text-[11px] text-stone-500 max-w-[240px] mx-auto">{body}</p>
     </div>

@@ -122,7 +122,7 @@ export function ReportsQueue({ onCount }: { onCount?: (open: number) => void }) 
         <p className="text-sm text-[#78716C]">Loading reports…</p>
       ) : items.length === 0 ? (
         <div className="p-8 rounded-2xl bg-white border border-[#EBE5DF] text-center text-sm text-[#78716C]">
-          {filter === 'open' ? 'Nothing to review. 🌸' : 'No reports yet.'}
+          {filter === 'open' ? 'Nothing to review.' : 'No reports yet.'}
         </div>
       ) : (
         items.map((item) => (
@@ -144,7 +144,9 @@ export function ReportsQueue({ onCount }: { onCount?: (open: number) => void }) 
             <div className="text-xs text-[#57534E] space-y-0.5">
               <p>
                 <strong>About:</strong>{' '}
-                {item.reportedUser ? (
+                {!item.reportedUser && item.targetType === 'link' ? (
+                  <span>the website {item.targetId}</span>
+                ) : item.reportedUser ? (
                   <Link href={`/u/${item.reportedUser.username}`} className="underline">
                     {item.reportedUser.displayName} (@{item.reportedUser.username})
                   </Link>

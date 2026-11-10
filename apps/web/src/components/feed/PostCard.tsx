@@ -71,9 +71,17 @@ export default function PostCard({
             user.profile.username.toLowerCase() === post.author.username.toLowerCase()))),
   );
 
+  /** Replies are for members: visitors are asked to sign up */
+  const openThread = () => requireAuth(() => onOpenThread?.(post));
+  const hiddenAuthor = Boolean(post.author?.isHidden);
+
   const openAuthorProfile = () => {
+    if (hiddenAuthor) {
+      openAuthModal('register');
+      return;
+    }
     if (post.isAnonymous || !post.author?.username) {
-      onOpenThread?.(post);
+      openThread();
       return;
     }
     router.push(`/u/${post.author.username}`);
@@ -83,7 +91,7 @@ export default function PostCard({
     if (!window.confirm('Are you sure you want to delete this post?')) return;
     try {
       await apiRequest(`/posts/${post.id}`, { method: 'DELETE' });
-      toast('Post deleted 🌸', 'success');
+      toast('Post deleted', 'success');
       setShowOptionsMenu(false);
       onDeletePost?.(post.id);
     } catch (err: any) {
@@ -186,7 +194,7 @@ export default function PostCard({
       const nextBookmarked = !hasBookmarked;
       setHasBookmarked(nextBookmarked);
       if (nextBookmarked) {
-        toast('Saved to your bookmarks 🌸', 'success');
+        toast('Saved to your bookmarks', 'success');
       } else {
         toast('Removed from bookmarks', 'info');
       }
@@ -228,7 +236,7 @@ export default function PostCard({
         options: updatedOptions,
       });
 
-      toast('Vote recorded 🌸', 'success');
+      toast('Vote recorded', 'success');
 
       try {
         const res = await apiRequest<{ poll: any }>(`/posts/${post.id}/poll/vote`, {
@@ -284,7 +292,9 @@ export default function PostCard({
                 post.isAnonymous ? '' : 'cursor-pointer hover:opacity-85 transition-opacity'
               }`}
             >
-              {post.isAnonymous ? (
+              {hiddenAuthor ? (
+                <div className="w-full h-full bg-gradient-to-br from-[#FCE4EF] to-[#EBE5DF] blur-[2px]" aria-hidden="true" />
+              ) : post.isAnonymous ? (
                 <div className="w-full h-full flex items-center justify-center bg-purple-100 text-purple-700 text-base font-bold">
                   🎭
                 </div>
@@ -307,7 +317,15 @@ export default function PostCard({
                   onClick={openAuthorProfile}
                   className="font-bold text-sm text-[#2C2623] hover:underline cursor-pointer"
                 >
-                  {post.isAnonymous ? 'Anonymous' : post.author.displayName}
+                  {hiddenAuthor ? (
+                    <span className="blur-[5px] select-none" aria-label="Hidden until you sign up">
+                      Ease Bloom Member
+                    </span>
+                  ) : post.isAnonymous ? (
+                    'Anonymous'
+                  ) : (
+                    post.author.displayName
+                  )}
                 </span>
                 {!post.isAnonymous && (post.author as any).isVerified && (
                   <span className="text-[#FE6CC5] text-xs" title="Verified Member">
@@ -316,7 +334,11 @@ export default function PostCard({
                 )}
               </div>
               <p className="text-xs text-stone-500">
-                {!post.isAnonymous && `@${post.author.username} · `}
+                {hiddenAuthor ? (
+                  <span className="blur-[4px] select-none mr-1" aria-hidden="true">@membername</span>
+                ) : (
+                  !post.isAnonymous && `@${post.author.username} · `
+                )}
                 {timeAgo(post.createdAt)}
               </p>
             </div>
@@ -369,7 +391,7 @@ export default function PostCard({
           <>
             {/* Post text */}
             <p
-              onClick={() => onOpenThread?.(post)}
+              onClick={openThread}
               className="mt-3 text-xs sm:text-sm text-[#2C2623] leading-relaxed whitespace-pre-line cursor-pointer"
             >
               {post.content}
@@ -415,7 +437,7 @@ export default function PostCard({
                 </div>
               ) : (
                 <div
-                  onClick={() => onOpenThread?.(post)}
+                  onClick={openThread}
                   className="mt-3 rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-80 cursor-pointer"
                 >
                   <img
@@ -532,7 +554,7 @@ export default function PostCard({
           {/* Comment */}
           <button
             type="button"
-            onClick={() => onOpenThread?.(post)}
+            onClick={openThread}
             className="flex items-center space-x-1.5 hover:text-[#5B103F] transition-colors"
           >
             <MessageCircle className="w-4 h-4" />

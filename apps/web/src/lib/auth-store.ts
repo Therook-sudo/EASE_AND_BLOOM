@@ -25,6 +25,8 @@ interface AuthState {
   user: AuthUser | null;
   token: string | null;
   isAuthenticated: boolean;
+  /** True once the saved sign-in has been checked (so screens don't flash the signed-out view) */
+  isReady: boolean;
   isAuthModalOpen: boolean;
   authModalTab: 'login' | 'register';
   isQuizModalOpen: boolean;
@@ -47,6 +49,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   token: null,
   isAuthenticated: false,
+  isReady: false,
   isAuthModalOpen: false,
   authModalTab: 'register',
   isQuizModalOpen: false,
@@ -102,6 +105,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   closeProfileModal: () => set({ isProfileModalOpen: false }),
 
   initialize: () => {
+    // Whatever happens below, we now know whether she's signed in
+    setTimeout(() => set({ isReady: true }), 0);
     if (typeof window !== 'undefined') {
       const token = localStorage.getItem('ease_bloom_token');
       const userJson = localStorage.getItem('ease_bloom_user');

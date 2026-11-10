@@ -280,7 +280,7 @@ export class UsersService {
       });
     }
 
-    return { message: "You're connected. You can message each other now 🌸", ...(await this.relationship(userId, requesterId)) };
+    return { message: "You're connected. You can message each other now", ...(await this.relationship(userId, requesterId)) };
   }
 
   /** Not now: the request quietly closes. She isn't told. */

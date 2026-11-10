@@ -8,6 +8,9 @@ import { FeedQueryDto } from './dto/feed-query.dto';
 import { SafetyService } from '../safety/safety.service';
 import { LinkSafetyService } from '../safety/link-safety.service';
 
+/** How many posts a signed-out visitor can see before being asked to sign up */
+export const GUEST_PREVIEW_LIMIT = 5;
+
 @Injectable()
 export class PostsService {
   constructor(
@@ -138,7 +141,10 @@ export class PostsService {
   }
 
   async getFeed(query: FeedQueryDto, currentUserId?: string) {
-    const limit = query.limit || 20;
+    // Signed-out visitors get a short preview, with no "load more"
+    const isGuest = !currentUserId;
+    if (isGuest && query.cursor) return { items: [], nextCursor: null, guestPreview: true };
+    const limit = isGuest ? Math.min(query.limit || 20, GUEST_PREVIEW_LIMIT) : query.limit || 20;
     const trending = query.sort === 'trending';
 
     const whereClause: any = {
@@ -233,6 +239,7 @@ export class PostsService {
 
     const items = resultPosts.map((p) => this.formatPostForClient(p, currentUserId));
 
+    if (isGuest) return { items, nextCursor: null, guestPreview: true };
     return {
       items,
       nextCursor,
@@ -292,6 +299,8 @@ export class PostsService {
    * state is the viewer's. A null viewer is a signed-out visitor.
    */
   async getUserPosts(userId: string, viewerId: string | null) {
+    // Profiles are for members only
+    if (!viewerId) return [];
     if (await this.safety.isBlockedEitherWay(viewerId, userId)) return [];
     const isSelf = Boolean(viewerId) && viewerId === userId;
     const posts = await this.prisma.post.findMany({
@@ -341,6 +350,7 @@ export class PostsService {
    * answers. Anonymous replies are only included for herself.
    */
   async getUserReplies(userId: string, viewerId: string | null) {
+    if (!viewerId) return [];
     if (await this.safety.isBlockedEitherWay(viewerId, userId)) return [];
     const isSelf = Boolean(viewerId) && viewerId === userId;
     const comments = await this.prisma.comment.findMany({
@@ -698,6 +708,8 @@ export class PostsService {
   }
 
   async getComments(postId: string, currentUserId?: string) {
+    // Replies are for members only
+    if (!currentUserId) return [];
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
     });
@@ -802,7 +814,17 @@ export class PostsService {
 
   private formatPostForClient(post: any, currentUserId?: string) {
     const isAnonymous = post.isAnonymous;
-    const author = isAnonymous
+    // Signed-out visitors never see who posted (the app blurs this placeholder)
+    const author = !currentUserId && !isAnonymous
+      ? {
+          displayName: 'Ease & Bloom member',
+          username: 'member',
+          avatarUrl: null,
+          isAnonymous: false,
+          isHidden: true,
+          quizVerified: true,
+        }
+      : isAnonymous
       ? {
           displayName: 'Anonymous Sister',
           username: 'anonymous',

@@ -25,7 +25,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       if (handled || !useAuthStore.getState().isAuthenticated) return;
       handled = true;
       useAuthStore.getState().logout();
-      toast('Please sign in again 🌸', 'info');
+      toast('Please sign in again', 'info');
       setTimeout(() => (handled = false), 3000);
     };
     window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);

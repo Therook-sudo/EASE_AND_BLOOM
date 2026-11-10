@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../auth/rate-limiter';
-import { LinkSafetyService, isProtectedDomain } from './link-safety.service';
+import { LinkSafetyService, isProtectedDomain, registrableDomain } from './link-safety.service';
 import { CreateReportDto } from './dto/safety.dto';
 
 const MODERATOR_ROLES = ['MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN'];
@@ -189,6 +189,11 @@ export class SafetyService {
       });
     }
 
+    // Members say it's a scam: the app bans the websites in it by itself
+    if (dto.reason === 'scam' && dto.targetType !== 'user') {
+      await this.autoBanScamWebsites(dto.targetType, dto.targetId, snapshot);
+    }
+
     // Several members reporting the same post or reply hides it until a moderator reviews it
     if (dto.targetType === 'post' || dto.targetType === 'comment') {
       const reporters = await this.prisma.report.findMany({
@@ -206,6 +211,46 @@ export class SafetyService {
     }
 
     return { message: 'Thank you. Our team will look at this. They won’t know you reported it.' };
+  }
+
+  /**
+   * When 2 different members report the same post, reply or message as a scam, every website
+   * linked in it is banned automatically (except big genuine sites), and other posts linking
+   * to those websites are hidden until a moderator looks.
+   */
+  private async autoBanScamWebsites(targetType: string, targetId: string, text: string) {
+    const scamReporters = await this.prisma.report.findMany({
+      where: { targetType, targetId, reason: 'scam', status: 'open', reporterId: { not: null } },
+      distinct: ['reporterId'],
+      select: { reporterId: true },
+    });
+    if (scamReporters.length < 2) return;
+
+    const sites = [...new Set(this.links.extractLinks(text).map((l) => registrableDomain(l.host.replace(/^@/, ''))))].filter(
+      (d) => d && !isProtectedDomain(d),
+    );
+    for (const domain of sites) {
+      await this.prisma.blockedDomain.upsert({
+        where: { domain },
+        update: {},
+        create: { domain, reason: 'Banned automatically: reported as a scam by members' },
+      });
+      // Other posts already linking there are hidden for review
+      await this.prisma.post.updateMany({
+        where: { status: 'published', content: { contains: domain, mode: 'insensitive' } },
+        data: { status: 'under_review' },
+      });
+      await this.prisma.report.create({
+        data: {
+          reporterId: null,
+          targetType: 'link',
+          targetId: domain,
+          reason: 'scam_link',
+          details: `Banned ${domain} automatically after members reported it as a scam. Posts linking to it are hidden until reviewed.`,
+        },
+      });
+    }
+    if (sites.length) this.links.clearBannedCache();
   }
 
   // ---------- Moderators ----------
@@ -271,6 +316,18 @@ export class SafetyService {
       }
       if (report.targetType === 'comment' && report.targetId) {
         await this.prisma.comment.updateMany({ where: { id: report.targetId, status: 'under_review' }, data: { status: 'visible' } });
+      }
+      // A website the app banned by itself turns out to be fine: lift the ban and bring posts back
+      if (report.targetType === 'link' && report.targetId) {
+        const ban = await this.prisma.blockedDomain.findUnique({ where: { domain: report.targetId } });
+        if (ban?.reason?.startsWith('Banned automatically')) {
+          await this.prisma.blockedDomain.delete({ where: { domain: report.targetId } });
+          await this.prisma.post.updateMany({
+            where: { status: 'under_review', content: { contains: report.targetId, mode: 'insensitive' } },
+            data: { status: 'published' },
+          });
+          this.links.clearBannedCache();
+        }
       }
       resolution = 'No rule broken';
     } else if (action === 'remove') {

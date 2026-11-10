@@ -72,6 +72,22 @@ const PROTECTED_DOMAINS = new Set([
   'gov.ng', 'who.int', 'nhs.uk', 'cdc.gov', 'nih.gov', 'wikipedia.org', 'easeandbloom.org',
 ]);
 
+/** Two-part endings, so "shop.com.ng" counts as one website */
+const TWO_PART_ENDINGS = new Set([
+  'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'com.ng', 'org.ng', 'gov.ng', 'edu.ng', 'net.ng', 'co.za', 'com.au',
+  'co.ke', 'com.gh', 'co.in', 'com.br',
+]);
+
+/** "news.shop.com.ng" -> "shop.com.ng" */
+export function registrableDomain(host: string) {
+  const labels = host.toLowerCase().replace(/^www\./, '').split('.');
+  const lastTwo = labels.slice(-2).join('.');
+  return TWO_PART_ENDINGS.has(lastTwo) ? labels.slice(-3).join('.') : lastTwo;
+}
+
+/** Websites younger than this are treated as unsafe (scam sites are usually days old) */
+const NEW_SITE_DAYS = 30;
+
 /** True for big genuine websites (and their subdomains) */
 export function isProtectedDomain(domain: string) {
   const d = domain.toLowerCase();
@@ -185,6 +201,16 @@ export class LinkSafetyService {
       }
     }
 
+    // Brand-new websites (looked up in the public domain registry, no key needed)
+    for (const link of links) {
+      const site = registrableDomain(link.host.replace(/^@/, ''));
+      if (isProtectedDomain(site)) continue;
+      const days = await this.domainAgeDays(site);
+      if (days !== null && days < NEW_SITE_DAYS) {
+        return { ...link, host: site, reason: `brand-new website (registered ${days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'} ago`})` };
+      }
+    }
+
     // Google's list of known dangerous sites (optional)
     const google = await this.checkGoogleSafeBrowsing(links.map((l) => l.url));
     if (google) {
@@ -221,6 +247,42 @@ export class LinkSafetyService {
     throw new BadRequestException(
       `${FRIENDLY_REASON[verdict.reason] || FRIENDLY_REASON.default} If you think we got this wrong, email hello@easeandbloom.org.`,
     );
+  }
+
+  /** Registration ages we've already looked up (a day is plenty) */
+  private readonly ageCache = new Map<string, { at: number; days: number | null }>();
+
+  /**
+   * How many days ago a website was registered, from the public RDAP registry.
+   * null when unknown (some country endings don't publish it) or the lookup is slow: never blocks on errors.
+   */
+  async domainAgeDays(domain: string): Promise<number | null> {
+    const cached = this.ageCache.get(domain);
+    if (cached && Date.now() - cached.at < 24 * 60 * 60 * 1000) return cached.days;
+    let days: number | null = null;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
+        signal: controller.signal,
+        headers: { Accept: 'application/rdap+json' },
+        redirect: 'follow',
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data: any = await res.json();
+        const registered = (data?.events || []).find((e: any) => e?.eventAction === 'registration')?.eventDate;
+        if (registered) {
+          const ms = Date.now() - new Date(registered).getTime();
+          if (Number.isFinite(ms) && ms >= 0) days = Math.floor(ms / (24 * 60 * 60 * 1000));
+        }
+      }
+    } catch {
+      days = null;
+    }
+    this.ageCache.set(domain, { at: Date.now(), days });
+    if (this.ageCache.size > 5000) this.ageCache.clear();
+    return days;
   }
 
   private cachedBanned: { at: number; domains: Set<string> } | null = null;

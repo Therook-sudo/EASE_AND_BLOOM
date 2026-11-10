@@ -42,7 +42,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
         <div className="px-5 py-4 border-b border-stone-200/80 dark:border-stone-800 flex items-center justify-between bg-white/60 dark:bg-stone-900/50">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-full bg-rose-50 text-[#FE6CC5] flex items-center justify-center font-bold text-sm shadow-sm">
-              🌸
+              ✨
             </div>
             <div>
               <h2 className="font-serif font-bold text-[#5B103F] dark:text-stone-100 text-base leading-tight">
@@ -71,7 +71,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
           ) : notes.length === 0 ? (
             <div className="py-12 text-center space-y-3">
               <div className="w-12 h-12 mx-auto rounded-full bg-bloom-blush dark:bg-stone-800 flex items-center justify-center text-xl">
-                🌸
+                ✨
               </div>
               <h3 className="font-semibold text-stone-800 dark:text-stone-200 text-sm">
                 Queue is peaceful and clear!
