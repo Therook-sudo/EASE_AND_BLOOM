@@ -300,6 +300,78 @@ export class UsersService {
     }));
   }
 
+  /**
+   * Sisters the user doesn't follow yet, best matches first:
+   * 1. sisters who already follow her (one tap makes it mutual),
+   * 2. sisters followed by people she follows,
+   * 3. other recently joined sisters.
+   * Skips suspended accounts and closed inboxes.
+   */
+  async getConnectionSuggestions(userId: string, limit = 6) {
+    const take = Math.min(Math.max(limit, 1), 20);
+
+    const [following, followers] = await Promise.all([
+      this.prisma.follow.findMany({ where: { followerId: userId }, select: { followingId: true } }),
+      this.prisma.follow.findMany({ where: { followingId: userId }, select: { followerId: true } }),
+    ]);
+    const followingIds = following.map((f) => f.followingId);
+    const excluded = new Set([userId, ...followingIds]);
+    const followsMe = new Set(followers.map((f) => f.followerId));
+
+    // Friends-of-friends: who do the sisters I follow follow?
+    const secondDegree = followingIds.length
+      ? await this.prisma.follow.findMany({
+          where: { followerId: { in: followingIds }, followingId: { notIn: [...excluded] } },
+          select: { followingId: true, follower: { select: { profile: { select: { displayName: true } } } } },
+        })
+      : [];
+    const sharedCount = new Map<string, number>();
+    const sharedName = new Map<string, string>();
+    for (const f of secondDegree) {
+      sharedCount.set(f.followingId, (sharedCount.get(f.followingId) || 0) + 1);
+      if (!sharedName.has(f.followingId) && f.follower.profile?.displayName) {
+        sharedName.set(f.followingId, f.follower.profile.displayName);
+      }
+    }
+
+    const candidates = await this.prisma.user.findMany({
+      where: {
+        id: { notIn: [...excluded] },
+        isSuspended: false,
+        profile: { is: { dmPrivacy: { not: 'CLOSED' } } },
+      },
+      include: { profile: true },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+
+    const scored = candidates.map((u) => {
+      const shared = sharedCount.get(u.id) || 0;
+      const followsYou = followsMe.has(u.id);
+      const isNew = Date.now() - u.createdAt.getTime() < 30 * 24 * 60 * 60 * 1000;
+      let reason = isNew ? 'New to the sanctuary' : 'Suggested for you';
+      if (followsYou) reason = 'Follows you';
+      else if (shared > 1) reason = `Followed by ${sharedName.get(u.id)} and ${shared - 1} other${shared > 2 ? 's' : ''}`;
+      else if (shared === 1) reason = `Followed by ${sharedName.get(u.id)}`;
+      return {
+        userId: u.id,
+        username: u.profile?.username || 'sister',
+        displayName: u.profile?.displayName || 'Sister',
+        avatarUrl: u.profile?.avatarUrl || null,
+        bio: u.profile?.bio || '',
+        followsYou,
+        reason,
+        score: (followsYou ? 1000 : 0) + shared * 10,
+      };
+    });
+
+    // Stable sort keeps "newest first" among equal scores
+    return scored
+      .sort((a, b) => b.score - a.score)
+      .slice(0, take)
+      .map(({ score, ...rest }) => rest);
+  }
+
   async checkUsernameAvailable(username: string) {
     const cleanUsername = username.toLowerCase().trim();
     const existing = await this.prisma.profile.findUnique({

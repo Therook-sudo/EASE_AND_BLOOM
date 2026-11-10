@@ -27,6 +27,7 @@ import { toast } from '../../components/ui/Toast';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { uploadMediaAsset } from '../../lib/upload';
 import { EmojiPicker } from '../../components/ui/EmojiPicker';
+import { SuggestedSisters } from '../../components/dms/SuggestedSisters';
 import { realtimeDm } from '../../lib/socket';
 import {
   pickAudioMimeType,
@@ -652,7 +653,7 @@ function MessagesContent() {
                   <>
                     <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
                     <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">
-                      Start a gentle conversation with sisters in the community.
+                      Connect with a sister to start a conversation. Follow each other and your chat opens up.
                     </p>
                     <button
                       type="button"
@@ -1025,7 +1026,7 @@ function MessagesContent() {
             <div className="flex items-center justify-between pb-2 border-b border-[#F0ECE7]">
               <div>
                 <h3 className="font-bold text-sm text-[#2C2623]">New conversation</h3>
-                <p className="text-[10px] text-stone-400">Message a mutual sister</p>
+                <p className="text-[10px] text-stone-400">Connect with a sister to start a conversation</p>
               </div>
               <button
                 type="button"
@@ -1036,19 +1037,23 @@ function MessagesContent() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2">
+            <div className="flex-1 overflow-y-auto space-y-4">
               {mutualSisters.length === 0 ? (
-                <div className="py-8 text-center space-y-2">
+                <div className="pt-2 text-center space-y-2">
                   <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
                     🌸
                   </div>
                   <p className="text-xs font-bold text-[#2C2623]">No mutual sisters yet</p>
-                  <p className="text-[11px] text-stone-500 max-w-[220px] mx-auto leading-relaxed">
-                    To keep conversations safe, you can direct message sisters who follow you back.
+                  <p className="text-[11px] text-stone-500 max-w-[240px] mx-auto leading-relaxed">
+                    To keep things safe, you can message sisters once you follow each other. Say hello by following someone below.
                   </p>
                 </div>
               ) : (
-                mutualSisters.map((sis) => (
+                <div className="space-y-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-stone-400 px-1">
+                  Your mutual sisters
+                </p>
+                {mutualSisters.map((sis) => (
                   <button
                     key={sis.userId}
                     type="button"
@@ -1067,8 +1072,10 @@ function MessagesContent() {
                       <p className="text-[10px] text-stone-400 truncate">@{sis.username}</p>
                     </div>
                   </button>
-                ))
+                ))}
+                </div>
               )}
+              <SuggestedSisters onBecameMutual={loadMutualSisters} />
             </div>
           </div>
         </div>

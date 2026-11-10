@@ -20,6 +20,7 @@ import {
 import { BrandLogo } from '../brand/BrandLogo';
 import { toast } from '../ui/Toast';
 import { EmojiPicker } from '../ui/EmojiPicker';
+import { SuggestedSisters } from './SuggestedSisters';
 
 interface DirectMessagesModalProps {
   isOpen: boolean;
@@ -223,7 +224,7 @@ export function DirectMessagesModal({
                       </div>
                       <p className="font-serif text-sm font-bold text-[#2C2623]">No messages yet</p>
                       <p className="text-xs text-stone-500 max-w-xs mx-auto">
-                        Your gentle one-on-one conversations with sisters will appear here.
+                        Connect with a sister to start a conversation. Follow each other and your chat opens up.
                       </p>
                       <button
                         type="button"
@@ -442,7 +443,7 @@ export function DirectMessagesModal({
             <div className="flex items-center justify-between pb-2 border-b border-[#F0ECE7]">
               <div>
                 <h3 className="font-bold text-sm text-[#2C2623]">New message</h3>
-                <p className="text-[10px] text-stone-400">Select a sister to chat with</p>
+                <p className="text-[10px] text-stone-400">Connect with a sister to start a conversation</p>
               </div>
               <button
                 type="button"
@@ -468,10 +469,10 @@ export function DirectMessagesModal({
             {/* Mutual sisters list */}
             <div className="flex-1 overflow-y-auto space-y-2">
               {mutualSisters.length === 0 ? (
-                <div className="py-8 text-center space-y-2">
+                <div className="py-4 text-center space-y-2">
                   <p className="text-xs font-bold text-[#2C2623]">No mutual sisters yet</p>
                   <p className="text-[11px] text-stone-400 max-w-xs mx-auto">
-                    Follow other sisters and have them follow back to unlock safe 1-on-1 direct messaging.
+                    To keep things safe, you can message sisters once you follow each other. Say hello by following someone below.
                   </p>
                 </div>
               ) : (
@@ -520,6 +521,9 @@ export function DirectMessagesModal({
                     </div>
                   ))
               )}
+              <div className="pt-2">
+                <SuggestedSisters onBecameMutual={fetchMutualSisters} />
+              </div>
             </div>
           </div>
         )}
