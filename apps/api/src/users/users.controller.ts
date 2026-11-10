@@ -48,22 +48,6 @@ export class UsersController {
     return this.usersService.getFollowStatus(user.id, id);
   }
 
-  @Get(':id/followers')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: "List a member's followers (IG/X-style)" })
-  async getFollowers(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.usersService.getFollowers(id, user.id);
-  }
-
-  @Get(':id/following')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: "List who a member follows (IG/X-style)" })
-  async getFollowing(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.usersService.getFollowing(id, user.id);
-  }
-
   @Get('connections/mutuals')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

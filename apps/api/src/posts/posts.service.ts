@@ -275,11 +275,18 @@ export class PostsService {
     return posts.map((p) => this.formatPostForClient(p, userId));
   }
 
-  async getUserPosts(userId: string) {
+  /**
+   * Posts for a member's profile. `viewerId` is who is looking: anonymous posts
+   * are only included when she is looking at her own profile, and like/vote
+   * state is the viewer's. A null viewer is a signed-out visitor.
+   */
+  async getUserPosts(userId: string, viewerId: string | null) {
+    const isSelf = Boolean(viewerId) && viewerId === userId;
     const posts = await this.prisma.post.findMany({
       where: {
         authorId: userId,
         status: 'published',
+        ...(isSelf ? {} : { isAnonymous: false }),
       },
       orderBy: { createdAt: 'desc' },
       include: {
@@ -300,7 +307,7 @@ export class PostsService {
               orderBy: { orderIndex: 'asc' },
             },
             votes: {
-              where: { userId },
+              where: { userId: viewerId ?? '' },
             },
           },
         },
@@ -309,12 +316,54 @@ export class PostsService {
           include: { ratings: true },
         },
         reactions: {
-          where: { userId },
+          where: { userId: viewerId ?? '' },
         },
       },
     });
 
-    return posts.map((p) => this.formatPostForClient(p, userId));
+    return posts.map((p) => this.formatPostForClient(p, viewerId ?? undefined));
+  }
+
+  /**
+   * A member's replies for her profile, newest first, each with the post it
+   * answers. Anonymous replies are only included for herself.
+   */
+  async getUserReplies(userId: string, viewerId: string | null) {
+    const isSelf = Boolean(viewerId) && viewerId === userId;
+    const comments = await this.prisma.comment.findMany({
+      where: {
+        authorId: userId,
+        status: 'visible',
+        post: { status: 'published' },
+        ...(isSelf ? {} : { isAnonymous: false }),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        author: { select: { id: true, quizVerified: true, profile: true } },
+        post: {
+          select: {
+            id: true,
+            content: true,
+            isAnonymous: true,
+            author: { select: { profile: { select: { displayName: true, username: true } } } },
+          },
+        },
+      },
+    });
+
+    return comments.map((c) => ({
+      ...this.formatComment(c, viewerId ?? undefined),
+      replyingTo: {
+        postId: c.post.id,
+        // Never reveal who wrote an anonymous post
+        displayName: c.post.isAnonymous
+          ? 'Anonymous Sister'
+          : c.post.author?.profile?.displayName || 'Sister',
+        username: c.post.isAnonymous ? null : c.post.author?.profile?.username || null,
+        excerpt: c.post.content.length > 140 ? `${c.post.content.slice(0, 140)}…` : c.post.content,
+      },
+    }));
   }
 
   async getPostById(postId: string, currentUserId?: string) {

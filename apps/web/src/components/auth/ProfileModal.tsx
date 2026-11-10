@@ -45,8 +45,6 @@ export default function ProfileModal() {
     posts: number;
     likesGiven: number;
     likesReceived: number;
-    followers?: number;
-    following?: number;
   } | null>(null);
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -266,17 +264,6 @@ export default function ProfileModal() {
                     🌷 Member since {memberSince}
                   </p>
 
-                  {/* Follower counts row, X-style */}
-                  <div className="flex items-center space-x-4 pt-2 text-xs">
-                    <span className="text-stone-600">
-                      <strong className="font-bold text-[#2C2623]">{stats?.following ?? 0}</strong>{' '}
-                      Following
-                    </span>
-                    <span className="text-stone-600">
-                      <strong className="font-bold text-[#2C2623]">{stats?.followers ?? 0}</strong>{' '}
-                      Followers
-                    </span>
-                  </div>
                 </div>
 
                 <div className="p-5 space-y-5">
