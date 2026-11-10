@@ -157,8 +157,8 @@ export class PostsService {
 
     if (query.communityId) {
       whereClause.communityId = query.communityId;
-      // Community feeds show all time (not the trending window) unless asked
-      if (!trending) whereClause.createdAt = undefined;
+      // Community feeds cover all time: "Popular" is the most-loved posts ever shared there
+      whereClause.createdAt = undefined;
     }
 
     const posts = await this.prisma.post.findMany({

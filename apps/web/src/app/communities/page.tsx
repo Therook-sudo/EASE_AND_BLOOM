@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, Check, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { CommunitySummary } from '../../lib/types';
@@ -18,6 +19,7 @@ type Tab = 'all' | 'mine';
  * Members join, leave or hide them here; nobody creates their own.
  */
 export default function CommunitiesPage() {
+  const router = useRouter();
   const { isAuthenticated, openAuthModal } = useAuthStore();
   const [activeTab, setActiveTab] = useState<Tab>('all');
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
@@ -62,7 +64,8 @@ export default function CommunitiesPage() {
     setJoined(community.slug, true);
     try {
       await apiRequest(`/communities/${community.slug}/join`, { method: 'POST' });
-      showNotice(`Welcome to ${community.name}!`);
+      // Straight into the community, where the welcome shows
+      router.push(`/communities/${community.slug}?welcome=1`);
     } catch (err: any) {
       setJoined(community.slug, false);
       toast(err.message || 'Could not join right now.', 'error');
@@ -178,21 +181,24 @@ export default function CommunitiesPage() {
                       fading ? 'opacity-0 -translate-x-2' : 'opacity-100'
                     }`}
                   >
-                    {/* Round picture on a soft circle in the community's colour */}
-                    <div
-                      className="w-14 h-14 rounded-full flex items-center justify-center text-2xl shrink-0"
-                      style={{ backgroundColor: c.bannerColor || '#FCE4EF' }}
-                      aria-hidden="true"
-                    >
-                      {c.iconEmoji || '🌸'}
-                    </div>
+                    {/* Tapping the picture or name opens the community */}
+                    <Link href={`/communities/${c.slug}`} className="flex flex-1 min-w-0 items-center gap-4">
+                      {/* Round picture on a soft circle in the community's colour */}
+                      <div
+                        className="w-14 h-14 rounded-full flex items-center justify-center text-2xl shrink-0"
+                        style={{ backgroundColor: c.bannerColor || '#FCE4EF' }}
+                        aria-hidden="true"
+                      >
+                        {c.iconEmoji || '🌸'}
+                      </div>
 
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold text-[#2C2623] leading-snug">{c.name}</p>
-                      {c.description && (
-                        <p className="text-xs text-stone-400 leading-snug pt-0.5">{c.description}</p>
-                      )}
-                    </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-[#2C2623] leading-snug">{c.name}</p>
+                        {c.description && (
+                          <p className="text-xs text-stone-400 leading-snug pt-0.5">{c.description}</p>
+                        )}
+                      </div>
+                    </Link>
 
                     <div className="flex items-center gap-2 shrink-0">
                       {c.isJoined ? (
