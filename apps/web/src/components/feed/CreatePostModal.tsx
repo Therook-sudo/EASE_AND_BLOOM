@@ -13,7 +13,8 @@ import {
   Trash2,
   Plus,
   Check,
-  Upload
+  Upload,
+  BookOpen
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
@@ -38,11 +39,13 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const [attachedBook, setAttachedBook] = useState<File | null>(null);
   const [showPollBuilder, setShowPollBuilder] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
-  // File upload input ref
+  // File upload input refs
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bookInputRef = useRef<HTMLInputElement>(null);
 
   // Audio voice note state
   const [isRecording, setIsRecording] = useState(false);
@@ -121,6 +124,23 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
       setError(null);
     };
     reader.readAsDataURL(file);
+  };
+
+  // Book club: attach a PDF or EPUB (max 25 MB) to a post
+  const handleBookSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    if (!['pdf', 'epub', 'mobi', 'azw3'].includes(ext || '')) {
+      setError('Please choose a PDF or EPUB book.');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setError('That book is larger than 25 MB. Please choose a smaller file.');
+      return;
+    }
+    setAttachedBook(file);
+    setError(null);
   };
 
   // Voice Note Handlers
@@ -203,7 +223,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim() && !pollQuestion.trim() && !audioUrl && !attachedImage) return;
+    if (!content.trim() && !pollQuestion.trim() && !audioUrl && !attachedImage && !attachedBook) return;
 
     setSubmitting(true);
     setError(null);
@@ -218,6 +238,11 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
         mediaUrls.push(attachedImage);
       }
 
+      if (attachedBook) {
+        const uploadedBook = await uploadMediaAsset(attachedBook, 'books', attachedBook.name);
+        mediaUrls.push(uploadedBook);
+      }
+
       if (recordedBlob) {
         const uploadedAudio = await uploadMediaAsset(
           recordedBlob,
@@ -230,7 +255,13 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
       }
 
       const payload: any = {
-        content: content.trim() || (audioUrl ? '🎙️ Voice note' : pollQuestion.trim()),
+        content:
+          content.trim() ||
+          (attachedBook
+            ? `📚 ${attachedBook.name.replace(/\.[^.]+$/, '')}`
+            : audioUrl
+              ? '🎙️ Voice note'
+              : pollQuestion.trim()),
         isAnonymous,
         // Hashtags now live inside the text itself (#YourHashtag) and are read
         // from the content by the API — no forced default tag here.
@@ -267,6 +298,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
       setContentWarning('');
       setAttachedImage(null);
       setAttachedFile(null);
+      setAttachedBook(null);
       setAudioUrl(null);
       setRecordedBlob(null);
       setShowPollBuilder(false);
@@ -299,7 +331,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={submitting || (!content.trim() && !pollQuestion.trim() && !audioUrl && !attachedImage)}
+            disabled={submitting || (!content.trim() && !pollQuestion.trim() && !audioUrl && !attachedImage && !attachedBook)}
             className="px-4 py-1.5 bg-[#FE6CC5] hover:bg-[#E02885] text-white font-bold text-xs rounded-full shadow-sm transition-all disabled:opacity-50"
           >
             {submitting ? 'Posting...' : 'Post'}
@@ -388,6 +420,31 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
           </div>
         )}
 
+        {/* Attached book (book club) */}
+        {attachedBook && (
+          <div className="my-2 p-2 bg-[#FAF7F5] rounded-2xl border border-[#EBE5DF] flex items-center justify-between">
+            <div className="flex items-center space-x-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#5B103F] text-white flex items-center justify-center shrink-0">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div className="text-left min-w-0">
+                <p className="text-xs font-semibold text-[#2C2623] truncate">{attachedBook.name}</p>
+                <p className="text-[10px] text-stone-400">
+                  Book attached · {(attachedBook.size / (1024 * 1024)).toFixed(1)} MB
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAttachedBook(null)}
+              className="p-1 text-stone-400 hover:text-rose-600 rounded-full shrink-0"
+              aria-label="Remove book"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* Active voice note recording / preview */}
         {isRecording && (
           <div className="my-2 p-3 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between animate-pulse">
@@ -452,6 +509,15 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
           className="hidden"
         />
 
+        {/* Hidden File Input for Book Upload (book club) */}
+        <input
+          ref={bookInputRef}
+          type="file"
+          accept=".pdf,.epub,.mobi,.azw3,application/pdf,application/epub+zip"
+          onChange={handleBookSelect}
+          className="hidden"
+        />
+
         {/* Toolbar Icons */}
         <div className="flex items-center space-x-4 py-2 border-y border-[#F0ECE7] text-stone-500">
           <button
@@ -469,6 +535,14 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
             title="Add poll"
           >
             <BarChart2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => bookInputRef.current?.click()}
+            className={`p-1 transition-colors ${attachedBook ? 'text-[#FE6CC5]' : 'hover:text-[#FE6CC5]'}`}
+            title="Attach a book (PDF or EPUB)"
+          >
+            <BookOpen className="w-4 h-4" />
           </button>
           <button
             type="button"

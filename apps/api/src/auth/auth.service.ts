@@ -59,7 +59,7 @@ export class AuthService {
   }
 
   private appUrl() {
-    return (this.configService.get<string>('APP_URL') || 'https://easeandbloom.org').replace(/\/+$/, '');
+    return (this.configService.get<string>('APP_URL') || 'https://app.easeandbloom.org').replace(/\/+$/, '');
   }
 
   private readonly quizQuestions: QuizQuestion[] = [

@@ -67,7 +67,7 @@ async function compressImageIfNeeded(fileOrBlob: File | Blob, maxDimension = 128
  */
 export async function uploadMediaAsset(
   fileOrBlob: File | Blob,
-  folder: 'posts' | 'audio' | 'avatars' = 'posts',
+  folder: 'posts' | 'audio' | 'avatars' | 'books' = 'posts',
   filename?: string
 ): Promise<string> {
   const processedBlob = folder !== 'audio' && fileOrBlob.type.startsWith('image/')
@@ -78,7 +78,14 @@ export async function uploadMediaAsset(
     filename ||
     (fileOrBlob instanceof File ? fileOrBlob.name : `recording-${Date.now()}.webm`);
   const contentType =
-    processedBlob.type || (folder === 'audio' ? 'audio/webm' : 'image/jpeg');
+    processedBlob.type ||
+    (folder === 'audio'
+      ? 'audio/webm'
+      : folder === 'books'
+        ? name.toLowerCase().endsWith('.pdf')
+          ? 'application/pdf'
+          : 'application/epub+zip'
+        : 'image/jpeg');
 
   try {
     // 1. Request presigned upload URL from backend
@@ -108,6 +115,11 @@ export async function uploadMediaAsset(
     }
   } catch (err) {
     console.warn('R2 upload skipped or unavailable, using fallback:', err);
+  }
+
+  // Books are far too large to inline as a data URL; ask her to retry instead.
+  if (folder === 'books') {
+    throw new Error('Book uploads are temporarily unavailable. Please try again in a moment.');
   }
 
   // Graceful fallback: return base64 Data URL

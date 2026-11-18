@@ -16,6 +16,7 @@ export const showWelcomeInstall = () => {
 };
 
 type Platform = 'ios' | 'android' | 'other';
+type Browser = 'safari' | 'chrome' | 'firefox' | 'edge' | 'samsung' | 'other';
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -44,6 +45,17 @@ function inAppBrowser() {
   return /FBAN|FBAV|Instagram|TikTok|Line\/|Snapchat|Twitter/i.test(navigator.userAgent);
 }
 
+/** The steps differ a little between Safari, Chrome, Firefox and Samsung Internet. */
+function detectBrowser(): Browser {
+  const ua = navigator.userAgent;
+  if (/SamsungBrowser/i.test(ua)) return 'samsung';
+  if (/EdgiOS|Edg\//i.test(ua)) return 'edge';
+  if (/CriOS|Chrome|Chromium/i.test(ua)) return 'chrome';
+  if (/FxiOS|Firefox/i.test(ua)) return 'firefox';
+  if (/Safari/i.test(ua)) return 'safari';
+  return 'other';
+}
+
 /**
  * The "Add to your home screen" sheet. It opens in two places:
  *  - right after sign-up (welcome version, phones only), and
@@ -53,6 +65,7 @@ function inAppBrowser() {
  */
 export function InstallAppPrompt() {
   const [platform, setPlatform] = useState<Platform>('other');
+  const [browser, setBrowser] = useState<Browser>('other');
   const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
   const [open, setOpen] = useState(false);
   const [welcome, setWelcome] = useState(false);
@@ -63,6 +76,7 @@ export function InstallAppPrompt() {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
     setPlatform(detectPlatform());
+    setBrowser(detectBrowser());
 
     // Keep Android's install box for when she taps Add (don't show Chrome's own mini-bar)
     const onPrompt = (e: Event) => {
@@ -131,7 +145,7 @@ export function InstallAppPrompt() {
           </button>
         </div>
 
-        {deferred ? null : <InstallSteps platform={platform} />}
+        {deferred ? null : <InstallSteps platform={platform} browser={browser} />}
 
         <div className="space-y-2">
           {deferred ? (
@@ -186,56 +200,183 @@ const Pill = ({ children }: { children: React.ReactNode }) => (
   </span>
 );
 
-function InstallSteps({ platform }: { platform: Platform }) {
+function InstallSteps({ platform, browser }: { platform: Platform; browser: Browser }) {
+  // Every step list ends with this quiet reassurance.
+  const footer = (
+    <p className="pt-1 text-[11px] leading-relaxed text-stone-400">
+      Once it&apos;s added, Ease &amp; Bloom opens full-screen from your home screen like any other app.
+      Can&apos;t see the option? Make sure you&apos;re on <b>easeandbloom.org</b> in a normal browser (not
+      inside Instagram, Facebook or TikTok).
+    </p>
+  );
+
   if (typeof navigator !== 'undefined' && inAppBrowser()) {
     return (
-      <ol className="space-y-3">
-        <Step n={1}>
-          Tap the <Pill>•••</Pill> menu and choose <b>Open in browser</b> (Safari or Chrome).
-        </Step>
-        <Step n={2}>Then follow the steps there to add Ease & Bloom to your home screen.</Step>
-      </ol>
+      <div className="space-y-3">
+        <ol className="space-y-3">
+          <Step n={1}>
+            Tap the <Pill>•••</Pill> menu at the top or bottom of this screen.
+          </Step>
+          <Step n={2}>
+            Choose <b>Open in browser</b> (Safari or Chrome).
+          </Step>
+          <Step n={3}>
+            Once the page opens in your browser, tap the Share or menu button and choose{' '}
+            <b>Add to Home Screen</b>.
+          </Step>
+        </ol>
+        {footer}
+      </div>
     );
   }
+
+  if (platform === 'ios' && browser === 'chrome') {
+    return (
+      <div className="space-y-3">
+        <ol className="space-y-3">
+          <Step n={1}>
+            In Chrome, tap the <b>Share</b> button <Pill><Share className="w-3.5 h-3.5" /></Pill> in the
+            address bar at the top.
+          </Step>
+          <Step n={2}>
+            Scroll down and tap <Pill><Plus className="w-3.5 h-3.5" /> Add to Home Screen</Pill>.
+          </Step>
+          <Step n={3}>
+            Give it a name (or keep <b>Ease &amp; Bloom</b>) and tap <b>Add</b>.
+          </Step>
+        </ol>
+        <p className="rounded-2xl bg-[#FFF9FC] border border-[#FCE7F3] px-3 py-2 text-[11px] leading-relaxed text-[#5B103F]">
+          Tip: on iPhone, Safari gives the smoothest app experience. If Chrome doesn&apos;t show the
+          option, open <b>easeandbloom.org</b> in Safari and repeat these steps.
+        </p>
+        {footer}
+      </div>
+    );
+  }
+
+  if (platform === 'ios' && browser === 'firefox') {
+    return (
+      <div className="space-y-3">
+        <ol className="space-y-3">
+          <Step n={1}>
+            Tap the <b>menu</b> <Pill>•••</Pill> at the bottom right, then <b>Share</b>.
+          </Step>
+          <Step n={2}>
+            Tap <Pill><Plus className="w-3.5 h-3.5" /> Add to Home Screen</Pill>.
+          </Step>
+          <Step n={3}>
+            Tap <b>Add</b>. Ease &amp; Bloom will appear on your home screen.
+          </Step>
+        </ol>
+        <p className="rounded-2xl bg-[#FFF9FC] border border-[#FCE7F3] px-3 py-2 text-[11px] leading-relaxed text-[#5B103F]">
+          Tip: on iPhone, Safari gives the smoothest app experience. If this option isn&apos;t shown,
+          open <b>easeandbloom.org</b> in Safari and use Share → Add to Home Screen.
+        </p>
+        {footer}
+      </div>
+    );
+  }
+
   if (platform === 'ios') {
     return (
-      <ol className="space-y-3">
-        <Step n={1}>
-          Tap the Share button <Pill><Share className="w-3.5 h-3.5" /></Pill> at the bottom of Safari (top right on iPad).
-        </Step>
-        <Step n={2}>
-          Scroll down and tap <Pill><Plus className="w-3.5 h-3.5" /> Add to Home Screen</Pill>.
-        </Step>
-        <Step n={3}>
-          Tap <b>Add</b>. Ease & Bloom will appear on your home screen.
-        </Step>
-      </ol>
+      <div className="space-y-3">
+        <ol className="space-y-3">
+          <Step n={1}>
+            Tap the <b>Share</b> button <Pill><Share className="w-3.5 h-3.5" /></Pill> at the bottom
+            of the screen (top right on iPad).
+          </Step>
+          <Step n={2}>
+            Scroll down the share menu and tap{' '}
+            <Pill><Plus className="w-3.5 h-3.5" /> Add to Home Screen</Pill>.
+          </Step>
+          <Step n={3}>
+            Tap <b>Add</b> in the top right. Ease &amp; Bloom will appear on your home screen.
+          </Step>
+        </ol>
+        {footer}
+      </div>
     );
   }
+
+  if (platform === 'android' && browser === 'samsung') {
+    return (
+      <div className="space-y-3">
+        <ol className="space-y-3">
+          <Step n={1}>
+            Tap the <b>menu</b> <Pill>≡</Pill> at the bottom right of Samsung Internet.
+          </Step>
+          <Step n={2}>
+            Tap <b>Add page to</b>, then <b>Home screen</b>.
+          </Step>
+          <Step n={3}>
+            Tap <b>Add</b>. Ease &amp; Bloom will appear on your home screen.
+          </Step>
+        </ol>
+        {footer}
+      </div>
+    );
+  }
+
+  if (platform === 'android' && browser === 'firefox') {
+    return (
+      <div className="space-y-3">
+        <ol className="space-y-3">
+          <Step n={1}>
+            Tap the <b>menu</b> <Pill><MoreVertical className="w-3.5 h-3.5" /></Pill> at the top right.
+          </Step>
+          <Step n={2}>
+            Tap <Pill>Add to Home screen</Pill>.
+          </Step>
+          <Step n={3}>
+            Tap <b>Add</b>. Ease &amp; Bloom will appear on your home screen.
+          </Step>
+        </ol>
+        {footer}
+      </div>
+    );
+  }
+
   if (platform === 'android') {
     return (
-      <ol className="space-y-3">
-        <Step n={1}>
-          Tap the menu <Pill><MoreVertical className="w-3.5 h-3.5" /></Pill> at the top right of your browser.
-        </Step>
-        <Step n={2}>
-          Tap <Pill>Add to Home screen</Pill> or <Pill>Install app</Pill>.
-        </Step>
-        <Step n={3}>
-          Tap <b>Add</b> or <b>Install</b>. Ease & Bloom will appear on your home screen.
-        </Step>
-      </ol>
+      <div className="space-y-3">
+        <ol className="space-y-3">
+          <Step n={1}>
+            Tap the <b>menu</b> <Pill><MoreVertical className="w-3.5 h-3.5" /></Pill> at the top right
+            of Chrome.
+          </Step>
+          <Step n={2}>
+            Tap <Pill>Install app</Pill> (on some phones it says{' '}
+            <Pill>Add to Home screen</Pill>).
+          </Step>
+          <Step n={3}>
+            Tap <b>Install</b> or <b>Add</b>. Ease &amp; Bloom will appear on your home screen.
+          </Step>
+        </ol>
+        {footer}
+      </div>
     );
   }
+
   return (
-    <ol className="space-y-3">
-      <Step n={1}>Open easeandbloom.org on your phone.</Step>
-      <Step n={2}>
-        On iPhone: tap Share <Pill><Share className="w-3.5 h-3.5" /></Pill> then <b>Add to Home Screen</b>.
-      </Step>
-      <Step n={3}>
-        On Android: tap the menu <Pill><MoreVertical className="w-3.5 h-3.5" /></Pill> then <b>Add to Home screen</b>.
-      </Step>
-    </ol>
+    <div className="space-y-3">
+      <ol className="space-y-3">
+        <Step n={1}>
+          Open <b>easeandbloom.org</b> on your phone (iPhone or Android).
+        </Step>
+        <Step n={2}>
+          <b>iPhone:</b> tap Share <Pill><Share className="w-3.5 h-3.5" /></Pill> then{' '}
+          <b>Add to Home Screen</b>.
+        </Step>
+        <Step n={3}>
+          <b>Android:</b> tap the menu <Pill><MoreVertical className="w-3.5 h-3.5" /></Pill> then{' '}
+          <b>Install app</b> or <b>Add to Home screen</b>.
+        </Step>
+        <Step n={4}>
+          Tap <b>Add</b> to finish. On a computer, look for the install icon in your browser&apos;s
+          address bar, or simply bookmark the page.
+        </Step>
+      </ol>
+      {footer}
+    </div>
   );
 }

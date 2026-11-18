@@ -75,15 +75,51 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
-  # 3. Pull Pre-built Images & Restart Containers on AWS EC2 (~20s)
-  deploy-to-ec2:
-    name: Pull & Deploy on AWS EC2
-    needs: [build-api, build-web]
+  # 3. Apply Prisma schema changes to the production database (its own job)
+  # This repo has no prisma/migrations folder, so we ship schema changes with
+  # `prisma db push` from the freshly built API image. --accept-data-loss is
+  # deliberately left off: a change that would drop data fails here and stops
+  # the deploy before any container restarts.
+  migrate-database:
+    name: Migrate Production Database
+    needs: [build-api]
     runs-on: ubuntu-latest
     steps:
-      # Schema changes ship with `prisma db push` (this repo has no prisma/migrations folder).
-      # It runs from the new image before the app restarts. --accept-data-loss is left off on
-      # purpose: a change that would drop data fails this step and stops the deploy.
+      - name: Apply Prisma schema on AWS EC2 via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          command_timeout: 10m
+          timeout: 60s
+          script_stop: true
+          script: |
+            echo "🌿 [Ease & Bloom Migrate] Navigating to repository directory..."
+            cd /home/ubuntu/EASE_AND_BLOOM || exit 1
+
+            echo "📥 [Ease & Bloom Migrate] Syncing configuration files from main..."
+            git reset --hard
+            git pull origin main
+
+            echo "🔐 [Ease & Bloom Migrate] Authenticating with GitHub Container Registry..."
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            echo "⚡ [Ease & Bloom Migrate] Pulling the new API image..."
+            docker compose -f docker-compose.prod.yml pull api
+
+            echo "🗄️ [Ease & Bloom Migrate] Applying Prisma schema changes..."
+            docker compose -f docker-compose.prod.yml run --rm --no-deps -T api npx prisma db push --schema=apps/api/prisma/schema.prisma --skip-generate
+
+            echo "✅ [Ease & Bloom Migrate] Database schema is up to date."
+
+  # 4. Pull Pre-built Images & Restart Containers on AWS EC2 (~20s)
+  deploy-to-ec2:
+    name: Pull & Deploy on AWS EC2
+    needs: [build-api, build-web, migrate-database]
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy pre-built GHCR images to AWS EC2 via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -107,9 +143,6 @@ jobs:
 
             echo "⚡ [Ease & Bloom Deploy] Pulling pre-built images from GHCR..."
             docker compose -f docker-compose.prod.yml pull api web
-
-            echo "🗄️ [Ease & Bloom Deploy] Syncing database schema..."
-            docker compose -f docker-compose.prod.yml run --rm --no-deps -T api npx prisma db push --schema=apps/api/prisma/schema.prisma --skip-generate
 
             echo "🚀 [Ease & Bloom Deploy] Starting updated application containers..."
             docker compose -f docker-compose.prod.yml up -d --remove-orphans

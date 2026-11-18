@@ -20,6 +20,8 @@ import {
   BarChart2,
   Play,
   Pause,
+  BookOpen,
+  Download,
   Volume2,
   Trash2
 } from 'lucide-react';
@@ -31,6 +33,27 @@ import { isAudioMediaUrl } from '../../lib/audio';
 import { timeAgo, pollTimeLeft } from '../../lib/time';
 import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '../modals/SafetyModals';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
+
+const BOOK_EXTENSIONS = ['pdf', 'epub', 'mobi', 'azw3'];
+
+/** Books are uploaded as attachments in mediaUrls; detect them by file extension. */
+function isBookMediaUrl(url: string | null | undefined) {
+  if (!url) return false;
+  const path = url.split('?')[0].split('#')[0].toLowerCase();
+  return BOOK_EXTENSIONS.some((ext) => path.endsWith(`.${ext}`));
+}
+
+function bookFileName(url: string) {
+  const path = url.split('?')[0].split('#')[0];
+  const raw = path.substring(path.lastIndexOf('/') + 1);
+  try {
+    const decoded = decodeURIComponent(raw);
+    // Uploaded keys are prefixed with a UUID: strip it for a friendlier name.
+    return decoded.replace(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-/i, '');
+  } catch {
+    return raw;
+  }
+}
 
 interface Props {
   post: Post;
@@ -435,6 +458,25 @@ export default function PostCard({
                   </div>
                   <Volume2 className="w-4 h-4 text-[#FE6CC5]" />
                 </div>
+              ) : isBookMediaUrl(post.mediaUrls[0]) ? (
+                <a
+                  href={post.mediaUrls[0]}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  className="mt-3 p-3.5 rounded-2xl bg-[#5B103F] text-white flex items-center justify-between shadow-sm hover:bg-[#4a0c33] transition-colors"
+                >
+                  <div className="flex items-center space-x-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                      <BookOpen className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{bookFileName(post.mediaUrls[0])}</p>
+                      <p className="text-[11px] text-white/70">Book club pick · tap to read or download</p>
+                    </div>
+                  </div>
+                  <Download className="w-4 h-4 text-white/80 shrink-0" />
+                </a>
               ) : (
                 <div
                   onClick={openThread}

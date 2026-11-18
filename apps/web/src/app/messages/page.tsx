@@ -22,6 +22,7 @@ import { BrandLogo } from '../../components/brand/BrandLogo';
 import { EmojiPicker } from '../../components/ui/EmojiPicker';
 import { SuggestedSisters } from '../../components/dms/SuggestedSisters';
 import { ReportContentModal, BlockSisterModal } from '../../components/modals/SafetyModals';
+import AuthModal from '../../components/auth/AuthModal';
 import { realtimeDm } from '../../lib/socket';
 import { timeAgo } from '../../lib/time';
 
@@ -374,6 +375,61 @@ function MessagesContent() {
     matches(c.otherParticipant.displayName, c.otherParticipant.username),
   );
   const filteredRequests = followRequests.filter((r) => matches(r.displayName, r.username));
+
+  // Signed-out visitors can read the feed, but messaging is for members only.
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <Link
+              href="/"
+              className="p-1.5 text-stone-600 hover:text-stone-900 rounded-full hover:bg-stone-100 transition-colors"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </Link>
+            <BrandLogo variant="header" />
+          </div>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center px-4 py-16">
+          <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-[#EBE5DF] shadow-sm text-center space-y-4">
+            <div className="w-16 h-16 rounded-full bg-[#FFF0F7] text-[#C2185B] flex items-center justify-center mx-auto">
+              <MessageCircle className="w-8 h-8" />
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="font-serif text-2xl font-bold text-[#292524]">Sign in to send messages</h1>
+              <p className="text-sm text-[#78716C] leading-relaxed">
+                Messages are private between members. Join free to reply, connect with sisters,
+                and keep the conversation going.
+              </p>
+            </div>
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => openAuthModal('register')}
+                className="w-full py-3 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-sm font-bold transition-colors"
+              >
+                Create a free account
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuthModal('login')}
+                className="w-full py-3 rounded-full border border-[#EBE5DF] bg-white text-[#2C2623] text-sm font-bold hover:bg-[#FAF7F5] transition-colors"
+              >
+                I already have an account
+              </button>
+            </div>
+            <Link href="/" className="inline-block text-xs font-semibold text-stone-500 hover:text-[#C2185B]">
+              Keep reading posts instead
+            </Link>
+          </div>
+        </main>
+
+        <AuthModal />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col">

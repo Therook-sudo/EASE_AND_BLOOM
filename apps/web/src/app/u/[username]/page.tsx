@@ -26,7 +26,6 @@ import { timeAgo } from '@/lib/time';
 import { Post } from '@/lib/types';
 import PostCard from '@/components/feed/PostCard';
 import { useShare } from '@/components/share/ShareSheet';
-import { GuestGate } from '@/components/auth/GuestGate';
 import { DiscussionThreadModal } from '@/components/feed/DiscussionThreadModal';
 
 interface PublicProfile {
@@ -89,19 +88,14 @@ export default function PublicProfilePage() {
   const [loadingReplies, setLoadingReplies] = useState(false);
   const [threadPost, setThreadPost] = useState<Post | null>(null);
 
-  // Profile, follow state and posts
+  // Profile and posts are public so shared links open for everyone.
+  // Follow state and safety flags only load for signed-in sisters.
   useEffect(() => {
     if (!username) return;
-    // This runs again once the saved sign-in is restored; ignore the older,
-    // signed-out load if it finishes last.
+    // Wait until the saved sign-in has been restored before loading, so we
+    // don't fetch twice or miss the member-only extras.
+    if (!isReady) return;
     let cancelled = false;
-    // Profiles are for members: visitors see a sign-up card instead
-    if (!isAuthenticated) {
-      setProfile(null);
-      // Keep showing "Loading" until we know she's really signed out
-      setLoading(!useAuthStore.getState().isReady);
-      return;
-    }
     (async () => {
       setLoading(true);
       setReplies(null);
@@ -277,16 +271,8 @@ export default function PublicProfilePage() {
       </header>
 
       <main className="flex-1 w-full max-w-2xl sm:max-w-lg mx-auto bg-white min-h-screen border-x border-[#EBE5DF] shadow-sm pb-24">
-        {loading ? (
+        {loading || !isReady ? (
           <div className="py-16 text-center text-xs text-stone-400">Loading member…</div>
-        ) : !isAuthenticated ? (
-          <div className="px-4 pt-16">
-            <GuestGate
-              fade={false}
-              title="Sign up to see profiles"
-              body="For everyone’s privacy, only members can see who’s who on Ease & Bloom. Joining is free."
-            />
-          </div>
         ) : !profile ? (
           <div className="py-16 text-center space-y-2">
             <p className="text-base">✨</p>
@@ -386,6 +372,33 @@ export default function PublicProfilePage() {
                       </button>
                     </>
                   )}
+                </div>
+              ) : !isAuthenticated ? (
+                /* Visitors: they can read, and are invited to join. */
+                <div className="mt-4 mb-4 p-4 rounded-2xl bg-[#FFF0F7] border border-[#FCE7F3] space-y-2.5">
+                  <p className="text-sm font-bold text-[#5B103F]">
+                    Join Ease &amp; Bloom to connect with {profile.displayName}
+                  </p>
+                  <p className="text-xs text-stone-600 leading-relaxed">
+                    You can read her posts here. Create a free account to follow her, send a message,
+                    and join the community.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal('register')}
+                      className="py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-xs font-bold transition-colors"
+                    >
+                      Create account
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal('login')}
+                      className="py-2.5 rounded-full border border-[#EBE5DF] bg-white text-[#2C2623] text-xs font-bold hover:bg-[#FAF7F5] transition-colors"
+                    >
+                      Sign in
+                    </button>
+                  </div>
                 </div>
               ) : (
               <>

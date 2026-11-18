@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { 
   ShieldAlert, 
@@ -24,6 +24,37 @@ import {
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { ReportsQueue } from '../../components/moderation/ReportsQueue';
+
+interface OverviewResponse {
+  mailConfigured: boolean;
+  generatedAt: string;
+  totals: {
+    users: number;
+    posts: number;
+    comments: number;
+    conversations: number;
+    messages: number;
+    communities: number;
+    openReports: number;
+    quizVerified: number;
+  };
+  signups: {
+    today: number;
+    last7Days: number;
+    last30Days: number;
+    series: Array<{ date: string; count: number }>;
+  };
+  recentSignups: Array<{
+    id: string;
+    email: string;
+    displayName: string | null;
+    username: string | null;
+    createdAt: string;
+    quizVerified: boolean;
+    isSuspended: boolean;
+    hasPassword: boolean;
+  }>;
+}
 
 interface CrisisAlert {
   id: string;
@@ -58,7 +89,14 @@ interface FlagItem {
 
 export default function AdminDashboardPage() {
   const { user, isAuthenticated } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'crisis' | 'queue' | 'notes' | 'members' | 'simulator'>('crisis');
+  const [activeTab, setActiveTab] = useState<'overview' | 'crisis' | 'queue' | 'notes' | 'members' | 'simulator'>('overview');
+
+  // Overview / sign-up analytics
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<string | null>(null);
 
   // Crisis state
   const [selectedCrisis, setSelectedCrisis] = useState<CrisisAlert | null>(null);
@@ -91,6 +129,42 @@ export default function AdminDashboardPage() {
   const [openReports, setOpenReports] = useState<number | null>(null);
 
   const isAdmin = user && (user.role === 'SUPER_ADMIN' || user.role === 'CRISIS_LEAD' || (user.role as any) === 'ADMIN');
+
+  const loadOverview = async () => {
+    setOverviewLoading(true);
+    setOverviewError(null);
+    try {
+      const data = await apiRequest<OverviewResponse>('/admin/overview');
+      setOverview(data);
+    } catch (err: any) {
+      setOverviewError(err?.message || 'Could not load the dashboard numbers.');
+    } finally {
+      setOverviewLoading(false);
+    }
+  };
+
+  // Load analytics as soon as an admin opens the desk
+  useEffect(() => {
+    if (!isAuthenticated || !isAdmin) return;
+    loadOverview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, isAdmin]);
+
+  const handleSendTestEmail = async () => {
+    setSendingTestEmail(true);
+    setTestEmailResult(null);
+    try {
+      const res = await apiRequest<{ sent: boolean; message: string }>('/admin/test-email', {
+        method: 'POST',
+      });
+      setTestEmailResult(res.message);
+      if (overview) setOverview({ ...overview, mailConfigured: res.sent });
+    } catch (err: any) {
+      setTestEmailResult(err?.message || 'Could not send the test email.');
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
 
   // Handle Crisis Outreach
   const handleOpenOutreach = (alert: CrisisAlert) => {
@@ -253,6 +327,18 @@ export default function AdminDashboardPage() {
         {/* Navigation Tabs */}
         <div className="flex items-center space-x-2 border-b border-[#EBE5DF] pb-4 mb-8 overflow-x-auto">
           <button
+            onClick={() => setActiveTab('overview')}
+            className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
+              activeTab === 'overview'
+                ? 'bg-[#5B103F] text-white shadow-sm'
+                : 'bg-white text-[#78716C] hover:bg-stone-100'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            <span>Overview &amp; Sign-ups</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('crisis')}
             className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
               activeTab === 'crisis'
@@ -320,6 +406,204 @@ export default function AdminDashboardPage() {
             <span>2-Stage Classifier Simulator</span>
           </button>
         </div>
+
+        {/* Tab 0: Overview & Sign-ups */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif font-bold text-lg text-[#292524]">Community overview</h2>
+                <p className="text-xs text-[#78716C]">
+                  Sign-ups and activity, updated live. Only the founder and crisis leads can see this page.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadOverview}
+                disabled={overviewLoading}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#EBE5DF] text-xs font-bold text-[#292524] hover:bg-stone-50 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${overviewLoading ? 'animate-spin' : ''}`} />
+                {overviewLoading ? 'Refreshing…' : 'Refresh'}
+              </button>
+            </div>
+
+            {overviewError && (
+              <div className="p-4 rounded-2xl bg-[#FFF0ED] border border-[#F5D5C8] text-xs text-[#9A3B22]">
+                {overviewError}
+              </div>
+            )}
+
+            {/* Sign-up metrics */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                { label: 'New today', value: overview?.signups.today },
+                { label: 'Last 7 days', value: overview?.signups.last7Days },
+                { label: 'Last 30 days', value: overview?.signups.last30Days },
+                { label: 'All members', value: overview?.totals.users },
+              ].map((card) => (
+                <div key={card.label} className="p-5 rounded-2xl bg-white border border-[#EBE5DF] shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#78716C]">{card.label}</p>
+                  <p className="mt-2 font-serif text-3xl font-bold text-[#292524]">
+                    {card.value === undefined ? (overviewLoading ? '…' : '—') : card.value.toLocaleString()}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* 30-day sign-up chart */}
+            <div className="p-5 rounded-2xl bg-white border border-[#EBE5DF] shadow-sm">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <p className="text-sm font-bold text-[#292524]">Sign-ups, last 30 days</p>
+                  <p className="text-[11px] text-[#78716C]">Each bar is one day. Weekend dips are normal.</p>
+                </div>
+                <span className="text-xs font-semibold text-[#C86D51]">
+                  {overview ? `${overview.signups.last30Days} total` : '—'}
+                </span>
+              </div>
+              {overview ? (
+                (() => {
+                  const max = Math.max(1, ...overview.signups.series.map((d) => d.count));
+                  return (
+                    <div className="flex items-end gap-1 h-32">
+                      {overview.signups.series.map((day) => (
+                        <div
+                          key={day.date}
+                          className="flex-1 group relative flex items-end h-full"
+                          title={`${day.date}: ${day.count} sign-up${day.count === 1 ? '' : 's'}`}
+                        >
+                          <div
+                            className={`w-full rounded-t-md transition-colors ${
+                              day.count > 0 ? 'bg-[#FE6CC5] group-hover:bg-[#E0399B]' : 'bg-[#F3EFEA]'
+                            }`}
+                            style={{ height: `${Math.max(4, (day.count / max) * 100)}%` }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="h-32 rounded-xl bg-[#FAF7F5] flex items-center justify-center text-xs text-[#78716C]">
+                  {overviewLoading ? 'Loading sign-ups…' : 'No data yet.'}
+                </div>
+              )}
+              {overview && (
+                <div className="flex justify-between mt-2 text-[10px] text-[#A8A29E]">
+                  <span>{overview.signups.series[0]?.date}</span>
+                  <span>{overview.signups.series[overview.signups.series.length - 1]?.date}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Recent sign-ups */}
+              <div className="lg:col-span-2 rounded-2xl bg-white border border-[#EBE5DF] shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#F0ECE7] flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-[#292524]">Newest members</p>
+                    <p className="text-[11px] text-[#78716C]">The last 15 sign-ups, newest first.</p>
+                  </div>
+                  <Users className="w-4 h-4 text-[#A8A29E]" />
+                </div>
+                <div className="divide-y divide-[#F7F4F0] max-h-[420px] overflow-y-auto">
+                  {!overview ? (
+                    <p className="p-5 text-xs text-[#78716C]">{overviewLoading ? 'Loading members…' : 'No data yet.'}</p>
+                  ) : overview.recentSignups.length === 0 ? (
+                    <p className="p-5 text-xs text-[#78716C]">No sign-ups yet.</p>
+                  ) : (
+                    overview.recentSignups.map((member) => (
+                      <div key={member.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#292524] truncate">
+                            {member.displayName || member.email}
+                          </p>
+                          <p className="text-[11px] text-[#78716C] truncate">
+                            {member.username ? `@${member.username} · ` : ''}
+                            {member.email}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-[11px] text-[#78716C]">
+                            {new Date(member.createdAt).toLocaleDateString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                            })}
+                          </p>
+                          <div className="flex items-center justify-end gap-1 mt-0.5">
+                            {member.quizVerified && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-[#EEF6ED] text-[#4F7A4C] text-[9px] font-bold">
+                                Verified
+                              </span>
+                            )}
+                            {member.isSuspended && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-[#FFF0ED] text-[#9A3B22] text-[9px] font-bold">
+                                Suspended
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Activity totals + email status */}
+              <div className="space-y-6">
+                <div className="rounded-2xl bg-white border border-[#EBE5DF] shadow-sm p-5">
+                  <p className="text-sm font-bold text-[#292524] mb-3">Activity</p>
+                  <div className="space-y-2">
+                    {[
+                      { label: 'Posts', value: overview?.totals.posts },
+                      { label: 'Replies', value: overview?.totals.comments },
+                      { label: 'Communities', value: overview?.totals.communities },
+                      { label: 'Conversations', value: overview?.totals.conversations },
+                      { label: 'Messages', value: overview?.totals.messages },
+                      { label: 'Quiz verified', value: overview?.totals.quizVerified },
+                      { label: 'Open reports', value: overview?.totals.openReports },
+                    ].map((row) => (
+                      <div key={row.label} className="flex items-center justify-between text-xs">
+                        <span className="text-[#78716C]">{row.label}</span>
+                        <span className="font-bold text-[#292524]">
+                          {row.value === undefined ? '—' : row.value.toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div
+                  className={`rounded-2xl border p-5 ${
+                    overview?.mailConfigured
+                      ? 'bg-[#EEF6ED] border-[#CFE3CD]'
+                      : 'bg-[#FFF8F6] border-[#F5D5C8]'
+                  }`}
+                >
+                  <p className="text-sm font-bold text-[#292524]">Password-reset email</p>
+                  <p className="text-[11px] text-[#78716C] mt-1 leading-relaxed">
+                    {overview?.mailConfigured
+                      ? 'Email delivery is connected. “Forgot password” links will reach members.'
+                      : 'Email is not connected yet. Add RESEND_API_KEY (and a verified MAIL_FROM) to the server, then redeploy — reset emails will start working.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSendTestEmail}
+                    disabled={sendingTestEmail}
+                    className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#5B103F] text-white text-[11px] font-bold hover:bg-[#4a0c33] disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {sendingTestEmail ? 'Sending…' : 'Send test email'}
+                  </button>
+                  {testEmailResult && (
+                    <p className="mt-2 text-[11px] text-[#5B103F] leading-relaxed">{testEmailResult}</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Tab 1: Tier 3 Crisis Care Desk */}
         {activeTab === 'crisis' && (

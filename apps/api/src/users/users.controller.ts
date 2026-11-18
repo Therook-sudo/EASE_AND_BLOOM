@@ -1,10 +1,9 @@
-import { Controller, Get, Patch, Post, Body, Param, Query, UseGuards, UnauthorizedException } from '@nestjs/common';
+import { Controller, Get, Patch, Post, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { CurrentUserOptional } from '../auth/decorators/current-user-optional.decorator';
 import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 
 @ApiTags('Member Profiles')
@@ -96,10 +95,8 @@ export class UsersController {
 
   @Get(':username')
   @UseGuards(OptionalJwtAuthGuard)
-  @ApiOperation({ summary: 'Get a member profile (members only)' })
-  async getPublicProfile(@Param('username') username: string, @CurrentUserOptional() user?: any) {
-    // Profiles are for members only, for privacy
-    if (!user) throw new UnauthorizedException('Sign up or log in to see member profiles.');
+  @ApiOperation({ summary: 'Get a member profile (public, so shared links open for everyone)' })
+  async getPublicProfile(@Param('username') username: string) {
     return this.usersService.getPublicProfile(username);
   }
 }

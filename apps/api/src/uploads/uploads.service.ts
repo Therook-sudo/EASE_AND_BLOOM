@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -75,6 +75,15 @@ export class UploadsService {
     // Re-check client in case environment variables were loaded or updated
     if (!this.s3Client) {
       this.initClient();
+    }
+
+    // Books (book club): PDF / EPUB / MOBI only. Small guardrail on both ends.
+    const BOOK_EXTENSIONS = ['pdf', 'epub', 'mobi', 'azw3'];
+    const requestedExt = filename.split('.').pop()?.toLowerCase() || '';
+    if (folder === 'books') {
+      if (!BOOK_EXTENSIONS.includes(requestedExt)) {
+        throw new BadRequestException('Books must be a PDF or EPUB file.');
+      }
     }
 
     if (!this.s3Client || !this.bucketName) {

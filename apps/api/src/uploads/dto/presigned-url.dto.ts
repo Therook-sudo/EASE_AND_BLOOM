@@ -12,7 +12,7 @@ export class GetPresignedUrlDto {
   @IsNotEmpty()
   contentType: string;
 
-  @ApiPropertyOptional({ example: 'posts', description: 'Folder in bucket: posts, audio, or avatars' })
+  @ApiPropertyOptional({ example: 'posts', description: 'Folder in bucket: posts, audio, avatars, or books' })
   @IsOptional()
   @IsString()
   folder?: string;
