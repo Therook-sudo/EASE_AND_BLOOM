@@ -380,7 +380,7 @@ function MessagesContent() {
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
+        <header className="sticky top-0 z-30 bg-white border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <Link
               href="/"
@@ -435,7 +435,7 @@ function MessagesContent() {
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
       {/* Top Header — hidden on phones while a chat is open (the chat has its own back arrow) */}
       <header
-        className={`sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 items-center justify-between ${
+        className={`sticky top-0 z-30 bg-white border-b border-[#EBE5DF] px-4 py-3 items-center justify-between ${
           selectedConvId ? 'hidden md:flex' : 'flex'
         }`}
       >

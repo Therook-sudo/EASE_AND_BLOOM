@@ -287,7 +287,7 @@ export default function AdminDashboardPage() {
   return (
     <div className="min-h-screen bg-[#FAF7F5] text-[#292524]">
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F5]/90 backdrop-blur-md border-b border-[#EBE5DF] px-6 py-4">
+      <header className="sticky top-0 z-30 bg-[#FAF7F5] border-b border-[#EBE5DF] px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <Link

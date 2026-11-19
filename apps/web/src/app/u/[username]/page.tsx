@@ -248,7 +248,7 @@ export default function PublicProfilePage() {
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
+      <header className="sticky top-0 z-30 bg-white border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
         <div className="flex items-center space-x-3">
           <Link
             href="/"

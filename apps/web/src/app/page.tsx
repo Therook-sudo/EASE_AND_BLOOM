@@ -237,9 +237,9 @@ export default function HomeFeed() {
       {/* X-like shell: left sidebar + centered feed + right rail on desktop */}
       <AppSidebar />
 
-      <div className="w-full max-w-2xl mx-auto lg:mx-0 lg:flex-1 bg-white min-h-screen lg:border-x border-[#EBE5DF] flex flex-col shadow-sm pb-24">
+      <div className="w-full max-w-2xl mx-auto lg:mx-0 lg:flex-1 bg-white min-h-screen lg:border-x border-[#EBE5DF] flex flex-col shadow-sm pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
+        <header className="sticky top-0 z-30 bg-white border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
           <BrandLogo variant="header" />
 
           <button
@@ -374,7 +374,9 @@ export default function HomeFeed() {
       </div>
 
       {/* Fixed Bottom Navigation Bar (mobile; desktop uses AppSidebar) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EBE5DF] lg:hidden">
+      {/* Opaque, layer-promoted bar: a blurred/translucent fixed footer repaints
+          against scrolling content and visibly drifts on iOS/Android. */}
+      <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#EBE5DF] transform-gpu pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="max-w-lg mx-auto flex items-center justify-around py-2 px-3 relative">
           {/* Home */}
           <button
