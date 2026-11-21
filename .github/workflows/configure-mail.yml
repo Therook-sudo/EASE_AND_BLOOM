@@ -46,6 +46,7 @@ jobs:
             values = {
                 'MAIL_FROM': os.environ['MAIL_FROM_VALUE'],
                 'APP_PUBLIC_URL': os.environ['APP_PUBLIC_URL_VALUE'],
+                'APP_URL': os.environ['APP_PUBLIC_URL_VALUE'],
             }
             path = pathlib.Path('.env')
             text = path.read_text() if path.exists() else ''
