@@ -10,7 +10,8 @@ export type NotificationEventType =
   | 'follow_request'
   | 'follow_accepted'
   | 'connect_request'
-  | 'connect_accepted';
+  | 'connect_accepted'
+  | 'mention';
 
 /** Events that always show on their own line (never folded into a batch). */
 const INDIVIDUAL_EVENTS = new Set([
@@ -20,6 +21,7 @@ const INDIVIDUAL_EVENTS = new Set([
   'follow_accepted',
   'connect_request',
   'connect_accepted',
+  'mention',
 ]);
 
 /**
@@ -130,15 +132,19 @@ export class NotificationsService {
         follow_accepted: `${actorName} accepted your follow. You can message each other now 💬`,
         connect_request: `${actorName} wants to connect with you`,
         connect_accepted: `${actorName} accepted your request. You can message her now 💬`,
+        mention: `${actorName} tagged you in a post`,
       };
       const bodies: Record<string, string> = {
         follow_request: 'Accept to connect and message each other.',
+        mention: 'Tap to open the post.',
       };
       let href: string | undefined;
       if (row.eventType === 'follow_request' || row.eventType === 'connect_request') {
         href = '/messages?tab=requests';
       } else if (row.eventType === 'follow_received') {
         href = actorUsername ? `/u/${actorUsername}` : undefined;
+      } else if (row.eventType === 'mention') {
+        href = `/p/${row.entityId}`;
       } else if (row.actorId) {
         href = `/messages?user=${row.actorId}`;
       }

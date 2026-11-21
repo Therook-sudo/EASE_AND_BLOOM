@@ -135,10 +135,13 @@ export class AdminService {
     return {
       sent,
       configured: this.mail.isConfigured,
+      error: sent ? null : this.mail.lastSendError,
       to: user.email,
       message: sent
         ? 'Test email sent — check the inbox (and spam folder).'
-        : 'Email is not configured on the server yet. Add RESEND_API_KEY (and MAIL_FROM) to the API environment, then redeploy.',
+        : this.mail.isConfigured
+          ? `The email service rejected the message. ${this.mail.lastSendError || 'Check the API logs for details.'}`
+          : 'Email is not configured on the server yet. Add RESEND_API_KEY (and MAIL_FROM) to the API environment, then redeploy.',
     };
   }
 }

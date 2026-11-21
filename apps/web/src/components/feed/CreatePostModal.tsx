@@ -14,7 +14,8 @@ import {
   Plus,
   Check,
   Upload,
-  BookOpen
+  BookOpen,
+  AtSign
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
@@ -31,6 +32,13 @@ interface Props {
   communityId?: string;
 }
 
+interface MentionSister {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string | null;
+}
+
 export default function CreatePostModal({ isOpen, onClose, onPostCreated, communityId }: Props) {
   const { user } = useAuthStore();
 
@@ -42,6 +50,70 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
   const [attachedBook, setAttachedBook] = useState<File | null>(null);
   const [showPollBuilder, setShowPollBuilder] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+
+  // @mention picker: typing "@" suggests sisters to tag
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionStart, setMentionStart] = useState<number | null>(null);
+  const [mentionResults, setMentionResults] = useState<MentionSister[]>([]);
+  const [mentionLoading, setMentionLoading] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (mentionQuery === null) {
+      setMentionResults([]);
+      return;
+    }
+    let cancelled = false;
+    setMentionLoading(true);
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ limit: '5' });
+      if (mentionQuery) params.set('q', mentionQuery);
+      apiRequest<MentionSister[]>(`/users/connections/suggestions?${params.toString()}`)
+        .then((data) => {
+          if (!cancelled) setMentionResults(Array.isArray(data) ? data.slice(0, 5) : []);
+        })
+        .catch(() => {
+          if (!cancelled) setMentionResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setMentionLoading(false);
+        });
+    }, 220);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [mentionQuery]);
+
+  /** Work out whether the caret is inside an unfinished @username. */
+  const syncMention = (value: string, caret: number | null) => {
+    const pos = caret ?? value.length;
+    const match = value.slice(0, pos).match(/(?:^|\s)@([a-zA-Z0-9_]*)$/);
+    if (match) {
+      setMentionStart(pos - match[1].length - 1);
+      setMentionQuery(match[1]);
+    } else {
+      setMentionStart(null);
+      setMentionQuery(null);
+    }
+  };
+
+  const insertMention = (sister: MentionSister) => {
+    if (mentionStart === null) return;
+    const el = textareaRef.current;
+    const caret = el?.selectionStart ?? content.length;
+    const next = `${content.slice(0, mentionStart)}@${sister.username} ${content.slice(caret)}`.slice(0, 500);
+    setContent(next);
+    setMentionStart(null);
+    setMentionQuery(null);
+    setMentionResults([]);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = Math.min(next.length, mentionStart + sister.username.length + 2);
+      el.setSelectionRange(pos, pos);
+    });
+  };
 
   // File upload input refs
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -295,6 +367,9 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
         onPostCreated(newPost);
       }
       setContent('');
+      setMentionStart(null);
+      setMentionQuery(null);
+      setMentionResults([]);
       setContentWarning('');
       setAttachedImage(null);
       setAttachedFile(null);
@@ -378,16 +453,70 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
         {/* Text Area */}
         <div className="pt-2">
           <textarea
+            ref={textareaRef}
             value={content}
-            onChange={(e) => setContent(e.target.value.slice(0, 500))}
+            onChange={(e) => {
+              const value = e.target.value.slice(0, 500);
+              setContent(value);
+              syncMention(value, e.target.selectionStart);
+            }}
+            onClick={(e) => syncMention(content, (e.target as HTMLTextAreaElement).selectionStart)}
+            onKeyUp={(e) => syncMention(content, (e.target as HTMLTextAreaElement).selectionStart)}
+            onBlur={() => setTimeout(() => setMentionQuery(null), 150)}
             placeholder="Today was heavier than I expected. I'm letting myself rest tonight, no guilt."
             rows={4}
             className="w-full text-xs sm:text-sm text-[#2C2623] placeholder-stone-400 focus:outline-none resize-none leading-relaxed"
           />
+
+          {/* @mention suggestions while typing */}
+          {mentionQuery !== null && (
+            <div className="mb-2 rounded-2xl border border-[#EBE5DF] bg-white shadow-sm overflow-hidden">
+              <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-400 flex items-center space-x-1">
+                <AtSign className="w-3 h-3" />
+                <span>{mentionQuery ? `Tag someone for @${mentionQuery}` : 'Tag a sister'}</span>
+              </p>
+              {mentionLoading && mentionResults.length === 0 ? (
+                <p className="px-3 py-2 text-[11px] text-stone-400">Searching…</p>
+              ) : mentionResults.length === 0 ? (
+                <p className="px-3 py-2 text-[11px] text-stone-500">
+                  No sister found with that username.
+                </p>
+              ) : (
+                mentionResults.map((sis) => (
+                  <button
+                    key={sis.userId}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      insertMention(sis);
+                    }}
+                    className="w-full flex items-center space-x-2.5 px-3 py-2 text-left hover:bg-[#FAF7F5] transition-colors"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-[#FFF0F7] overflow-hidden flex items-center justify-center text-[10px] font-bold text-[#FE6CC5] border border-[#EBE5DF] shrink-0">
+                      {sis.avatarUrl ? (
+                        <img src={sis.avatarUrl} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        (sis.displayName || '?').charAt(0).toUpperCase()
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[11px] font-bold text-[#2C2623] truncate">
+                        {sis.displayName}
+                      </span>
+                      <span className="block text-[10px] text-stone-400 truncate">
+                        @{sis.username}
+                      </span>
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+
           <div className="flex items-center justify-between text-[11px] text-stone-400 pb-2">
-            <span className="flex items-center space-x-1 text-emerald-600 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              <span>Draft saved</span>
+            <span className="flex items-center space-x-1">
+              <AtSign className="w-3 h-3" />
+              <span>Type @username to tag a sister</span>
             </span>
             <span>{content.length} / 500</span>
           </div>

@@ -336,6 +336,9 @@ export class AuthService {
     const email = rawEmail.trim().toLowerCase();
     const answer = {
       message: `If there's an account with that email, we've sent a link to reset your password. It works for ${RESET_LINK_MINUTES} minutes.`,
+      // Lets the page warn honestly when the server has no email provider yet,
+      // without revealing whether this particular address has an account.
+      mailConfigured: this.mail.isConfigured,
     };
     if (!this.forgotByEmail.hit(email)) return answer;
 

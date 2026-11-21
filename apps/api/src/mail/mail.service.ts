@@ -17,6 +17,8 @@ interface MailMessage {
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
+  /** Why the last send failed, for the admin dashboard / test-email button. */
+  private lastError: string | null = null;
 
   constructor(private readonly config: ConfigService) {}
 
@@ -24,11 +26,17 @@ export class MailService {
     return Boolean(this.config.get<string>('RESEND_API_KEY'));
   }
 
+  get lastSendError() {
+    return this.lastError;
+  }
+
   async send(message: MailMessage): Promise<boolean> {
     const apiKey = this.config.get<string>('RESEND_API_KEY');
     const from = this.config.get<string>('MAIL_FROM') || 'Ease & Bloom <hello@easeandbloom.org>';
+    this.lastError = null;
 
     if (!apiKey) {
+      this.lastError = 'RESEND_API_KEY is not set on the API server.';
       if (this.config.get<string>('NODE_ENV') === 'production') {
         this.logger.warn(`Email not sent ("${message.subject}"): RESEND_API_KEY is not set.`);
       } else {
@@ -44,11 +52,22 @@ export class MailService {
         body: JSON.stringify({ from, to: [message.to], subject: message.subject, text: message.text, html: message.html }),
       });
       if (!res.ok) {
-        this.logger.error(`Email not sent ("${message.subject}"): Resend replied ${res.status}`);
+        // Resend explains the real reason (unverified domain, bad key, …) in the body.
+        let detail = `Resend replied ${res.status}`;
+        try {
+          const body = (await res.json()) as { message?: string; error?: string };
+          const reason = body?.message || body?.error;
+          if (reason) detail += `: ${String(reason).slice(0, 300)}`;
+        } catch {
+          // keep the status-only message
+        }
+        this.lastError = detail;
+        this.logger.error(`Email not sent ("${message.subject}"): ${detail}`);
         return false;
       }
       return true;
     } catch (err) {
+      this.lastError = (err as Error).message;
       this.logger.error(`Email not sent ("${message.subject}"): ${(err as Error).message}`);
       return false;
     }

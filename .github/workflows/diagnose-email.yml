@@ -1,0 +1,48 @@
+name: Diagnose Email Delivery
+
+# Manual, read-only check of the production API's email setup.
+# Prints whether RESEND_API_KEY is present (never the value), the sender
+# address, and the most recent "Email not sent" log lines so a failed
+# password-reset delivery can be diagnosed without SSH access.
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose-email:
+    name: Inspect email configuration on AWS EC2
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configuration and recent delivery errors
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          command_timeout: 5m
+          timeout: 60s
+          script: |
+            cd /home/ubuntu/EASE_AND_BLOOM || exit 1
+
+            echo "=== Containers ==="
+            docker compose -f docker-compose.prod.yml ps || true
+
+            echo
+            echo "=== Email settings the API container can see ==="
+            docker compose -f docker-compose.prod.yml exec -T api node -e '
+              const out = {
+                RESEND_API_KEY: process.env.RESEND_API_KEY ? "set (hidden)" : "MISSING",
+                MAIL_FROM: process.env.MAIL_FROM || "(default) Ease & Bloom <hello@easeandbloom.org>",
+                APP_URL: process.env.APP_URL || "(default) https://app.easeandbloom.org",
+                NODE_ENV: process.env.NODE_ENV || "(unset)",
+              };
+              console.log(JSON.stringify(out, null, 2));
+            ' || true
+
+            echo
+            echo "=== .env keys present (values hidden) ==="
+            grep -E "^(RESEND_API_KEY|MAIL_FROM|APP_URL)=" .env 2>/dev/null | sed -E "s/=.*/=<hidden>/" || echo "(.env not found or keys absent)"
+
+            echo
+            echo "=== Recent email delivery errors ==="
+            docker compose -f docker-compose.prod.yml logs --tail=1000 api 2>&1 | grep -i "Email not sent" | tail -20 || echo "No email errors in recent logs."

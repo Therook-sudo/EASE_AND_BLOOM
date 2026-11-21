@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { X, Bell, Heart, MessageCircle, Sparkles, CheckCheck, Clock, UserPlus } from 'lucide-react';
+import { X, Bell, Heart, MessageCircle, Sparkles, CheckCheck, Clock, UserPlus, AtSign } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { timeAgo } from '../../lib/time';
@@ -81,6 +81,9 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
   };
 
   const iconFor = (item: NotificationItem) => {
+    if (item.eventType === 'mention') {
+      return <AtSign className="w-4 h-4 text-[#FE6CC5]" />;
+    }
     if (item.eventType?.startsWith('follow_') || item.eventType === 'connect_request') {
       return <UserPlus className="w-4 h-4 text-[#FE6CC5]" />;
     }

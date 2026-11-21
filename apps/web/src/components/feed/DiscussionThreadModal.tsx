@@ -18,6 +18,7 @@ import {
   X
 } from 'lucide-react';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
+import { RichText } from './RichText';
 import { timeAgo } from '../../lib/time';
 
 interface DiscussionThreadModalProps {
@@ -191,9 +192,10 @@ export function DiscussionThreadModal({
               </div>
             ) : (
               <>
-                <p className="text-xs sm:text-sm text-[#2C2623] leading-relaxed whitespace-pre-line">
-                  {post.content}
-                </p>
+                <RichText
+                  text={post.content}
+                  className="text-xs sm:text-sm text-[#2C2623] leading-relaxed whitespace-pre-line"
+                />
 
                 {post.mediaUrls && post.mediaUrls.length > 0 && (
                   <div className="rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-72">

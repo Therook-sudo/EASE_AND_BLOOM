@@ -7,9 +7,13 @@ import { CreatePostDto } from './dto/create-post.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
 import { SafetyService } from '../safety/safety.service';
 import { LinkSafetyService } from '../safety/link-safety.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** How many posts a signed-out visitor can see before being asked to sign up */
 export const GUEST_PREVIEW_LIMIT = 5;
+
+/** @username mentions: letters, numbers and underscores (matches the username rules). */
+const MENTION_PATTERN = /(?:^|[^\w@])@([a-zA-Z0-9_]{2,30})\b/g;
 
 @Injectable()
 export class PostsService {
@@ -18,6 +22,7 @@ export class PostsService {
     private readonly moderationService: ModerationService,
     private readonly safety: SafetyService,
     private readonly links: LinkSafetyService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(userId: string, dto: CreatePostDto) {
@@ -135,9 +140,74 @@ export class PostsService {
     });
 
     // 3. Evaluate content through 2-Stage Moderation & Crisis Routing Pipeline
-    await this.moderationService.processPostModeration(post, dto.content, userId);
+    const moderation = await this.moderationService.processPostModeration(post, dto.content, userId);
+
+    // 4. Tell sisters she tagged (never for anonymous posts, and never for
+    //    posts that moderation has paused).
+    if (moderation.tier !== ModerationTier.TIER_1_AUTO_HIDE) {
+      await this.notifyMentions(post, userId, dto.content || '');
+    }
 
     return this.formatPostForClient(post, userId);
+  }
+
+  /** Unique @usernames written in a post, lowercased. */
+  private extractMentionedUsernames(content: string): string[] {
+    const names = new Set<string>();
+    for (const match of content.matchAll(MENTION_PATTERN)) {
+      names.add(match[1].toLowerCase());
+    }
+    return [...names];
+  }
+
+  /**
+   * Notify sisters tagged with @username. Anonymous posts never send mention
+   * notifications (that would reveal the author). In a community, only members
+   * of that community are notified, so the conversation stays inside it.
+   */
+  private async notifyMentions(
+    post: { id: string; communityId: string | null; isAnonymous: boolean },
+    actorId: string,
+    content: string,
+  ): Promise<void> {
+    if (post.isAnonymous) return;
+    const usernames = this.extractMentionedUsernames(content);
+    if (usernames.length === 0) return;
+
+    const [blocked, mentioned] = await Promise.all([
+      this.safety.blockedUserIds(actorId),
+      this.prisma.user.findMany({
+        where: {
+          isSuspended: false,
+          profile: { is: { username: { in: usernames } } },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    let recipientIds = mentioned
+      .map((u) => u.id)
+      .filter((id) => id !== actorId && !blocked.includes(id));
+
+    if (post.communityId && recipientIds.length > 0) {
+      const members = await this.prisma.communityMembership.findMany({
+        where: { communityId: post.communityId, userId: { in: recipientIds } },
+        select: { userId: true },
+      });
+      recipientIds = members.map((m) => m.userId);
+    }
+
+    await Promise.all(
+      recipientIds.map((recipientId) =>
+        this.notifications.notify({
+          recipientId,
+          actorId,
+          eventType: 'mention',
+          entityType: 'post',
+          entityId: post.id,
+        }),
+      ),
+    );
   }
 
   async getFeed(query: FeedQueryDto, currentUserId?: string) {

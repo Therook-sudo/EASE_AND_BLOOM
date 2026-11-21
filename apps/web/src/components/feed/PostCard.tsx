@@ -33,6 +33,7 @@ import { isAudioMediaUrl } from '../../lib/audio';
 import { timeAgo, pollTimeLeft } from '../../lib/time';
 import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '../modals/SafetyModals';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
+import { RichText } from './RichText';
 
 const BOOK_EXTENSIONS = ['pdf', 'epub', 'mobi', 'azw3'];
 
@@ -413,12 +414,11 @@ export default function PostCard({
           /* Normal Post Content */
           <>
             {/* Post text */}
-            <p
+            <RichText
+              text={post.content}
               onClick={openThread}
               className="mt-3 text-xs sm:text-sm text-[#2C2623] leading-relaxed whitespace-pre-line cursor-pointer"
-            >
-              {post.content}
-            </p>
+            />
 
             {/* Media Attachment */}
             {post.mediaUrls && post.mediaUrls.length > 0 && (

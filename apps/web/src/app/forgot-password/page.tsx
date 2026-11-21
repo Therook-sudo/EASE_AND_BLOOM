@@ -11,6 +11,7 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sentMessage, setSentMessage] = useState<string | null>(null);
+  const [mailConfigured, setMailConfigured] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -18,10 +19,11 @@ export default function ForgotPasswordPage() {
     setError(null);
     setLoading(true);
     try {
-      const res = await apiRequest<{ message: string }>('/auth/forgot-password', {
+      const res = await apiRequest<{ message: string; mailConfigured?: boolean }>('/auth/forgot-password', {
         method: 'POST',
         body: JSON.stringify({ email: email.trim() }),
       });
+      setMailConfigured(res.mailConfigured !== false);
       setSentMessage(res.message);
     } catch (err: any) {
       setError(err.message || 'Something went wrong. Please try again.');
@@ -44,6 +46,12 @@ export default function ForgotPasswordPage() {
             </div>
             <h1 className="text-lg font-bold text-[#2C2623]">Check your email</h1>
             <p className="text-sm text-stone-600 leading-relaxed">{sentMessage}</p>
+            {!mailConfigured && (
+              <p className="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-2xl px-3 py-2 leading-relaxed">
+                Our email service is not connected yet, so no link could be sent. Please contact
+                support and we will help you get back in.
+              </p>
+            )}
             <p className="text-xs text-stone-400">Not there? Check your spam folder, or try again in a few minutes.</p>
             <Link
               href="/login"
