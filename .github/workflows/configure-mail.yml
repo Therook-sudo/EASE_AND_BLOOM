@@ -1,0 +1,101 @@
+name: Configure Mail Sender
+
+# Manual, safe repair of the two production mail settings:
+#   MAIL_FROM      must be on a domain verified in Resend (auth.easeandbloom.org)
+#   APP_PUBLIC_URL must be the app, so reset links never hit the marketing site
+# Backs up .env, rewrites only those two keys, recreates the API, then asks
+# Resend to accept a message to its own test inbox (delivered@resend.dev).
+on:
+  workflow_dispatch:
+    inputs:
+      mail_from:
+        description: Sender address on the verified Resend domain
+        required: true
+        default: "Ease & Bloom <hello@auth.easeandbloom.org>"
+      app_public_url:
+        description: Public app URL used in emailed links
+        required: true
+        default: "https://app.easeandbloom.org"
+
+jobs:
+  configure-mail:
+    name: Fix sender + app URL on AWS EC2
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update .env and verify Resend accepts the sender
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          command_timeout: 5m
+          timeout: 60s
+          envs: MAIL_FROM_VALUE,APP_PUBLIC_URL_VALUE
+          script: |
+            cd /home/ubuntu/EASE_AND_BLOOM || exit 1
+
+            cp .env ".env.bak.$(date +%s)"
+
+            export MAIL_FROM_VALUE='${{ inputs.mail_from }}'
+            export APP_PUBLIC_URL_VALUE='${{ inputs.app_public_url }}'
+
+            python3 - <<'PY'
+            import os, pathlib, re
+
+            values = {
+                'MAIL_FROM': os.environ['MAIL_FROM_VALUE'],
+                'APP_PUBLIC_URL': os.environ['APP_PUBLIC_URL_VALUE'],
+            }
+            path = pathlib.Path('.env')
+            text = path.read_text() if path.exists() else ''
+            for key, value in values.items():
+                line = f'{key}="{value}"'
+                if re.search(rf'^{key}=', text, re.MULTILINE):
+                    text = re.sub(rf'^{key}=.*$', lambda _m, line=line: line, text, flags=re.MULTILINE)
+                else:
+                    text = text.rstrip('\n') + '\n' + line + '\n'
+            path.write_text(text)
+            print('Updated keys:', ', '.join(values))
+            PY
+
+            echo "=== .env now has (values hidden) ==="
+            grep -E "^(MAIL_FROM|APP_PUBLIC_URL|APP_URL)=" .env | sed -E "s/=.*/=<hidden>/"
+
+            docker compose -f docker-compose.prod.yml up -d --force-recreate api
+
+            echo "Waiting for the API to come back…"
+            for i in $(seq 1 30); do
+              if docker compose -f docker-compose.prod.yml exec -T api node -e "process.exit(0)" 2>/dev/null; then break; fi
+              sleep 2
+            done
+
+            echo "=== Values the API container sees ==="
+            docker compose -f docker-compose.prod.yml exec -T api node -e '
+              console.log(JSON.stringify({
+                MAIL_FROM: process.env.MAIL_FROM,
+                APP_PUBLIC_URL: process.env.APP_PUBLIC_URL,
+                APP_URL: process.env.APP_URL,
+              }, null, 2));
+            '
+
+            echo "=== Resend send test (to delivered@resend.dev) ==="
+            docker compose -f docker-compose.prod.yml exec -T api node -e '
+              const key = process.env.RESEND_API_KEY;
+              const from = process.env.MAIL_FROM;
+              fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  from,
+                  to: ["delivered@resend.dev"],
+                  subject: "Ease & Bloom sender check",
+                  text: "If Resend accepts this message, password-reset emails can be delivered.",
+                }),
+              })
+                .then(async (res) => {
+                  console.log("Resend status:", res.status);
+                  console.log((await res.text()).slice(0, 600));
+                })
+                .catch((err) => console.log("Resend send failed:", err.message));
+            '
