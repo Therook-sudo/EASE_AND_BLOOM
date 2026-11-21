@@ -1,4 +1,10 @@
-import { Injectable, Logger, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ForbiddenException,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptText, decryptText } from './encryption.util';
 import { FlagAction } from './dto/resolve-flag.dto';
@@ -299,6 +305,140 @@ export class ModerationService {
         suggestedWarmDraft: `Hey love, I read what you shared and just wanted to check in on you. You don\'t have to carry this by yourself. I\'m here if you want to chat, and here are some confidential 24/7 resources: [Call 988 / Text 741741]. No pressure to reply, just wanted you to know you are seen.`,
       };
     });
+  }
+
+  /**
+   * Send the warm check-in as a real direct message, then record the outreach.
+   *
+   * Crisis care deliberately bypasses the normal "mutual follow" DM rule: the
+   * alert exists because this member is in distress, so the crisis team can
+   * reach her. Blocks are still respected — if either side has blocked the
+   * other, the DM is refused rather than forced through.
+   */
+  async sendCrisisOutreach(
+    escalationId: string,
+    responderId: string,
+    responderRole: string,
+    rawMessage: string,
+  ) {
+    if (!['CRISIS_LEAD', 'SUPER_ADMIN'].includes(responderRole)) {
+      throw new ForbiddenException('Confidential: Restricted to Crisis Care Leads.');
+    }
+
+    const message = (rawMessage || '').trim();
+    if (!message) throw new BadRequestException('Write a short check-in message first.');
+
+    const log = await this.prisma.crisisEscalationLog.findUnique({
+      where: { id: escalationId },
+    });
+    if (!log) throw new NotFoundException('Crisis record not found.');
+
+    const member = await this.prisma.user.findUnique({
+      where: { id: log.userId },
+      select: { id: true },
+    });
+    if (!member) throw new NotFoundException('That member account no longer exists.');
+
+    // Never force a message past a block in either direction.
+    const blocked = await this.prisma.block.findFirst({
+      where: {
+        OR: [
+          { blockerId: responderId, blockedId: member.id },
+          { blockerId: member.id, blockedId: responderId },
+        ],
+      },
+      select: { blockerId: true },
+    });
+    if (blocked) {
+      throw new BadRequestException(
+        'This member has blocked (or been blocked by) the crisis team, so a direct message cannot be delivered.',
+      );
+    }
+
+    const isSelf = member.id === responderId;
+
+    const conversationId = await this.prisma.$transaction(async (tx) => {
+      let targetConversationId: string | null = null;
+
+      // A crisis lead can have a normal chat with the member already; reuse it.
+      if (!isSelf) {
+        const existing = await tx.conversation.findMany({
+          where: { participants: { some: { userId: responderId } } },
+          include: { participants: { select: { userId: true } } },
+          orderBy: { lastMessageAt: 'desc' },
+          take: 50,
+        });
+        const match = existing.find(
+          (c) =>
+            c.participants.length === 2 &&
+            c.participants.some((p) => p.userId === member.id),
+        );
+
+        if (match) {
+          targetConversationId = match.id;
+        } else {
+          const created = await tx.conversation.create({
+            data: {
+              status: 'accepted',
+              participants: {
+                create: [{ userId: responderId }, { userId: member.id }],
+              },
+            },
+            select: { id: true },
+          });
+          targetConversationId = created.id;
+        }
+
+        await tx.message.create({
+          data: {
+            conversationId: targetConversationId,
+            senderId: responderId,
+            content: message.slice(0, 2000),
+            mediaUrl: null,
+          },
+        });
+
+        await tx.conversation.update({
+          where: { id: targetConversationId },
+          data: { lastMessageAt: new Date() },
+        });
+
+        await tx.conversationParticipant.updateMany({
+          where: { conversationId: targetConversationId, userId: responderId },
+          data: { lastReadAt: new Date() },
+        });
+
+        await tx.notification.create({
+          data: {
+            recipientId: member.id,
+            actorId: responderId,
+            eventType: 'new_message',
+            entityType: 'conversation',
+            entityId: targetConversationId,
+          },
+        });
+      }
+
+      await tx.crisisEscalationLog.update({
+        where: { id: escalationId },
+        data: {
+          responderId,
+          acknowledgedAt: new Date(),
+          outreachStatus: 'outreach_sent',
+          notesEncrypted: encryptText(message),
+        },
+      });
+
+      return targetConversationId;
+    });
+
+    return {
+      message: conversationId
+        ? 'Warm check-in sent, and the crisis log is marked as reached.'
+        : 'This alert came from your own account, so it was marked as reviewed.',
+      conversationId,
+      status: 'outreach_sent',
+    };
   }
 
   /**

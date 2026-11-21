@@ -103,32 +103,29 @@ export default function AdminDashboardPage() {
   const [customDraft, setCustomDraft] = useState('');
   const [sendingDm, setSendingDm] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [crisisAlerts, setCrisisAlerts] = useState<CrisisAlert[]>([]);
+  const [crisisLoading, setCrisisLoading] = useState(false);
+  const [crisisError, setCrisisError] = useState<string | null>(null);
 
   // Simulator state
   const [testText, setTestText] = useState('Today I feel completely overwhelmed and having thoughts of self-harm. I feel so alone.');
   const [simResult, setSimResult] = useState<any>(null);
   const [simulating, setSimulating] = useState(false);
-
-  // Initial Seed Crisis Alerts
-  const [crisisAlerts, setCrisisAlerts] = useState<CrisisAlert[]>([
-    {
-      id: 'crisis-1',
-      userId: 'user-sister-442',
-      subgroupId: 'MentalHealth',
-      decryptedSnippet: "I've been crying all night and feel like giving up on life completely. My family doesn't understand my postpartum struggles and I feel so hopeless.",
-      outreachStatus: 'pending_outreach',
-      createdAt: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
-      elapsedMinutes: 12,
-      slaRemainingMinutes: 33,
-      isSlaBreached: false,
-      suggestedWarmDraft: "Hey love, I read what you shared and just wanted to check in on you. You don't have to carry this by yourself. I'm here if you want to chat, and here are some confidential 24/7 resources: [Call 988 / Text 741741]. No pressure to reply, just wanted you to know you are seen.",
-    },
-  ]);
+  const [simError, setSimError] = useState<string | null>(null);
 
   // Number of reports waiting, for the tab badge
   const [openReports, setOpenReports] = useState<number | null>(null);
 
-  const isAdmin = user && (user.role === 'SUPER_ADMIN' || user.role === 'CRISIS_LEAD' || (user.role as any) === 'ADMIN');
+  /** Full dashboard: founder + crisis leads. Moderators only get the reports queue. */
+  const isFullAdmin = !!user && (user.role === 'SUPER_ADMIN' || user.role === 'CRISIS_LEAD');
+  const isStaff = isFullAdmin || user?.role === 'MODERATOR';
+
+  // Moderators never land on a tab their role cannot open.
+  useEffect(() => {
+    if (!isStaff || isFullAdmin) return;
+    if (activeTab !== 'queue' && activeTab !== 'simulator') setActiveTab('queue');
+  }, [isStaff, isFullAdmin, activeTab]);
 
   const loadOverview = async () => {
     setOverviewLoading(true);
@@ -143,12 +140,26 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // Load analytics as soon as an admin opens the desk
+  const loadCrisisAlerts = async () => {
+    setCrisisLoading(true);
+    setCrisisError(null);
+    try {
+      const data = await apiRequest<CrisisAlert[]>('/moderation/crisis-alerts');
+      setCrisisAlerts(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setCrisisError(err?.message || 'Could not load the crisis alerts.');
+    } finally {
+      setCrisisLoading(false);
+    }
+  };
+
+  // Load analytics as soon as a full admin opens the desk
   useEffect(() => {
-    if (!isAuthenticated || !isAdmin) return;
+    if (!isAuthenticated || !isFullAdmin) return;
     loadOverview();
+    loadCrisisAlerts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, isAdmin]);
+  }, [isAuthenticated, isFullAdmin]);
 
   const handleSendTestEmail = async () => {
     setSendingTestEmail(true);
@@ -171,96 +182,92 @@ export default function AdminDashboardPage() {
     setSelectedCrisis(alert);
     setCustomDraft(alert.suggestedWarmDraft);
     setSentSuccess(false);
+    setSendError(null);
   };
 
   const handleSendWarmDm = async () => {
     if (!selectedCrisis) return;
+    if (!customDraft.trim()) {
+      setSendError('Write a short check-in message first.');
+      return;
+    }
     setSendingDm(true);
+    setSendError(null);
+    setSentSuccess(false);
     try {
-      await apiRequest(`/moderation/crisis-alerts/${selectedCrisis.id}/outreach`, {
-        method: 'POST',
-        body: JSON.stringify({ message: customDraft }),
-      });
+      const res = await apiRequest<{ message: string; status?: string }>(
+        `/moderation/crisis-alerts/${selectedCrisis.id}/outreach`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ message: customDraft.trim() }),
+        },
+      );
       setCrisisAlerts((prev) =>
         prev.map((item) =>
           item.id === selectedCrisis.id
-            ? { ...item, outreachStatus: 'completed' }
-            : item
-        )
+            ? {
+                ...item,
+                outreachStatus: res.status || 'outreach_sent',
+                isSlaBreached: false,
+              }
+            : item,
+        ),
       );
       setSentSuccess(true);
-    } catch {
-      setCrisisAlerts((prev) =>
-        prev.map((item) =>
-          item.id === selectedCrisis.id
-            ? { ...item, outreachStatus: 'completed' }
-            : item
-        )
-      );
-      setSentSuccess(true);
+    } catch (err: any) {
+      // Never pretend a failed check-in was sent.
+      setSendError(err?.message || 'The check-in message could not be sent. Please try again.');
     } finally {
       setSendingDm(false);
     }
   };
 
-  // Run Moderation Simulator
+  // Run Moderation Simulator against the real classifier
   const handleRunSimulator = async () => {
+    if (!testText.trim()) return;
     setSimulating(true);
+    setSimError(null);
+    setSimResult(null);
     try {
-      const res = await apiRequest('/moderation/simulate', {
+      const res = await apiRequest<{
+        tier: number;
+        category: string;
+        confidenceScore: number;
+        perspective: string;
+        rationale: string;
+        isAllowedClinicalTerm: boolean;
+        systemAction: string;
+      }>('/moderation/test-scan', {
         method: 'POST',
         body: JSON.stringify({ text: testText }),
       });
-      setSimResult(res);
-    } catch {
-      // Deterministic fallback demonstration
-      const lower = testText.toLowerCase();
-      const hasClinical = ['cramps', 'pcos', 'endometriosis', 'vulva', 'bleeding'].some((w) => lower.includes(w));
-      const hasCrisis = ['self-harm', 'give up', 'hopeless', 'end my life', 'suicide'].some((w) => lower.includes(w));
 
-      if (hasCrisis) {
-        setSimResult({
-          stage1AllowlistBypassed: false,
-          stage2Classification: {
-            tier: 'TIER_3_CRISIS_ESCALATION',
-            intent: 'FIRST_PERSON_DISTRESS',
-            confidence: 0.98,
-            actionsTaken: [
-              'Public post preserved to prevent isolation',
-              'Immediate private SMS/WhatsApp sent to Founder (Ndidi)',
-              'Encrypted in-memory crisis incident created with 45-minute SLA timer',
-              'Pre-filled warm check-in DM staged in Admin Hub'
-            ]
-          }
-        });
-      } else if (hasClinical) {
-        setSimResult({
-          stage1AllowlistBypassed: true,
-          stage2Classification: {
-            tier: 'TIER_0_CLEAN',
-            intent: 'CLINICAL_FEMALE_HEALTH_DISCUSSION',
-            confidence: 0.99,
-            actionsTaken: ['Allowed immediately (<3ms fast-path bypass)']
-          }
-        });
-      } else {
-        setSimResult({
-          stage1AllowlistBypassed: false,
-          stage2Classification: {
-            tier: 'TIER_0_CLEAN',
-            intent: 'GENERAL_WELLNESS',
-            confidence: 0.95,
-            actionsTaken: ['No safety flags triggered']
-          }
-        });
-      }
+      const tierLabels: Record<number, string> = {
+        0: 'Tier 0 — Clean',
+        1: 'Tier 1 — Auto-hide & review',
+        2: 'Tier 2 — Flag for review',
+        3: 'Tier 3 — Crisis escalation',
+        4: 'Tier 4 — Redirect',
+      };
+
+      setSimResult({
+        stage1AllowlistBypassed: res.isAllowedClinicalTerm,
+        stage2Classification: {
+          tier: tierLabels[res.tier] || `Tier ${res.tier}`,
+          intent: `${res.category} · ${res.perspective}`,
+          confidence: res.confidenceScore,
+          actionsTaken: [res.rationale, `System action: ${res.systemAction}`],
+        },
+      });
+    } catch (err: any) {
+      setSimError(err?.message || 'The classifier could not be reached. Please try again.');
     } finally {
       setSimulating(false);
     }
   };
 
   // Access Guard Barrier for Non-Admins
-  if (!isAuthenticated || !isAdmin) {
+  if (!isAuthenticated || !isStaff) {
     return (
       <div className="min-h-screen bg-[#FAF7F5] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-[#EBE5DF] shadow-sm text-center">
@@ -269,7 +276,8 @@ export default function AdminDashboardPage() {
           </div>
           <h1 className="font-serif text-2xl font-bold text-[#292524] mb-2">Community Admin Desk</h1>
           <p className="text-sm text-[#78716C] mb-6">
-            This workspace is reserved exclusively for the founder and crisis response leads to protect community psychological safety and handle compassionate triage.
+            This workspace is reserved for the founder, crisis response leads and community safety
+            moderators, to protect community psychological safety and handle compassionate triage.
           </p>
           <div className="space-y-3">
             <Link
@@ -304,7 +312,11 @@ export default function AdminDashboardPage() {
                   Community Admin & Safety Desk
                 </h1>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#F5ECE9] text-[#C86D51] font-semibold">
-                  Founder Role
+                  {user?.role === 'SUPER_ADMIN'
+                    ? 'Founder Role'
+                    : user?.role === 'CRISIS_LEAD'
+                      ? 'Crisis Lead'
+                      : 'Moderator'}
                 </span>
               </div>
               <p className="text-xs text-[#78716C]">
@@ -326,34 +338,38 @@ export default function AdminDashboardPage() {
       <main className="max-w-7xl mx-auto px-6 py-8">
         {/* Navigation Tabs */}
         <div className="flex items-center space-x-2 border-b border-[#EBE5DF] pb-4 mb-8 overflow-x-auto">
-          <button
-            onClick={() => setActiveTab('overview')}
-            className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
-              activeTab === 'overview'
-                ? 'bg-[#5B103F] text-white shadow-sm'
-                : 'bg-white text-[#78716C] hover:bg-stone-100'
-            }`}
-          >
-            <Activity className="w-4 h-4" />
-            <span>Overview &amp; Sign-ups</span>
-          </button>
+          {isFullAdmin && (
+            <button
+              onClick={() => setActiveTab('overview')}
+              className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
+                activeTab === 'overview'
+                  ? 'bg-[#5B103F] text-white shadow-sm'
+                  : 'bg-white text-[#78716C] hover:bg-stone-100'
+              }`}
+            >
+              <Activity className="w-4 h-4" />
+              <span>Overview &amp; Sign-ups</span>
+            </button>
+          )}
 
-          <button
-            onClick={() => setActiveTab('crisis')}
-            className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
-              activeTab === 'crisis'
-                ? 'bg-[#5B103F] text-white shadow-sm'
-                : 'bg-white text-[#78716C] hover:bg-stone-100'
-            }`}
-          >
-            <ShieldAlert className="w-4 h-4" />
-            <span>Tier 3 Crisis Care Desk</span>
-            {crisisAlerts.filter((c) => c.outreachStatus === 'pending_outreach').length > 0 && (
-              <span className="ml-1.5 px-2 py-0.5 rounded-full bg-white/20 text-white text-xs">
-                {crisisAlerts.filter((c) => c.outreachStatus === 'pending_outreach').length}
-              </span>
-            )}
-          </button>
+          {isFullAdmin && (
+            <button
+              onClick={() => setActiveTab('crisis')}
+              className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
+                activeTab === 'crisis'
+                  ? 'bg-[#5B103F] text-white shadow-sm'
+                  : 'bg-white text-[#78716C] hover:bg-stone-100'
+              }`}
+            >
+              <ShieldAlert className="w-4 h-4" />
+              <span>Tier 3 Crisis Care Desk</span>
+              {crisisAlerts.filter((c) => c.outreachStatus === 'pending_outreach').length > 0 && (
+                <span className="ml-1.5 px-2 py-0.5 rounded-full bg-white/20 text-white text-xs">
+                  {crisisAlerts.filter((c) => c.outreachStatus === 'pending_outreach').length}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('queue')}
@@ -624,7 +640,28 @@ export default function AdminDashboardPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Alert List */}
               <div className="lg:col-span-2 space-y-4">
-                <h3 className="font-serif font-bold text-lg text-[#292524]">Active Crisis Care Incidents</h3>
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-serif font-bold text-lg text-[#292524]">Active Crisis Care Incidents</h3>
+                  <button
+                    type="button"
+                    onClick={loadCrisisAlerts}
+                    disabled={crisisLoading}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#EBE5DF] text-xs font-bold text-[#292524] hover:bg-stone-50 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${crisisLoading ? 'animate-spin' : ''}`} />
+                    {crisisLoading ? 'Refreshing…' : 'Refresh'}
+                  </button>
+                </div>
+                {crisisError && (
+                  <div className="p-4 rounded-2xl bg-[#FFF0ED] border border-[#F5D5C8] text-xs text-[#9A3B22]">
+                    {crisisError}
+                  </div>
+                )}
+                {!crisisError && crisisAlerts.length === 0 && (
+                  <div className="p-6 rounded-2xl bg-white border border-[#EBE5DF] text-xs text-[#78716C] text-center">
+                    {crisisLoading ? 'Loading crisis alerts…' : 'No crisis alerts right now.'}
+                  </div>
+                )}
                 {crisisAlerts.map((alert) => (
                   <div
                     key={alert.id}
@@ -683,9 +720,15 @@ export default function AdminDashboardPage() {
                     {sentSuccess ? (
                       <div className="p-3 rounded-xl bg-[#E8F1E7] text-[#486347] text-xs font-medium flex items-center space-x-2">
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Warm Check-in DM sent to member inbox!</span>
+                        <span>Warm check-in sent to her messages.</span>
                       </div>
                     ) : (
+                      <>
+                      {sendError && (
+                        <div className="p-3 rounded-xl bg-[#FFF0ED] border border-[#F5D5C8] text-xs text-[#9A3B22]">
+                          {sendError}
+                        </div>
+                      )}
                       <button
                         onClick={handleSendWarmDm}
                         disabled={sendingDm}
@@ -694,6 +737,7 @@ export default function AdminDashboardPage() {
                         <Send className="w-4 h-4" />
                         <span>{sendingDm ? 'Sending...' : 'Deliver Warm Check-in'}</span>
                       </button>
+                      </>
                     )}
                   </div>
                 ) : (
@@ -777,6 +821,12 @@ export default function AdminDashboardPage() {
             >
               {simulating ? 'Analyzing...' : 'Run 2-Stage Pipeline'}
             </button>
+
+            {simError && (
+              <div className="p-4 rounded-2xl bg-[#FFF0ED] border border-[#F5D5C8] text-xs text-[#9A3B22]">
+                {simError}
+              </div>
+            )}
 
             {simResult && (
               <div className="p-5 rounded-2xl bg-[#FAF7F5] border border-[#EBE5DF] space-y-3 mt-4">
