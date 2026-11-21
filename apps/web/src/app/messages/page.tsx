@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -25,6 +25,9 @@ import { ReportContentModal, BlockSisterModal } from '../../components/modals/Sa
 import AuthModal from '../../components/auth/AuthModal';
 import { realtimeDm } from '../../lib/socket';
 import { timeAgo } from '../../lib/time';
+
+// Layout effect in the browser (scroll before paint, no flicker), plain effect during SSR
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface Participant {
   id: string;
@@ -83,7 +86,9 @@ function MessagesContent() {
   const [loadingConvs, setLoadingConvs] = useState(false);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messageListRef = useRef<HTMLDivElement>(null);
+  // Whether the chat is scrolled to (or very near) the newest message
+  const nearBottomRef = useRef(true);
 
   // Keep the selected conversation id readable inside socket callbacks
   const selectedConvIdRef = useRef<string | null>(null);
@@ -293,12 +298,28 @@ function MessagesContent() {
     }
   }, [selectedConvId]);
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [selectedConvId, messages]);
-
   const activeConversation = conversations.find((c) => c.id === selectedConvId);
   const currentMessages = selectedConvId ? messages[selectedConvId] || [] : [];
+
+  // Only pull the chat to the bottom when it opens, when she sends, or when a
+  // new message lands while she is already at the bottom. Someone scrolled up
+  // reading older messages stays where she is. Scrolls the list itself, never
+  // the page, so the screen around the chat does not move.
+  const lastScrollConvRef = useRef<string | null>(null);
+  const lastMessageCountRef = useRef(0);
+  useIsomorphicLayoutEffect(() => {
+    const list = messageListRef.current;
+    if (!list) return;
+    const count = currentMessages.length;
+    const switched = lastScrollConvRef.current !== selectedConvId;
+    const grew = count > lastMessageCountRef.current;
+    lastScrollConvRef.current = selectedConvId;
+    lastMessageCountRef.current = count;
+    if (switched || (grew && (nearBottomRef.current || currentMessages[count - 1]?.isMine))) {
+      list.scrollTop = list.scrollHeight;
+      nearBottomRef.current = true;
+    }
+  }, [selectedConvId, currentMessages]);
 
   const startConversationWith = async (recipientId: string) => {
     setShowNewMessageModal(false);
@@ -432,7 +453,9 @@ function MessagesContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F5] flex flex-col">
+    // Fixed to the visible screen height so only the inbox and chat lists scroll;
+    // the page itself never scrolls, which stops the chat shifting on phones.
+    <div className="h-[100dvh] overflow-hidden bg-[#FAF7F5] flex flex-col">
       {/* Top Header — hidden on phones while a chat is open (the chat has its own back arrow) */}
       <header
         className={`sticky top-0 z-30 bg-white border-b border-[#EBE5DF] px-4 py-3 items-center justify-between ${
@@ -461,10 +484,10 @@ function MessagesContent() {
       </header>
 
       {/* Main Container */}
-      <div className="flex-1 max-w-5xl w-full mx-auto grid grid-cols-1 md:grid-cols-12 bg-white md:border-x md:border-[#EBE5DF] shadow-sm overflow-hidden">
+      <div className="flex-1 min-h-0 max-w-5xl w-full mx-auto grid grid-cols-1 grid-rows-1 md:grid-cols-12 bg-white md:border-x md:border-[#EBE5DF] shadow-sm overflow-hidden">
         {/* Left Column: Inbox List */}
         <div
-          className={`md:col-span-5 border-r border-[#EBE5DF] flex flex-col h-[calc(100vh-65px)] ${
+          className={`md:col-span-5 border-r border-[#EBE5DF] flex-col min-h-0 ${
             selectedConvId ? 'hidden md:flex' : 'flex'
           }`}
         >
@@ -626,8 +649,8 @@ function MessagesContent() {
 
         {/* Right Column: Chat Window */}
         <div
-          className={`md:col-span-7 flex flex-col md:h-[calc(100vh-65px)] bg-white ${
-            !selectedConvId ? 'hidden md:flex items-center justify-center' : 'flex h-[100dvh]'
+          className={`md:col-span-7 flex-col min-h-0 bg-white ${
+            !selectedConvId ? 'hidden md:flex items-center justify-center' : 'flex'
           }`}
         >
           {activeConversation ? (
@@ -714,7 +737,14 @@ function MessagesContent() {
               </div>
 
               {/* Message History */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAF7F5]">
+              <div
+                ref={messageListRef}
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+                }}
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3 bg-[#FAF7F5]"
+              >
                 {currentMessages.map((m) => (
                   <div
                     key={m.id}
@@ -732,7 +762,6 @@ function MessagesContent() {
                     <span className="text-[9px] text-stone-400 mt-1 px-1">{m.createdAt}</span>
                   </div>
                 ))}
-                <div ref={messagesEndRef} />
               </div>
 
               {/* Comprehensive Emoji Picker Popover */}
