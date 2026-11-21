@@ -423,7 +423,8 @@ export class UsersService {
       },
       include: { profile: true },
       orderBy: { createdAt: 'desc' },
-      take: 200,
+      // A name search only needs matching rows; plain suggestions scan wider
+      take: search ? 50 : 200,
     });
 
     const connectionFor = (otherId: string) => {

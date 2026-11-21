@@ -176,6 +176,10 @@ export class PostsService {
       whereClause.communityId = query.communityId;
       // Community feeds cover all time: "Popular" is the most-loved posts ever shared there
       whereClause.createdAt = undefined;
+    } else {
+      // Community conversations belong to their community. They never leak into
+      // the home feed or Explore.
+      whereClause.communityId = null;
     }
 
     const posts = await this.prisma.post.findMany({
@@ -307,6 +311,9 @@ export class PostsService {
       where: {
         authorId: userId,
         status: 'published',
+        // Community posts stay inside their community, except when she is
+        // looking at her own profile.
+        ...(isSelf ? {} : { communityId: null }),
         ...(isSelf ? {} : { isAnonymous: false }),
       },
       orderBy: { createdAt: 'desc' },
@@ -357,7 +364,7 @@ export class PostsService {
       where: {
         authorId: userId,
         status: 'visible',
-        post: { status: 'published' },
+        post: { status: 'published', ...(isSelf ? {} : { communityId: null }) },
         ...(isSelf ? {} : { isAnonymous: false }),
       },
       orderBy: { createdAt: 'desc' },

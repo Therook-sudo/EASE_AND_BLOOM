@@ -13,6 +13,7 @@ import {
   User as UserIcon,
   Settings as SettingsIcon,
   Sparkles,
+  Search,
   Users as UsersIcon,
 } from 'lucide-react';
 import { useAuthStore } from '../lib/auth-store';
@@ -242,20 +243,30 @@ export default function HomeFeed() {
         <header className="sticky top-0 z-30 bg-white border-b border-[#EBE5DF] px-4 py-3 flex items-center justify-between">
           <BrandLogo variant="header" />
 
-          <button
-            type="button"
-            onClick={() => setIsNotificationOpen(true)}
-            className="p-1.5 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors relative"
-            aria-label="Notifications"
-          >
-            <Bell className="w-5 h-5 text-stone-700" />
-            {/* Pink dot only when there is something unread */}
-            {unreadNotifications > 0 && (
-              <span className="flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-[#FE6CC5] text-white text-[9px] font-bold absolute top-0.5 right-0.5 ring-2 ring-white">
-                {unreadNotifications > 9 ? '9+' : unreadNotifications}
-              </span>
-            )}
-          </button>
+          <div className="flex items-center space-x-1">
+            <Link
+              href="/search"
+              className="p-1.5 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors"
+              aria-label="Search sisters"
+            >
+              <Search className="w-5 h-5 text-stone-700" />
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setIsNotificationOpen(true)}
+              className="p-1.5 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors relative"
+              aria-label="Notifications"
+            >
+              <Bell className="w-5 h-5 text-stone-700" />
+              {/* Pink dot only when there is something unread */}
+              {unreadNotifications > 0 && (
+                <span className="flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-[#FE6CC5] text-white text-[9px] font-bold absolute top-0.5 right-0.5 ring-2 ring-white">
+                  {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                </span>
+              )}
+            </button>
+          </div>
         </header>
 
         {/* Heading: Your Feed */}

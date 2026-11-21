@@ -93,6 +93,17 @@ export default function ExplorePage() {
           </span>
         </header>
 
+        {/* Find sisters — the visible username search entry */}
+        <div className="px-4 pt-3 pb-3">
+          <Link
+            href="/search"
+            className="flex items-center space-x-2 rounded-full border border-[#EBE5DF] bg-[#FAF7F5] px-4 py-2.5 text-xs text-stone-400 transition-colors hover:border-[#FE6CC5] hover:text-stone-600"
+          >
+            <Search className="w-4 h-4" />
+            <span>Search sisters by name or @username</span>
+          </Link>
+        </div>
+
         {/* Trends for you — user-created hashtags ranked by the trending engine */}
         <div className="border-b border-[#F0ECE7] bg-[#FAF7F5]/60">
           <div className="px-4 pt-3 pb-2">

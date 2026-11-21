@@ -40,7 +40,7 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
     const q = query.trim();
     const timer = setTimeout(() => {
       setLoading(true);
-      const params = q ? `?limit=10&q=${encodeURIComponent(q)}` : '?limit=6';
+      const params = q ? `?limit=20&q=${encodeURIComponent(q)}` : '?limit=6';
       apiRequest<SuggestedSister[]>(`/users/connections/suggestions${params}`)
         .then((data) => !cancelled && setSisters(Array.isArray(data) ? data : []))
         .catch(() => !cancelled && setSisters([]))

@@ -4,6 +4,7 @@ import React from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import {
   Home as HomeIcon,
+  Search as SearchIcon,
   Compass,
   MessageCircle,
   User as UserIcon,
@@ -27,6 +28,7 @@ export function AppSidebar() {
   const items = [
     { key: 'home', label: 'Home', href: '/', icon: HomeIcon },
     { key: 'explore', label: 'Explore', href: '/explore', icon: Compass },
+    { key: 'search', label: 'Find sisters', href: '/search', icon: SearchIcon },
     { key: 'communities', label: 'Communities', href: '/communities', icon: UsersIcon },
     { key: 'messages', label: 'Messages', href: '/messages', icon: MessageCircle },
   ];
