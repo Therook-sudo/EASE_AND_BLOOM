@@ -10,9 +10,11 @@ import {
   Shield,
   Heart,
   HelpCircle,
-  Smartphone
+  Smartphone,
+  ShieldCheck
 } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
+import { useAuthStore } from '../../lib/auth-store';
 import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
 import { AccountRow, DeleteAccountSheet } from './AccountSettings';
 import { BlockedAccountsRow } from './BlockedAccounts';
@@ -41,6 +43,10 @@ export function AccountSettingsModal({
 
   const [showHelplines, setShowHelplines] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Staff get a way into the admin desk from here (the phone has no sidebar)
+  const role = useAuthStore((s) => s.user?.role);
+  const isStaff = role === 'MODERATOR' || role === 'CRISIS_LEAD' || role === 'SUPER_ADMIN';
 
   if (!isOpen) return null;
 
@@ -298,6 +304,28 @@ export function AccountSettingsModal({
 
             </div>
           </div>
+
+          {/* Admin desk, staff only */}
+          {isStaff && (
+            <Link
+              href="/admin"
+              onClick={onClose}
+              className="bg-white rounded-2xl p-5 border border-[#EBE5DF] shadow-sm flex items-center justify-between group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#5B103F] shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-[#2C2623] group-hover:text-[#FE6CC5] transition-colors">
+                    Admin desk
+                  </p>
+                  <p className="text-[11px] text-stone-500">Reports, Community Notes and member safety</p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-stone-400 group-hover:text-[#FE6CC5] transition-colors shrink-0" />
+            </Link>
+          )}
 
           {/* App Card */}
           <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-3 shadow-sm">

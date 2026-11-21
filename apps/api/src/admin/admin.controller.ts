@@ -1,6 +1,7 @@
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { SetRoleDto } from './dto/set-role.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -18,6 +19,37 @@ export class AdminController {
   @ApiOperation({ summary: 'Sign-up and activity analytics for the admin dashboard' })
   async overview() {
     return this.adminService.getOverview();
+  }
+
+  @Get('members')
+  @Roles('SUPER_ADMIN', 'CRISIS_LEAD')
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'page', required: false })
+  @ApiOperation({ summary: 'All members with role and verification status (emails are admin-only)' })
+  async members(@Query('search') search?: string, @Query('page') page?: string) {
+    return this.adminService.listMembers(search, page);
+  }
+
+  @Patch('members/:id/role')
+  @Roles('SUPER_ADMIN')
+  @ApiOperation({ summary: "Change a member's role (founder only)" })
+  async setRole(@Param('id') id: string, @Body() dto: SetRoleDto, @CurrentUser() user: any) {
+    return this.adminService.setMemberRole(user.id, id, dto.role);
+  }
+
+  @Get('notes')
+  @Roles('MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN')
+  @ApiQuery({ name: 'status', required: false, enum: ['NEEDS_MORE_RATINGS', 'CURRENTLY_RATED_HELPFUL', 'NOT_HELPFUL'] })
+  @ApiOperation({ summary: 'Community Notes with rating counts, for staff oversight' })
+  async notes(@Query('status') status?: string) {
+    return this.adminService.listNotes(status);
+  }
+
+  @Delete('notes/:id')
+  @Roles('MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN')
+  @ApiOperation({ summary: 'Remove a Community Note that breaks the guidelines' })
+  async removeNote(@Param('id') id: string) {
+    return this.adminService.removeNote(id);
   }
 
   @Post('test-email')

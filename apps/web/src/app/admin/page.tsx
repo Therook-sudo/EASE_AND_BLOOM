@@ -24,6 +24,8 @@ import {
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { ReportsQueue } from '../../components/moderation/ReportsQueue';
+import { MembersPanel } from '../../components/admin/MembersPanel';
+import { NotesPanel } from '../../components/admin/NotesPanel';
 
 interface OverviewResponse {
   mailConfigured: boolean;
@@ -124,7 +126,7 @@ export default function AdminDashboardPage() {
   // Moderators never land on a tab their role cannot open.
   useEffect(() => {
     if (!isStaff || isFullAdmin) return;
-    if (activeTab !== 'queue' && activeTab !== 'simulator') setActiveTab('queue');
+    if (activeTab !== 'queue' && activeTab !== 'notes' && activeTab !== 'simulator') setActiveTab('queue');
   }, [isStaff, isFullAdmin, activeTab]);
 
   const loadOverview = async () => {
@@ -395,20 +397,22 @@ export default function AdminDashboardPage() {
             }`}
           >
             <FileText className="w-4 h-4" />
-            <span>Community Notes (X-Style)</span>
+            <span>Community Notes</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('members')}
-            className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
-              activeTab === 'members'
-                ? 'bg-[#5B103F] text-white shadow-sm'
-                : 'bg-white text-[#78716C] hover:bg-stone-100'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Members & Soft-Gate Audit</span>
-          </button>
+          {isFullAdmin && (
+            <button
+              onClick={() => setActiveTab('members')}
+              className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
+                activeTab === 'members'
+                  ? 'bg-[#5B103F] text-white shadow-sm'
+                  : 'bg-white text-[#78716C] hover:bg-stone-100'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>Members &amp; Roles</span>
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('simulator')}
@@ -753,49 +757,12 @@ export default function AdminDashboardPage() {
         {/* Tab 2: Content Triage Queue */}
         {activeTab === 'queue' && <ReportsQueue onCount={setOpenReports} />}
 
-        {/* Tab 3: Community Notes Desk */}
-        {activeTab === 'notes' && (
-          <div className="p-8 rounded-3xl bg-white border border-[#EBE5DF] shadow-sm text-center">
-            <FileText className="w-12 h-12 text-[#C86D51] mx-auto mb-3" />
-            <h3 className="font-serif font-bold text-lg text-[#292524] mb-2">X-Style Community Notes Oversight</h3>
-            <p className="text-sm text-[#78716C] max-w-lg mx-auto mb-4">
-              Community members propose contextual fact-checking notes with verified citations (WHO, NHS, PubMed). 
-              Notes that achieve &ge;70% consensus are automatically pinned beneath contested health discussions.
-            </p>
-            <span className="inline-block px-3 py-1 rounded-full bg-[#F5ECE9] text-[#C86D51] text-xs font-semibold">
-              Phase 5 Feature Hub
-            </span>
-          </div>
-        )}
+        {/* Tab 3: Community Notes oversight */}
+        {activeTab === 'notes' && <NotesPanel />}
 
-        {/* Tab 4: Members & Soft-Gate Audit */}
-        {activeTab === 'members' && (
-          <div className="bg-white rounded-3xl p-6 border border-[#EBE5DF] shadow-sm">
-            <h3 className="font-serif font-bold text-lg text-[#292524] mb-4">Soft-Gate Verification Log</h3>
-            <p className="text-sm text-[#78716C] mb-6">
-              Review members verified via the 3-question "This-or-That" Soft CAPTCHA onboarding flow.
-            </p>
-            <div className="divide-y divide-[#EBE5DF]">
-              <div className="py-3 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-[#292524]">Ndidi Ezeliora (@founder)</p>
-                  <p className="text-xs text-[#8BA888]">Super Admin • Verified WhatsApp Origin Member</p>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-[#E8F1E7] text-[#486347] text-xs font-semibold">
-                  Founder Shield
-                </span>
-              </div>
-              <div className="py-3 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-[#292524]">Sister Amina (@amina_health)</p>
-                  <p className="text-xs text-[#78716C]">Soft-Gate Passed: 3/3 Correct • Member Since Sept 2026</p>
-                </div>
-                <span className="px-2.5 py-1 rounded-full bg-[#F5ECE9] text-[#C86D51] text-xs font-semibold">
-                  MEMBER
-                </span>
-              </div>
-            </div>
-          </div>
+        {/* Tab 4: Members & roles (founder and crisis leads; only the founder changes roles) */}
+        {activeTab === 'members' && isFullAdmin && (
+          <MembersPanel canEditRoles={user?.role === 'SUPER_ADMIN'} currentUserId={user?.id} />
         )}
 
         {/* Tab 5: 2-Stage Classifier Simulator */}

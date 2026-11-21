@@ -11,9 +11,12 @@ import {
   Users as UsersIcon,
   Plus,
   LogOut,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { BrandLogo } from '../brand/BrandLogo';
+
+const STAFF_ROLES = ['MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN'];
 
 /**
  * X-style left sidebar shown on desktop (lg+).
@@ -32,6 +35,11 @@ export function AppSidebar() {
     { key: 'communities', label: 'Communities', href: '/communities', icon: UsersIcon },
     { key: 'messages', label: 'Messages', href: '/messages', icon: MessageCircle },
   ];
+
+  // Only staff ever see the way into the admin desk
+  if (isAuthenticated && user && STAFF_ROLES.includes(user.role)) {
+    items.push({ key: 'admin', label: 'Admin desk', href: '/admin', icon: ShieldCheck });
+  }
 
   const handleProfile = () => {
     if (!isAuthenticated) {
