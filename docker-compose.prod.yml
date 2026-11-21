@@ -20,6 +20,8 @@ services:
       # Emails (password reset). Resend API key + a sender on a domain verified in Resend.
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-Ease & Bloom <hello@easeandbloom.org>}
+      # Links inside emails must point at the app, not the marketing site.
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://app.easeandbloom.org}
       APP_URL: ${APP_URL:-https://app.easeandbloom.org}
       # Optional: also check links against Google's list of dangerous sites
       GOOGLE_SAFE_BROWSING_KEY: ${GOOGLE_SAFE_BROWSING_KEY:-}

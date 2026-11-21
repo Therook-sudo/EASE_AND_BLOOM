@@ -58,8 +58,37 @@ export class AuthService {
     throw new HttpException('Too many attempts. Please wait a few minutes and try again.', HttpStatus.TOO_MANY_REQUESTS);
   }
 
+  /**
+   * Public web app URL used inside emailed links (password reset, etc.).
+   * `APP_PUBLIC_URL` wins, then `APP_URL`. Links must always point at the app,
+   * never the marketing site, so an `APP_URL` set to the apex domain is fixed.
+   */
   private appUrl() {
-    return (this.configService.get<string>('APP_URL') || 'https://app.easeandbloom.org').replace(/\/+$/, '');
+    const configured = (
+      this.configService.get<string>('APP_PUBLIC_URL') ||
+      this.configService.get<string>('APP_URL') ||
+      ''
+    )
+      .trim()
+      .replace(/\/+$/, '');
+
+    if (!configured) return 'https://app.easeandbloom.org';
+
+    try {
+      const url = new URL(configured);
+      if (url.hostname === 'easeandbloom.org' || url.hostname === 'www.easeandbloom.org') {
+        this.logger.warn(
+          `APP_URL points at the marketing site (${configured}); using the app domain for email links.`,
+        );
+        url.hostname = 'app.easeandbloom.org';
+        return url.toString().replace(/\/+$/, '');
+      }
+    } catch {
+      this.logger.warn(`APP_URL is not a valid URL ("${configured}"); using the app domain for email links.`);
+      return 'https://app.easeandbloom.org';
+    }
+
+    return configured;
   }
 
   private readonly quizQuestions: QuizQuestion[] = [

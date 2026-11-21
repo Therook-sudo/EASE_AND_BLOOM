@@ -44,5 +44,51 @@ jobs:
             grep -E "^(RESEND_API_KEY|MAIL_FROM|APP_URL)=" .env 2>/dev/null | sed -E "s/=.*/=<hidden>/" || echo "(.env not found or keys absent)"
 
             echo
+            echo "=== Resend account check (key validity + verified domains) ==="
+            docker compose -f docker-compose.prod.yml exec -T api node -e '
+              const key = process.env.RESEND_API_KEY;
+              if (!key) { console.log("No RESEND_API_KEY set."); process.exit(0); }
+              fetch("https://api.resend.com/domains", { headers: { Authorization: `Bearer ${key}` } })
+                .then(async (res) => {
+                  console.log("Resend /domains status:", res.status);
+                  const text = await res.text();
+                  try {
+                    const json = JSON.parse(text);
+                    const list = json?.data || [];
+                    if (!list.length) console.log("No domains on this Resend account.");
+                    for (const d of list) {
+                      console.log(`- ${d.name} | status=${d.status} | region=${d.region || "n/a"}`);
+                    }
+                  } catch {
+                    console.log("Raw reply:", text.slice(0, 500));
+                  }
+                })
+                .catch((err) => console.log("Resend check failed:", err.message));
+            ' || true
+
+            echo
+            echo "=== Recently sent emails (Resend) ==="
+            docker compose -f docker-compose.prod.yml exec -T api node -e '
+              const key = process.env.RESEND_API_KEY;
+              if (!key) process.exit(0);
+              fetch("https://api.resend.com/emails?limit=10", { headers: { Authorization: `Bearer ${key}` } })
+                .then(async (res) => {
+                  console.log("Resend /emails status:", res.status);
+                  const text = await res.text();
+                  try {
+                    const json = JSON.parse(text);
+                    const list = json?.data || [];
+                    if (!list.length) console.log("No emails listed (or endpoint unsupported by this plan).");
+                    for (const e of list) {
+                      console.log(`- ${e.created_at || ""} | to=${e.to} | status=${e.last_event || "unknown"} | ${e.subject || ""}`);
+                    }
+                  } catch {
+                    console.log("Raw reply:", text.slice(0, 500));
+                  }
+                })
+                .catch((err) => console.log("Resend check failed:", err.message));
+            ' || true
+
+            echo
             echo "=== Recent email delivery errors ==="
             docker compose -f docker-compose.prod.yml logs --tail=1000 api 2>&1 | grep -i "Email not sent" | tail -20 || echo "No email errors in recent logs."
