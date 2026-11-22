@@ -282,6 +282,43 @@ export class AdminService {
     return { ...updated, message: `Role updated to ${updated.role}.` };
   }
 
+  /**
+   * Suspend or restore a member directly (not only from a report). A suspended
+   * member is signed out on her next request and cannot sign back in.
+   * Team accounts must first be set back to Member.
+   */
+  async setMemberSuspension(actorId: string, targetId: string, suspended: boolean, reason?: string) {
+    if (actorId === targetId) {
+      throw new BadRequestException('You cannot suspend your own account.');
+    }
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetId },
+      select: { id: true, role: true },
+    });
+    if (!target) throw new NotFoundException('Member not found.');
+    if (suspended && target.role !== 'MEMBER') {
+      throw new BadRequestException('Team accounts cannot be suspended. Change her role to Member first.');
+    }
+
+    const note = (reason || '').trim();
+    const updated = await this.prisma.user.update({
+      where: { id: targetId },
+      data: suspended
+        ? {
+            isSuspended: true,
+            suspendedReason:
+              'Your account has been paused for breaking the Code of Conduct. Email hello@easeandbloom.org to appeal.' +
+              (note ? ` Reason: ${note}` : ''),
+          }
+        : { isSuspended: false, suspendedReason: null },
+      select: { id: true, isSuspended: true },
+    });
+    return {
+      ...updated,
+      message: suspended ? 'Account suspended.' : 'Account restored. She can sign in again.',
+    };
+  }
+
   /** Community Notes for staff oversight, newest first, optionally by status. */
   async listNotes(rawStatus?: string) {
     const status = Object.values(NoteStatus).includes(rawStatus as NoteStatus)

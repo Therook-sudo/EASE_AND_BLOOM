@@ -25,6 +25,8 @@ interface ReportItem {
   createdAt: string;
   reporter: Person | null;
   byApp: boolean;
+  /** Which automatic check raised it, when the app opened the report itself */
+  appCheck?: 'link' | 'safety' | null;
   reportedUser: Person | null;
   openReportsAgainstUser: number;
   canBanWebsite?: boolean;
@@ -160,7 +162,13 @@ export function ReportsQueue({ onCount }: { onCount?: (open: number) => void }) 
               </p>
               <p>
                 <strong>From:</strong>{' '}
-                {item.byApp ? 'the app (automatic link check)' : item.reporter ? `@${item.reporter.username}` : 'a deleted account'}
+                {item.byApp
+                  ? item.appCheck === 'safety'
+                    ? 'the app (automatic safety check)'
+                    : 'the app (automatic link check)'
+                  : item.reporter
+                    ? `@${item.reporter.username}`
+                    : 'a deleted account'}
               </p>
             </div>
 

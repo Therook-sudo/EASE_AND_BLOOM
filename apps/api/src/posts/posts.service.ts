@@ -758,10 +758,15 @@ export class PostsService {
       },
     });
 
+    // Same safety check as posts. A reply hidden for review sends no
+    // notifications (it is counted, like replies hidden by member reports).
+    const hidden = await this.moderationService.processCommentModeration(comment, dto.content, userId);
+
     await this.prisma.post.update({
       where: { id: postId },
       data: { commentsCount: { increment: 1 } },
     });
+    if (hidden) return this.formatComment(comment, userId);
 
     // Gentle notifications: tell the post author (and the parent reply's author) they got a reply
     const notifyRecipients = new Set<string>();

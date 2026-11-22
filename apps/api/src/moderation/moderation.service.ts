@@ -6,6 +6,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
+import { AUTOMATIC_CHECK_MARKER } from '../common/automatic-report';
 import { encryptText, decryptText } from './encryption.util';
 import { FlagAction } from './dto/resolve-flag.dto';
 
@@ -39,7 +41,10 @@ export class ModerationService {
     'fibroids', 'cervix', 'pelvic', 'discharge', 'infertility', 'hot flashes', 'menopause'
   ];
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
 
   /**
    * Hybrid 2-Stage Contextual Classifier Pipeline
@@ -149,21 +154,13 @@ export class ModerationService {
 
       this.logger.warn(`[Tier 1 Auto-Hide] Post ${post.id} paused for review: ${evalResult.rationale}`);
     } else if (evalResult.tier === ModerationTier.TIER_3_CRISIS_ESCALATE) {
-      // Keep post visible + create encrypted crisis escalation record + trigger mobile ping
-      const encryptedSnippet = encryptText(rawContent);
-
-      const escalation = await this.prisma.crisisEscalationLog.create({
-        data: {
-          flagId: post.id,
-          userId: authorId,
-          subgroupId: post.tags && post.tags.length > 0 ? post.tags[0].tagId : 'general',
-          contentSnippetEncrypted: encryptedSnippet,
-          outreachStatus: 'pending_outreach',
-        },
-      });
-
-      // Dispatch simulated mobile alert to the founder
-      this.dispatchCrisisMobileAlert(escalation.id, authorId, rawContent);
+      // Keep the post visible, store an encrypted crisis record and alert the crisis team
+      await this.raiseCrisisAlert(
+        post.id,
+        authorId,
+        post.tags && post.tags.length > 0 ? post.tags[0].tagId : 'general',
+        rawContent,
+      );
     } else if (evalResult.tier === ModerationTier.TIER_2_FLAG_REVIEW) {
       // Stays visible + adds to 24h review queue
       await this.prisma.contentFlag.create({
@@ -183,12 +180,97 @@ export class ModerationService {
   }
 
   /**
-   * Dispatches mobile alert (WhatsApp/Telegram/SMS webhook) to founder
+   * Run a new reply through the same classifier as posts.
+   * Tier 1: hide the reply and open a report. Tier 2: keep it visible and open
+   * a report. Tier 3: keep it visible and raise a crisis alert.
+   * Returns true when the reply was hidden.
    */
-  private dispatchCrisisMobileAlert(escalationId: string, userId: string, snippet: string) {
-    this.logger.log(
-      `🚨 [TIER 3 CRISIS MOBILE ALERT DISPATCHED] -> Founder phone pinged! Escalation ID: ${escalationId}. Member: ${userId}. Snippet preview: "${snippet.slice(0, 60)}..."`
+  async processCommentModeration(
+    comment: { id: string; postId: string; isAnonymous: boolean },
+    rawContent: string,
+    authorId: string,
+  ): Promise<boolean> {
+    const evalResult = this.evaluateContent(rawContent, comment.isAnonymous);
+
+    if (evalResult.tier === ModerationTier.TIER_1_AUTO_HIDE) {
+      await this.prisma.comment.update({ where: { id: comment.id }, data: { status: 'under_review' } });
+      await this.openAutomaticReport(comment.id, authorId, 'harassment', rawContent, `Hidden until reviewed. ${evalResult.rationale}`);
+      return true;
+    }
+    if (evalResult.tier === ModerationTier.TIER_2_FLAG_REVIEW) {
+      await this.openAutomaticReport(comment.id, authorId, 'health_misinfo', rawContent, `Still visible. ${evalResult.rationale}`);
+    } else if (evalResult.tier === ModerationTier.TIER_3_CRISIS_ESCALATE) {
+      await this.raiseCrisisAlert(comment.id, authorId, 'reply', rawContent);
+    }
+    return false;
+  }
+
+  /** A report the app opens by itself for a reply, shown in the Reports tab. */
+  private async openAutomaticReport(commentId: string, authorId: string, reason: string, content: string, note: string) {
+    await this.prisma.report.create({
+      data: {
+        reporterId: null,
+        reportedUserId: authorId,
+        targetType: 'comment',
+        targetId: commentId,
+        reason,
+        details: `${AUTOMATIC_CHECK_MARKER} ${note}`,
+        snapshot: content.slice(0, 2000),
+      },
+    });
+  }
+
+  /**
+   * Store an encrypted crisis record for a post or reply, then email the
+   * founder and crisis leads. The post or reply stays visible on purpose.
+   */
+  private async raiseCrisisAlert(contentId: string, authorId: string, subgroupId: string, rawContent: string) {
+    const escalation = await this.prisma.crisisEscalationLog.create({
+      data: {
+        flagId: contentId,
+        userId: authorId,
+        subgroupId,
+        contentSnippetEncrypted: encryptText(rawContent),
+        outreachStatus: 'pending_outreach',
+      },
+    });
+    this.logger.warn(`[Tier 3] Crisis alert ${escalation.id} raised; emailing the crisis team.`);
+    // In the background: a slow or failing email must never block her post
+    this.emailCrisisTeam(escalation.id).catch((err) =>
+      this.logger.error(`Crisis alert ${escalation.id}: email to the crisis team failed: ${err?.message || err}`),
     );
+  }
+
+  /**
+   * Tell every founder and crisis lead that an alert is waiting. The email
+   * deliberately contains nothing about the member or what she wrote; the
+   * details stay encrypted behind the admin sign-in.
+   */
+  private async emailCrisisTeam(escalationId: string) {
+    if (!this.mail.isConfigured) {
+      this.logger.error(`Crisis alert ${escalationId}: email is not configured (RESEND_API_KEY), so nobody was emailed.`);
+      return;
+    }
+    const team = await this.prisma.user.findMany({
+      where: { role: { in: ['CRISIS_LEAD', 'SUPER_ADMIN'] }, isSuspended: false },
+      select: { email: true },
+    });
+    const deskUrl = `${(process.env.APP_PUBLIC_URL || 'https://app.easeandbloom.org').replace(/\/$/, '')}/admin`;
+    const text =
+      'A member may need support. A new crisis alert is waiting on the Crisis Care desk.\n\n' +
+      `Please open it within 45 minutes: ${deskUrl}\n\n` +
+      'For her privacy, this email does not say who it is or what was written. Sign in to see the details.';
+    const html =
+      '<p><strong>A member may need support.</strong> A new crisis alert is waiting on the Crisis Care desk.</p>' +
+      `<p>Please open it within 45 minutes: <a href="${deskUrl}">${deskUrl}</a></p>` +
+      '<p style="color:#78716C">For her privacy, this email does not say who it is or what was written. Sign in to see the details.</p>';
+
+    let sent = 0;
+    for (const { email } of team) {
+      const ok = await this.mail.send({ to: email, subject: 'Ease & Bloom: a member may need support', text, html });
+      if (ok) sent++;
+    }
+    this.logger.log(`Crisis alert ${escalationId}: emailed ${sent} of ${team.length} crisis team member(s).`);
   }
 
   /**
@@ -251,9 +333,10 @@ export class ModerationService {
     }
 
     if (action === FlagAction.CONFIRM_REMOVAL && flag.post) {
+      // Same status the Reports tab uses when a moderator removes a post
       await this.prisma.post.update({
         where: { id: flag.contentId },
-        data: { status: 'deleted' },
+        data: { status: 'removed' },
       });
     } else if (action === FlagAction.RESTORE_POST && flag.post) {
       await this.prisma.post.update({

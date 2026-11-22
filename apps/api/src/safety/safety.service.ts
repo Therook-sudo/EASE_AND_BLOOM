@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RateLimiter } from '../auth/rate-limiter';
 import { LinkSafetyService, isProtectedDomain, registrableDomain } from './link-safety.service';
 import { CreateReportDto } from './dto/safety.dto';
+import { AUTOMATIC_CHECK_MARKER } from '../common/automatic-report';
 
 const MODERATOR_ROLES = ['MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN'];
 /** This many different members reporting a post or reply hides it until a moderator looks */
@@ -295,7 +296,8 @@ export class SafetyService {
       createdAt: r.createdAt,
       reviewedAt: r.reviewedAt,
       reporter: person(r.reporter),
-      byApp: !r.reporterId && r.reason === 'scam_link',
+      byApp: !r.reporterId && (r.reason === 'scam_link' || (r.details || '').startsWith(AUTOMATIC_CHECK_MARKER)),
+      appCheck: r.reporterId ? null : r.reason === 'scam_link' ? 'link' : (r.details || '').startsWith(AUTOMATIC_CHECK_MARKER) ? 'safety' : null,
       reportedUser: person(r.reportedUser),
       // Only offer "Ban this website" when the website itself was the problem
       canBanWebsite: r.targetType === 'link' && Boolean(r.targetId) && !isProtectedDomain(r.targetId || '') && !(r.details || '').includes('scam wording'),

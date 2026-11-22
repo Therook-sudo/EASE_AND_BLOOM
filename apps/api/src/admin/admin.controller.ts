@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } f
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { SetRoleDto } from './dto/set-role.dto';
+import { SetSuspensionDto } from './dto/set-suspension.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -40,6 +41,13 @@ export class AdminController {
   @ApiOperation({ summary: "Change a member's role (founder only)" })
   async setRole(@Param('id') id: string, @Body() dto: SetRoleDto, @CurrentUser() user: any) {
     return this.adminService.setMemberRole(user.id, id, dto.role);
+  }
+
+  @Patch('members/:id/suspension')
+  @Roles('SUPER_ADMIN', 'CRISIS_LEAD')
+  @ApiOperation({ summary: 'Suspend or restore a member account' })
+  async setSuspension(@Param('id') id: string, @Body() dto: SetSuspensionDto, @CurrentUser() user: any) {
+    return this.adminService.setMemberSuspension(user.id, id, dto.suspended, dto.reason);
   }
 
   @Get('notes')

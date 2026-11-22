@@ -24,6 +24,7 @@ import {
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { ReportsQueue } from '../../components/moderation/ReportsQueue';
+import { FlaggedPostsQueue } from '../../components/moderation/FlaggedPostsQueue';
 import { MembersPanel } from '../../components/admin/MembersPanel';
 import { NotesPanel } from '../../components/admin/NotesPanel';
 import { ActiveMembersCard, type ActivityStats } from '../../components/admin/ActiveMembersCard';
@@ -120,6 +121,9 @@ export default function AdminDashboardPage() {
 
   // Number of reports waiting, for the tab badge
   const [openReports, setOpenReports] = useState<number | null>(null);
+  // Posts the safety check flagged, waiting for review (also counted on the Reports tab)
+  const [flaggedPosts, setFlaggedPosts] = useState<number | null>(null);
+  const reportsBadge = (openReports || 0) + (flaggedPosts || 0);
 
   /** Full dashboard: founder + crisis leads. Moderators only get the reports queue. */
   const isFullAdmin = !!user && (user.role === 'SUPER_ADMIN' || user.role === 'CRISIS_LEAD');
@@ -385,8 +389,8 @@ export default function AdminDashboardPage() {
           >
             <AlertTriangle className="w-4 h-4" />
             <span>Reports</span>
-            {openReports ? (
-              <span className="ml-1.5 px-2 py-0.5 rounded-full bg-[#EBE5DF] text-[#78716C] text-xs">{openReports}</span>
+            {reportsBadge ? (
+              <span className="ml-1.5 px-2 py-0.5 rounded-full bg-[#EBE5DF] text-[#78716C] text-xs">{reportsBadge}</span>
             ) : null}
           </button>
 
@@ -641,7 +645,8 @@ export default function AdminDashboardPage() {
                 </h2>
                 <p className="text-xs text-[#78716C] mt-1 leading-relaxed">
                   Ease & Bloom never auto-deletes public crisis disclosures—doing so isolates members in distress. 
-                  When distress triggers are identified, an urgent alert is dispatched to Ndidi, and a 1-tap warm check-in DM is staged with a 45-minute SLA target.
+                  When a post or reply shows signs of distress, the founder and crisis leads get an email (with no
+                  private details) and a warm check-in message is ready here, with a 45-minute target to reach out.
                 </p>
               </div>
             </div>
@@ -760,7 +765,12 @@ export default function AdminDashboardPage() {
         )}
 
         {/* Tab 2: Content Triage Queue */}
-        {activeTab === 'queue' && <ReportsQueue onCount={setOpenReports} />}
+        {activeTab === 'queue' && (
+          <div className="space-y-6">
+            <FlaggedPostsQueue onCount={setFlaggedPosts} />
+            <ReportsQueue onCount={setOpenReports} />
+          </div>
+        )}
 
         {/* Tab 3: Community Notes oversight */}
         {activeTab === 'notes' && <NotesPanel />}

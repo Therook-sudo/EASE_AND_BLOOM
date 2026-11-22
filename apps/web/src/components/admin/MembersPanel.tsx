@@ -119,6 +119,44 @@ export function MembersPanel({
     }
   };
 
+  const toggleSuspension = async (member: MemberRow) => {
+    const name = member.displayName || member.email;
+    const suspend = !member.isSuspended;
+    let reason: string | undefined;
+    if (suspend) {
+      const answer = window.prompt(
+        `Suspend ${name}?\n\nShe will be signed out and cannot sign back in until you restore her. ` +
+          'Optional: add a short reason (she will see it when she tries to sign in).',
+        '',
+      );
+      if (answer === null) return; // cancelled
+      reason = answer.trim() || undefined;
+    } else if (!window.confirm(`Restore ${name}? She will be able to sign in again.`)) {
+      return;
+    }
+
+    setSavingId(member.id);
+    try {
+      await apiRequest(`/admin/members/${member.id}/suspension`, {
+        method: 'PATCH',
+        body: JSON.stringify({ suspended: suspend, reason }),
+      });
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              members: prev.members.map((m) => (m.id === member.id ? { ...m, isSuspended: suspend } : m)),
+            }
+          : prev,
+      );
+      toast(suspend ? `${name} is suspended.` : `${name} is restored and can sign in again.`, 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Could not update the account.', 'error');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
@@ -255,6 +293,21 @@ export function MembersPanel({
                     <span className="px-2.5 py-1 rounded-full bg-[#F5ECE9] text-[#C86D51] text-[10px] font-bold">
                       {ROLE_LABEL[m.role]}
                     </span>
+                  )}
+                  {/* Team accounts must be set back to Member before they can be suspended */}
+                  {!isSelf && (m.isSuspended || m.role === 'MEMBER') && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSuspension(m)}
+                      disabled={savingId === m.id}
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors disabled:opacity-50 ${
+                        m.isSuspended
+                          ? 'border-[#CFE3CD] text-[#4F7A4C] hover:bg-[#EEF6ED]'
+                          : 'border-[#F5D5C8] text-[#9A3B22] hover:bg-[#FFF0ED]'
+                      }`}
+                    >
+                      {m.isSuspended ? 'Restore' : 'Suspend'}
+                    </button>
                   )}
                 </div>
               </div>
