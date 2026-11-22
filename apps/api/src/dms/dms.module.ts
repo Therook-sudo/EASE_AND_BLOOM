@@ -4,12 +4,13 @@ import { DmsController } from './dms.controller';
 import { DmsService } from './dms.service';
 import { DmsGateway } from './dms.gateway';
 import { PrismaModule } from '../prisma/prisma.module';
+import { jwtSecret } from '../common/secrets';
 
 @Module({
   imports: [
     PrismaModule,
     JwtModule.register({
-      secret: process.env.JWT_SECRET || 'ease-and-bloom-super-secret-key-2026',
+      secret: jwtSecret(),
     }),
   ],
   controllers: [DmsController],

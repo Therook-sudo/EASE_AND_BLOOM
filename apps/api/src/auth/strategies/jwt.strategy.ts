@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { lagosDay } from '../../common/activity-day';
+import { jwtSecret } from '../../common/secrets';
 
 /** Write "last seen" at most this often per member. */
 const SEEN_WRITE_INTERVAL_MS = 5 * 60 * 1000;
@@ -21,7 +22,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>('JWT_SECRET') || 'ease-and-bloom-super-secret-key-2026',
+      secretOrKey: jwtSecret(),
     });
   }
 

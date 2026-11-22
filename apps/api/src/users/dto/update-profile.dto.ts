@@ -1,6 +1,7 @@
 import { IsString, IsOptional, MaxLength, IsEnum, IsBoolean, Matches } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { DMPrivacy } from '@prisma/client';
+import { SAFE_MEDIA_URL, SAFE_MEDIA_URL_MESSAGE } from '../../common/safe-media-url';
 
 export class UpdateProfileDto {
   @ApiPropertyOptional({ example: 'Sarah J.' })
@@ -18,6 +19,7 @@ export class UpdateProfileDto {
   @ApiPropertyOptional({ example: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb' })
   @IsOptional()
   @IsString()
+  @Matches(SAFE_MEDIA_URL, { message: SAFE_MEDIA_URL_MESSAGE })
   avatarUrl?: string;
 
   @ApiPropertyOptional({ enum: DMPrivacy, example: DMPrivacy.MUTUAL_FOLLOWS })

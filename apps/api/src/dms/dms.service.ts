@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { SafetyService } from '../safety/safety.service';
 import { LinkSafetyService } from '../safety/link-safety.service';
+import { SAFE_UPLOADED_URL } from '../common/safe-media-url';
 
 @Injectable()
 export class DmsService implements OnModuleInit {
@@ -310,6 +311,9 @@ export class DmsService implements OnModuleInit {
 
     const content = (dto.content || '').trim();
     const mediaUrl = dto.mediaUrl?.trim() || null;
+    if (mediaUrl && !SAFE_UPLOADED_URL.test(mediaUrl)) {
+      throw new BadRequestException('That photo link is not allowed. Please attach the photo again.');
+    }
     if (!content && !mediaUrl) {
       throw new BadRequestException('Write a message or attach a photo first.');
     }

@@ -1,4 +1,5 @@
-import { IsString, IsNotEmpty, IsOptional, IsBoolean, IsArray, ValidateNested, ArrayMinSize, MaxLength, IsInt, Min, Max } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsBoolean, IsArray, ValidateNested, ArrayMinSize, MaxLength, IsInt, Min, Max, Matches } from 'class-validator';
+import { SAFE_MEDIA_URL, SAFE_MEDIA_URL_MESSAGE } from '../../common/safe-media-url';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -70,6 +71,7 @@ export class CreatePostDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @Matches(SAFE_MEDIA_URL, { each: true, message: SAFE_MEDIA_URL_MESSAGE })
   mediaUrls?: string[];
 
   @ApiPropertyOptional({

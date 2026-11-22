@@ -13,6 +13,7 @@ import {
 import { Server, Socket } from 'socket.io';
 import { PrismaService } from '../prisma/prisma.service';
 import { DmsService } from './dms.service';
+import { jwtSecret } from '../common/secrets';
 
 const allowedOrigins = [
   'https://easeandbloom.org',
@@ -70,9 +71,7 @@ export class DmsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (!token) return null;
     try {
       const payload = this.jwtService.verify(token, {
-        secret:
-          this.configService.get<string>('JWT_SECRET') ||
-          'ease-and-bloom-super-secret-key-2026',
+        secret: jwtSecret(),
       });
       return payload?.sub || null;
     } catch {

@@ -4,8 +4,12 @@ import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { json, urlencoded } from 'express';
+import { assertProductionSecrets } from './common/secrets';
 
 async function bootstrap() {
+  // Never run in production with missing or publicly known secrets
+  assertProductionSecrets();
+
   const app = await NestFactory.create(AppModule);
   
   // Increase payload limits for media attachments (photos, voice notes, avatars)
@@ -28,8 +32,7 @@ async function bootstrap() {
       ];
       if (
         allowedOrigins.includes(origin) ||
-        origin.endsWith('.easeandbloom.org') ||
-        origin.endsWith('.vercel.app')
+        origin.endsWith('.easeandbloom.org')
       ) {
         return callback(null, true);
       }
@@ -54,8 +57,12 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
     
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+  // The full API map is useful while building, but tells attackers every route.
+  // Hidden in production unless ENABLE_API_DOCS=true is set on purpose.
+  if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_API_DOCS === 'true') {
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   const port = process.env.PORT || 4000;
   await app.listen(port);

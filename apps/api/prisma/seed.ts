@@ -6,7 +6,10 @@ const prisma = new PrismaClient();
 async function main() {
   console.log(' [Ease & Bloom] Seeding sanctuary database...');
 
-  const defaultPassword = await bcrypt.hash('Sanctuary2026!', 10);
+  // Never a fixed password: set SEED_PASSWORD, or a random one is generated and printed once
+  const seedPassword = process.env.SEED_PASSWORD || require('crypto').randomBytes(12).toString('base64url');
+  if (!process.env.SEED_PASSWORD) console.log(`Seed accounts password (save it now, it is not stored): ${seedPassword}`);
+  const defaultPassword = await bcrypt.hash(seedPassword, 10);
 
   // 1. Upsert Founder Admin
   const founder = await prisma.user.upsert({

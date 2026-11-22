@@ -8,6 +8,8 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { QuizVerifiedGuard } from './guards/quiz-verified.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { UploadsModule } from '../uploads/uploads.module';
+import { jwtSecret } from '../common/secrets';
+import { SeedAccountGuard } from './seed-account-guard.service';
 
 @Module({
   imports: [
@@ -17,13 +19,13 @@ import { UploadsModule } from '../uploads/uploads.module';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET') || 'ease-and-bloom-super-secret-key-2026',
+        secret: jwtSecret(),
         signOptions: { expiresIn: '14d' },
       }),
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, QuizVerifiedGuard, RolesGuard],
+  providers: [AuthService, JwtStrategy, QuizVerifiedGuard, RolesGuard, SeedAccountGuard],
   exports: [AuthService, JwtStrategy, QuizVerifiedGuard, RolesGuard],
 })
 export class AuthModule {}
