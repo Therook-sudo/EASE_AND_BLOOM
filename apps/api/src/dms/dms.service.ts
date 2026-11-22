@@ -307,7 +307,15 @@ export class DmsService implements OnModuleInit {
     if (await this.safety.isBlockedEitherWay(senderId, otherId)) {
       throw new ForbiddenException("You can't message this account.");
     }
-    await this.links.assertSafe(dto.content, senderId, 'message');
+
+    const content = (dto.content || '').trim();
+    const mediaUrl = dto.mediaUrl?.trim() || null;
+    if (!content && !mediaUrl) {
+      throw new BadRequestException('Write a message or attach a photo first.');
+    }
+    if (content) {
+      await this.links.assertSafe(content, senderId, 'message');
+    }
 
     // Only open chats take new messages
     if (conversation.status !== 'accepted') {
@@ -319,9 +327,8 @@ export class DmsService implements OnModuleInit {
         data: {
           conversationId,
           senderId,
-          content: dto.content,
-          // Text-only messaging: voice notes and other attachments were removed
-          mediaUrl: null,
+          content,
+          mediaUrl,
         },
         include: {
           sender: {
@@ -405,6 +412,7 @@ export class DmsService implements OnModuleInit {
         ? {
             id: lastMessage.id,
             content: lastMessage.content,
+            mediaUrl: lastMessage.mediaUrl,
             senderId: lastMessage.senderId,
             isMine: lastMessage.senderId === currentUserId,
             createdAt: lastMessage.createdAt,

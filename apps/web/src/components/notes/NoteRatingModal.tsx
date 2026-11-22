@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { X, ThumbsUp, Meh, ThumbsDown, Check, ShieldCheck, HeartHandshake, ExternalLink } from 'lucide-react';
 import { CommunityNote, NoteRatingValue } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface Props {
   isOpen: boolean;
@@ -22,6 +23,7 @@ export default function NoteRatingModal({ isOpen, onClose, note, onRatingSubmitt
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useBodyScrollLock(isOpen && Boolean(note));
   if (!isOpen || !note) return null;
 
   const helpfulReasons = [

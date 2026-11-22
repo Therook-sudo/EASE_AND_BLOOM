@@ -87,6 +87,64 @@ export class NotificationsService {
       actor: r.actorId ? actorMap.get(r.actorId) || null : null,
     }));
 
+    // Older rows point at a comment (or a community note), not the post. Resolve
+    // those ids so every notification can still open the right conversation.
+    const commentIds = [
+      ...new Set(
+        hydrated.filter((r) => r.entityType === 'comment').map((r) => r.entityId),
+      ),
+    ];
+    const noteIds = [
+      ...new Set(
+        hydrated.filter((r) => r.entityType === 'community_note').map((r) => r.entityId),
+      ),
+    ];
+    const [commentRows, noteRows] = await Promise.all([
+      commentIds.length
+        ? this.prisma.comment.findMany({
+            where: { id: { in: commentIds } },
+            select: { id: true, postId: true },
+          })
+        : Promise.resolve([]),
+      noteIds.length
+        ? this.prisma.communityNote.findMany({
+            where: { id: { in: noteIds } },
+            select: { id: true, postId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const commentToPost = new Map(commentRows.map((c) => [c.id, c.postId]));
+    const noteToPost = new Map(noteRows.map((n) => [n.id, n.postId]));
+
+    const postIdFor = (row: (typeof hydrated)[number]): string | null => {
+      if (row.entityType === 'post') return row.entityId;
+      if (row.entityType === 'comment') return commentToPost.get(row.entityId) || null;
+      if (row.entityType === 'community_note') return noteToPost.get(row.entityId) || null;
+      return null;
+    };
+
+    /** Where tapping a notification should take her. */
+    const hrefFor = (row: (typeof hydrated)[number]): string | undefined => {
+      if (row.eventType === 'follow_request' || row.eventType === 'connect_request') {
+        return '/messages?tab=requests';
+      }
+      if (row.eventType === 'follow_received') {
+        const username = row.actor?.profile?.username;
+        return username ? `/u/${username}` : undefined;
+      }
+      if (
+        row.eventType === 'reply_received' ||
+        row.eventType === 'like_received' ||
+        row.eventType === 'mention' ||
+        row.eventType === 'note_verified'
+      ) {
+        const postId = postIdFor(row);
+        return postId ? `/p/${postId}` : undefined;
+      }
+      if (row.actorId) return `/messages?user=${row.actorId}`;
+      return undefined;
+    };
+
     const unreadCount = rows.filter((r) => !r.isRead).length;
 
     // Urgent rows (DMs) render individually; social ones are batched by type.
@@ -124,7 +182,6 @@ export class NotificationsService {
 
     for (const row of urgent) {
       const actorName = row.actor?.profile?.displayName || 'A sister';
-      const actorUsername = row.actor?.profile?.username;
       const titles: Record<string, string> = {
         new_message: `${actorName} sent you a direct message 💬`,
         follow_received: `${actorName} followed you`,
@@ -137,17 +194,10 @@ export class NotificationsService {
       const bodies: Record<string, string> = {
         follow_request: 'Accept to connect and message each other.',
         mention: 'Tap to open the post.',
+        reply_received: 'Tap to open the conversation.',
+        like_received: 'Tap to open the post.',
       };
-      let href: string | undefined;
-      if (row.eventType === 'follow_request' || row.eventType === 'connect_request') {
-        href = '/messages?tab=requests';
-      } else if (row.eventType === 'follow_received') {
-        href = actorUsername ? `/u/${actorUsername}` : undefined;
-      } else if (row.eventType === 'mention') {
-        href = `/p/${row.entityId}`;
-      } else if (row.actorId) {
-        href = `/messages?user=${row.actorId}`;
-      }
+      const href = hrefFor(row);
       items.push({
         id: row.id,
         type: 'urgent',
@@ -201,6 +251,7 @@ export class NotificationsService {
         entityType: mostRecent.entityType,
         entityId: mostRecent.entityId,
         eventType,
+        href: hrefFor(mostRecent),
       });
     }
 

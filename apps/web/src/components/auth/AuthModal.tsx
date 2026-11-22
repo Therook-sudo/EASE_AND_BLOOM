@@ -11,6 +11,7 @@ import { GoogleAuthButton } from './GoogleAuthButton';
 import { PasswordField } from './PasswordField';
 import { SignupConsent, ConsentState, NO_CONSENT, consentGiven, CONSENT_MISSING } from './SignupConsent';
 import { toast } from '../ui/Toast';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 export default function AuthModal() {
   const { isAuthModalOpen, closeAuthModal, authModalTab, setAuth } = useAuthStore();
@@ -31,6 +32,7 @@ export default function AuthModal() {
     setError(null);
   }, [authModalTab, isAuthModalOpen]);
 
+  useBodyScrollLock(isAuthModalOpen);
   if (!isAuthModalOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {

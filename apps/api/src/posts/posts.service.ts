@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { CreateCommentDto } from './dto/create-comment.dto';
+import { UpdateCommentDto } from './dto/update-comment.dto';
+import { UpdatePostDto } from './dto/update-post.dto';
 import { ReactPostDto } from './dto/react-post.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ModerationService, ModerationTier } from '../moderation/moderation.service';
@@ -169,8 +171,20 @@ export class PostsService {
     post: { id: string; communityId: string | null; isAnonymous: boolean },
     actorId: string,
     content: string,
+    exclude: Set<string> = new Set(),
   ): Promise<void> {
     if (post.isAnonymous) return;
+    await this.deliverMentionNotifications(post.id, post.communityId, actorId, content, exclude);
+  }
+
+  /** Shared by posts and replies: resolve @usernames to members and notify them. */
+  private async deliverMentionNotifications(
+    postId: string,
+    communityId: string | null,
+    actorId: string,
+    content: string,
+    exclude: Set<string> = new Set(),
+  ): Promise<void> {
     const usernames = this.extractMentionedUsernames(content);
     if (usernames.length === 0) return;
 
@@ -187,11 +201,11 @@ export class PostsService {
 
     let recipientIds = mentioned
       .map((u) => u.id)
-      .filter((id) => id !== actorId && !blocked.includes(id));
+      .filter((id) => id !== actorId && !blocked.includes(id) && !exclude.has(id));
 
-    if (post.communityId && recipientIds.length > 0) {
+    if (communityId && recipientIds.length > 0) {
       const members = await this.prisma.communityMembership.findMany({
-        where: { communityId: post.communityId, userId: { in: recipientIds } },
+        where: { communityId, userId: { in: recipientIds } },
         select: { userId: true },
       });
       recipientIds = members.map((m) => m.userId);
@@ -203,8 +217,10 @@ export class PostsService {
           recipientId,
           actorId,
           eventType: 'mention',
+          // Always link to the post, so tapping a mention in a reply still
+          // opens the conversation it belongs to.
           entityType: 'post',
-          entityId: post.id,
+          entityId: postId,
         }),
       ),
     );
@@ -584,6 +600,68 @@ export class PostsService {
     return this.getPostById(postId, userId);
   }
 
+  /**
+   * Author-only edit of the words, content warning or attachment. Anonymity and
+   * the community stay as they were, so an edit can never unmask an anonymous post.
+   */
+  async updatePost(postId: string, userId: string, dto: UpdatePostDto) {
+    const post = await this.prisma.post.findUnique({ where: { id: postId } });
+    if (!post || post.status === 'deleted' || post.status === 'removed') {
+      throw new NotFoundException('Post not found.');
+    }
+    if (post.authorId !== userId) {
+      throw new ForbiddenException('You can only edit your own post.');
+    }
+
+    const nextContent = dto.content !== undefined ? dto.content.trim() : post.content;
+    if (dto.content !== undefined) {
+      if (!nextContent) throw new BadRequestException('Post content cannot be empty.');
+      // Edited text gets the same scam-link and safety checks as a new post
+      await this.links.assertSafe(nextContent, userId, 'post');
+      await this.moderationService.processPostModeration(post, nextContent, userId);
+    }
+
+    await this.prisma.post.update({
+      where: { id: postId },
+      data: {
+        ...(dto.content !== undefined ? { content: nextContent } : {}),
+        ...(dto.contentWarning !== undefined
+          ? { contentWarning: dto.contentWarning || null }
+          : {}),
+        ...(dto.mediaUrls !== undefined ? { mediaUrls: dto.mediaUrls } : {}),
+        editedAt: new Date(),
+      },
+    });
+
+    // Hashtags added while editing become real topic tags too.
+    if (dto.content !== undefined) {
+      const hashtags = nextContent.match(/#[a-zA-Z][a-zA-Z0-9_-]{1,30}/g) || [];
+      const existing = await this.prisma.postTag.findMany({
+        where: { postId },
+        include: { tag: { select: { slug: true } } },
+      });
+      const known = new Set(existing.map((t) => t.tag.slug));
+      for (const raw of hashtags) {
+        const clean = raw.replace(/^#/, '').trim();
+        const slug = clean.toLowerCase().replace(/[^a-z0-9]/g, '-');
+        if (!slug || known.has(slug)) continue;
+        known.add(slug);
+        const tag = await this.prisma.tag.upsert({
+          where: { slug },
+          update: {},
+          create: {
+            name: clean,
+            slug,
+            description: `Community discussions tagged with #${clean}`,
+          },
+        });
+        await this.prisma.postTag.create({ data: { postId, tagId: tag.id } });
+      }
+    }
+
+    return this.getPostById(postId, userId);
+  }
+
   async deletePost(postId: string, userId: string, userRole: string) {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
@@ -780,10 +858,22 @@ export class PostsService {
           recipientId,
           actorId: userId,
           eventType: 'reply_received',
-          entityType: 'comment',
-          entityId: comment.id,
+          // Point at the post so tapping the notification opens the conversation.
+          entityType: 'post',
+          entityId: postId,
         },
       });
+    }
+
+    // @mentions inside a reply behave exactly like mentions in a post
+    if (!comment.isAnonymous) {
+      await this.deliverMentionNotifications(
+        postId,
+        post.communityId,
+        userId,
+        dto.content,
+        notifyRecipients,
+      );
     }
 
     return this.formatComment(comment, userId);
@@ -814,6 +904,12 @@ export class PostsService {
             profile: true,
           },
         },
+        likes: currentUserId
+          ? {
+              where: { userId: currentUserId },
+              select: { id: true },
+            }
+          : false,
       },
     });
 
@@ -842,23 +938,105 @@ export class PostsService {
     }));
   }
 
+  /** Author-only reply edit. */
+  async updateComment(commentId: string, userId: string, dto: UpdateCommentDto) {
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+    });
+
+    if (!comment || comment.status === 'deleted') {
+      throw new NotFoundException('Reply not found.');
+    }
+    if (comment.authorId !== userId) {
+      throw new ForbiddenException('You can only edit your own reply.');
+    }
+
+    await this.links.assertSafe(dto.content, userId, 'comment');
+    // Edited replies get the same safety pass as new ones
+    const hidden = await this.moderationService.processCommentModeration(
+      comment,
+      dto.content,
+      userId,
+    );
+
+    const updated = await this.prisma.comment.update({
+      where: { id: commentId },
+      data: { content: dto.content, editedAt: new Date() },
+      include: {
+        author: {
+          select: {
+            id: true,
+            quizVerified: true,
+            profile: true,
+          },
+        },
+        likes: {
+          where: { userId },
+          select: { id: true },
+        },
+      },
+    });
+
+    return { ...this.formatComment(updated, userId), hiddenForReview: hidden };
+  }
+
+  /** Like or unlike a reply. One row per member, so the count can go back down. */
   async toggleCommentLike(commentId: string, userId: string) {
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
     });
 
-    if (!comment) {
-      throw new NotFoundException('Comment not found.');
+    if (!comment || comment.status !== 'visible') {
+      throw new NotFoundException('Reply not found.');
     }
 
-    const updated = await this.prisma.comment.update({
+    const existing = await this.prisma.commentLike.findUnique({
+      where: { commentId_userId: { commentId, userId } },
+    });
+
+    let hasLiked: boolean;
+    if (existing) {
+      await this.prisma.$transaction([
+        this.prisma.commentLike.delete({ where: { id: existing.id } }),
+        this.prisma.comment.update({
+          where: { id: commentId },
+          data: { likesCount: { decrement: 1 } },
+        }),
+      ]);
+      hasLiked = false;
+    } else {
+      await this.prisma.$transaction([
+        this.prisma.commentLike.create({ data: { commentId, userId } }),
+        this.prisma.comment.update({
+          where: { id: commentId },
+          data: { likesCount: { increment: 1 } },
+        }),
+      ]);
+      hasLiked = true;
+
+      // A gentle batched notification for the reply's author
+      if (comment.authorId !== userId) {
+        await this.prisma.notification.create({
+          data: {
+            recipientId: comment.authorId,
+            actorId: userId,
+            eventType: 'like_received',
+            entityType: 'comment',
+            entityId: commentId,
+          },
+        });
+      }
+    }
+
+    const updated = await this.prisma.comment.findUnique({
       where: { id: commentId },
-      data: { likesCount: { increment: 1 } },
+      select: { likesCount: true },
     });
 
     return {
       commentId,
-      likesCount: updated.likesCount,
+      likesCount: Math.max(0, updated?.likesCount ?? 0),
+      hasLiked,
     };
   }
 
@@ -889,7 +1067,9 @@ export class PostsService {
       isAnonymous,
       isMine: Boolean(currentUserId && comment.authorId === currentUserId),
       author,
-      likesCount: comment.likesCount,
+      likesCount: Math.max(0, comment.likesCount ?? 0),
+      hasLiked: Array.isArray(comment.likes) && comment.likes.length > 0,
+      editedAt: comment.editedAt ?? null,
       createdAt: comment.createdAt,
     };
   }
@@ -1003,6 +1183,7 @@ export class PostsService {
       hasSentHug: userReactions.includes('hug_support'),
       hasBookmarked: userReactions.includes('bookmark'),
       createdAt: post.createdAt,
+      editedAt: post.editedAt ?? null,
     };
   }
 }

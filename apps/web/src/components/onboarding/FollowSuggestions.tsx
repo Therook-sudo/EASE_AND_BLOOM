@@ -5,6 +5,7 @@ import { Check, UserPlus } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
 import { showWelcomeInstall } from '../pwa/InstallAppPrompt';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 const SHOW_EVENT = 'eb:show-follow-suggestions';
 
@@ -76,6 +77,8 @@ export function FollowSuggestions() {
     }
     showWelcomeInstall();
   };
+
+  useBodyScrollLock(open);
 
   if (!open) return null;
 

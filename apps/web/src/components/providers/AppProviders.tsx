@@ -6,6 +6,7 @@ import { apiRequest, SESSION_EXPIRED_EVENT } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { ToastProvider, toast } from '../ui/Toast';
 import { InstallAppPrompt } from '../pwa/InstallAppPrompt';
+import { AppBadgeSync } from '../pwa/AppBadgeSync';
 import { FollowSuggestions } from '../onboarding/FollowSuggestions';
 
 const FALLBACK_DUMMY_ID = '1234567890-dummyclientidforbuild.apps.googleusercontent.com';
@@ -59,6 +60,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         {children}
         <FollowSuggestions />
         <InstallAppPrompt />
+        <AppBadgeSync />
       </ToastProvider>
     </GoogleOAuthProvider>
   );

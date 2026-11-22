@@ -13,7 +13,9 @@ import {
   User,
   MessageCircle,
   Plus,
-  X
+  X,
+  Image as ImageIcon,
+  Trash2
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
@@ -25,6 +27,8 @@ import { ReportContentModal, BlockSisterModal } from '../../components/modals/Sa
 import AuthModal from '../../components/auth/AuthModal';
 import { realtimeDm } from '../../lib/socket';
 import { timeAgo } from '../../lib/time';
+import { uploadMediaAsset } from '../../lib/upload';
+import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
 
 // Layout effect in the browser (scroll before paint, no flicker), plain effect during SSR
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -41,6 +45,7 @@ interface MessageItem {
   id: string;
   senderId: string;
   content: string;
+  mediaUrl?: string | null;
   createdAt: string;
   isMine: boolean;
 }
@@ -50,10 +55,28 @@ interface ConversationItem {
   otherParticipant: Participant;
   lastMessage?: {
     content: string;
+    mediaUrl?: string | null;
     createdAt: string;
   };
   unreadCount?: number;
   timeAgo?: string;
+}
+
+/** The inbox preview for a message that may be a photo with or without words. */
+function previewText(content?: string | null, mediaUrl?: string | null) {
+  const text = (content || '').trim();
+  if (text) return text;
+  return mediaUrl ? '📷 Photo' : 'Started a conversation';
+}
+
+/** A soft "bunny is hopping over" placeholder while a chat loads. */
+function BunnyLoader({ label }: { label: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-4 text-center">
+      <div className="text-3xl animate-bounce" aria-hidden="true">🐰</div>
+      <p className="text-[11px] text-stone-400 mt-2">{label}</p>
+    </div>
+  );
 }
 
 /** A sister asking to follow me. Accepting connects us so we can message. */
@@ -78,6 +101,8 @@ function MessagesContent() {
   const [messageText, setMessageText] = useState('');
   const [sending, setSending] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [attachedImage, setAttachedImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [showNewMessageModal, setShowNewMessageModal] = useState(false);
   const [followRequests, setFollowRequests] = useState<FollowRequest[]>([]);
   const [chatMenuOpen, setChatMenuOpen] = useState(false);
@@ -87,6 +112,7 @@ function MessagesContent() {
   const [loadingMsgs, setLoadingMsgs] = useState(false);
 
   const messageListRef = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   // Whether the chat is scrolled to (or very near) the newest message
   const nearBottomRef = useRef(true);
 
@@ -115,6 +141,7 @@ function MessagesContent() {
         id: message.id,
         senderId: message.senderId,
         content: message.content,
+        mediaUrl: message.mediaUrl,
         createdAt: new Date(message.createdAt).toLocaleTimeString([], {
           hour: '2-digit',
           minute: '2-digit',
@@ -136,7 +163,11 @@ function MessagesContent() {
           c.id === conversationId
             ? {
                 ...c,
-                lastMessage: { content: message.content, createdAt: 'Just now' },
+                lastMessage: {
+                  content: previewText(message.content, message.mediaUrl),
+                  mediaUrl: message.mediaUrl,
+                  createdAt: 'Just now',
+                },
                 timeAgo: 'Just now',
                 unreadCount:
                   message.isMine || selectedConvIdRef.current === conversationId
@@ -191,9 +222,9 @@ function MessagesContent() {
     }
   };
 
-  const loadConversations = async () => {
+  const loadConversations = async (silent = false) => {
     if (!isAuthenticated) return;
-    setLoadingConvs(true);
+    if (!silent) setLoadingConvs(true);
     try {
       const data = await apiRequest<any[]>('/dms/conversations');
       if (Array.isArray(data)) {
@@ -209,6 +240,7 @@ function MessagesContent() {
           lastMessage: c.lastMessage
             ? {
                 content: c.lastMessage.content,
+                mediaUrl: c.lastMessage.mediaUrl,
                 createdAt: timeAgo(c.lastMessage.createdAt),
               }
             : undefined,
@@ -218,14 +250,14 @@ function MessagesContent() {
         setConversations(mapped);
       }
     } catch {
-      setConversations([]);
+      if (!silent) setConversations([]);
     } finally {
-      setLoadingConvs(false);
+      if (!silent) setLoadingConvs(false);
     }
   };
 
-  const loadMessages = async (convId: string) => {
-    setLoadingMsgs(true);
+  const loadMessages = async (convId: string, silent = false) => {
+    if (!silent) setLoadingMsgs(true);
     try {
       const data = await apiRequest<{ messages: any[] }>(`/dms/conversations/${convId}/messages`);
       if (data && Array.isArray(data.messages)) {
@@ -233,6 +265,7 @@ function MessagesContent() {
           id: m.id,
           senderId: m.senderId,
           content: m.content,
+          mediaUrl: m.mediaUrl,
           createdAt: new Date(m.createdAt).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -247,7 +280,7 @@ function MessagesContent() {
     } catch {
       // Keep existing
     } finally {
-      setLoadingMsgs(false);
+      if (!silent) setLoadingMsgs(false);
     }
   };
 
@@ -296,7 +329,20 @@ function MessagesContent() {
     if (selectedConvId) {
       loadMessages(selectedConvId);
     }
+    // A photo picked in one chat should not follow her into another
+    setAttachedImage(null);
+    setImagePreview(null);
   }, [selectedConvId]);
+
+  // iPhone home-screen apps resume instead of reloading: refresh the inbox and
+  // the open chat when she returns (the socket already covers live arrivals).
+  useRefreshOnReturn(
+    () => {
+      void loadConversations(true);
+      if (selectedConvIdRef.current) void loadMessages(selectedConvIdRef.current, true);
+    },
+    { enabled: isAuthenticated, intervalMs: 20_000 },
+  );
 
   const activeConversation = conversations.find((c) => c.id === selectedConvId);
   const currentMessages = selectedConvId ? messages[selectedConvId] || [] : [];
@@ -337,16 +383,43 @@ function MessagesContent() {
     }
   };
 
+  const handlePickImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast('Please choose a photo (JPEG, PNG or WebP).', 'error');
+      return;
+    }
+    setAttachedImage(file);
+    const reader = new FileReader();
+    reader.onload = () => setImagePreview(reader.result as string);
+    reader.readAsDataURL(file);
+    // Allow choosing the same file again after removing it
+    e.target.value = '';
+  };
+
+  const clearAttachedImage = () => {
+    setAttachedImage(null);
+    setImagePreview(null);
+  };
+
   const handleSendMessage = async () => {
     const text = messageText.trim();
-    if (!text || !selectedConvId) return;
+    if ((!text && !attachedImage) || !selectedConvId || sending) return;
     setSending(true);
     try {
+      // A photo is uploaded first, then sent with any caption she added
+      let mediaUrl: string | null = null;
+      if (attachedImage) {
+        mediaUrl = await uploadMediaAsset(attachedImage, 'messages');
+      }
+
       const appendMessage = (res: any) => {
         const newMsg: MessageItem = {
           id: res?.id || `msg-${Date.now()}`,
           senderId: user?.id || 'me',
-          content: res?.content || text,
+          content: res?.content ?? text,
+          mediaUrl: res?.mediaUrl ?? mediaUrl,
           createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           isMine: true,
         };
@@ -360,7 +433,11 @@ function MessagesContent() {
             c.id === selectedConvId
               ? {
                   ...c,
-                  lastMessage: { content: newMsg.content, createdAt: 'Just now' },
+                  lastMessage: {
+                    content: previewText(newMsg.content, newMsg.mediaUrl),
+                    mediaUrl: newMsg.mediaUrl,
+                    createdAt: 'Just now',
+                  },
                   timeAgo: 'Just now',
                 }
               : c
@@ -369,17 +446,18 @@ function MessagesContent() {
       };
 
       // Prefer the realtime path (persists server-side and reaches other devices instantly)
-      const viaSocket = await realtimeDm.send(selectedConvId, text);
+      const viaSocket = await realtimeDm.send(selectedConvId, text, mediaUrl);
       if (viaSocket) {
         appendMessage(viaSocket);
       } else {
         const res = await apiRequest<any>(`/dms/conversations/${selectedConvId}/messages`, {
           method: 'POST',
-          body: JSON.stringify({ content: text }),
+          body: JSON.stringify({ content: text, mediaUrl }),
         });
         appendMessage(res);
       }
       setMessageText('');
+      clearAttachedImage();
     } catch (err: any) {
       toast(err.message || 'Failed to send message', 'error');
     } finally {
@@ -581,9 +659,18 @@ function MessagesContent() {
                   </div>
                 ))
               )
-            ) : loadingConvs ? (
-              <div className="p-8 text-center text-xs text-stone-400">
-                Loading conversations...
+            ) : loadingConvs && filteredConversations.length === 0 ? (
+              <div className="p-3.5 space-y-4 animate-pulse">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="flex items-center space-x-3">
+                    <div className="w-11 h-11 rounded-full bg-[#F0ECE7] shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-2.5 w-1/3 bg-[#F0ECE7] rounded-full" />
+                      <div className="h-2 w-2/3 bg-[#F7F4F0] rounded-full" />
+                    </div>
+                  </div>
+                ))}
+                <BunnyLoader label="Bunny is fetching your conversations…" />
               </div>
             ) : filteredConversations.length === 0 ? (
               <div className="p-8 text-center text-stone-400 space-y-3">
@@ -634,7 +721,7 @@ function MessagesContent() {
                         <span className="text-[10px] text-stone-400 shrink-0 ml-1">{c.timeAgo}</span>
                       </div>
                       <p className="text-xs text-stone-500 truncate mt-0.5">
-                        {c.lastMessage?.content || 'Started a conversation'}
+                        {previewText(c.lastMessage?.content, c.lastMessage?.mediaUrl)}
                       </p>
                     </div>
                     {Boolean(c.unreadCount) && (
@@ -745,23 +832,51 @@ function MessagesContent() {
                 }}
                 className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3 bg-[#FAF7F5]"
               >
-                {currentMessages.map((m) => (
-                  <div
-                    key={m.id}
-                    className={`flex flex-col ${m.isMine ? 'items-end' : 'items-start'}`}
-                  >
-                    <div
-                      className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-xs shadow-xs leading-relaxed ${
-                        m.isMine
-                          ? 'bg-[#FE6CC5] text-white rounded-br-xs font-medium'
-                          : 'bg-white text-stone-800 border border-[#EBE5DF] rounded-bl-xs'
-                      }`}
-                    >
-                      <span className="whitespace-pre-wrap break-words">{m.content}</span>
+                {loadingMsgs && currentMessages.length === 0 ? (
+                  <div className="pt-2">
+                    <BunnyLoader label="Bunny is hopping over with your messages…" />
+                    <div className="space-y-3 animate-pulse mt-3">
+                      <div className="h-9 w-3/5 bg-white rounded-2xl border border-[#EBE5DF]" />
+                      <div className="h-9 w-2/5 bg-[#FCE4EF] rounded-2xl ml-auto" />
+                      <div className="h-9 w-1/2 bg-white rounded-2xl border border-[#EBE5DF]" />
                     </div>
-                    <span className="text-[9px] text-stone-400 mt-1 px-1">{m.createdAt}</span>
                   </div>
-                ))}
+                ) : (
+                  currentMessages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`flex flex-col ${m.isMine ? 'items-end' : 'items-start'}`}
+                    >
+                      <div
+                        className={`max-w-[78%] overflow-hidden rounded-2xl text-xs shadow-xs leading-relaxed ${
+                          m.content ? 'px-3.5 py-2.5' : 'p-1.5'
+                        } ${
+                          m.isMine
+                            ? 'bg-[#FE6CC5] text-white rounded-br-xs font-medium'
+                            : 'bg-white text-stone-800 border border-[#EBE5DF] rounded-bl-xs'
+                        }`}
+                      >
+                        {m.mediaUrl && (
+                          <img
+                            src={m.mediaUrl}
+                            alt="Shared photo"
+                            className="rounded-xl max-h-64 w-auto object-cover"
+                          />
+                        )}
+                        {m.content && (
+                          <span
+                            className={`block whitespace-pre-wrap break-words ${
+                              m.mediaUrl ? 'mt-1.5' : ''
+                            }`}
+                          >
+                            {m.content}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[9px] text-stone-400 mt-1 px-1">{m.createdAt}</span>
+                    </div>
+                  ))
+                )}
               </div>
 
               {/* Comprehensive Emoji Picker Popover */}
@@ -776,32 +891,75 @@ function MessagesContent() {
               )}
 
               {/* Message Input Box */}
-              <div className="p-3 border-t border-[#F0ECE7] bg-white flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                  className="p-1.5 text-stone-400 hover:text-[#FE6CC5] transition-colors"
-                >
-                  <Smile className="w-5 h-5" />
-                </button>
-                <input
-                  type="text"
-                  placeholder="Write a supportive message..."
-                  value={messageText}
-                  onChange={(e) => setMessageText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSendMessage();
-                  }}
-                  className="flex-1 text-xs py-2 px-3 bg-[#FAF7F5] rounded-full border border-[#EBE5DF] focus:outline-none focus:border-[#FE6CC5]"
-                />
-                <button
-                  type="button"
-                  onClick={handleSendMessage}
-                  disabled={!messageText.trim() || sending}
-                  className="w-8 h-8 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white flex items-center justify-center transition-all disabled:opacity-40 shrink-0"
-                >
-                  <Send className="w-3.5 h-3.5 fill-current ml-0.5" />
-                </button>
+              <div className="p-3 border-t border-[#F0ECE7] bg-white space-y-2">
+                {imagePreview && (
+                  <div className="flex items-center justify-between p-1.5 pl-2 bg-[#FAF7F5] border border-[#EBE5DF] rounded-2xl">
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <img
+                        src={imagePreview}
+                        alt="Photo ready to send"
+                        className="w-10 h-10 rounded-xl object-cover border border-stone-200"
+                      />
+                      <p className="text-[11px] font-semibold text-[#2C2623] truncate">
+                        Photo ready to send
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearAttachedImage}
+                      aria-label="Remove photo"
+                      className="p-1.5 text-stone-400 hover:text-rose-600 rounded-full shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center space-x-2">
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePickImage}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    className={`p-1.5 transition-colors ${
+                      attachedImage ? 'text-[#FE6CC5]' : 'text-stone-400 hover:text-[#FE6CC5]'
+                    }`}
+                    title="Send a photo"
+                    aria-label="Attach a photo"
+                  >
+                    <ImageIcon className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                    className="p-1.5 text-stone-400 hover:text-[#FE6CC5] transition-colors"
+                  >
+                    <Smile className="w-5 h-5" />
+                  </button>
+                  <input
+                    type="text"
+                    placeholder="Write a supportive message..."
+                    value={messageText}
+                    onChange={(e) => setMessageText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSendMessage();
+                    }}
+                    className="flex-1 text-xs py-2 px-3 bg-[#FAF7F5] rounded-full border border-[#EBE5DF] focus:outline-none focus:border-[#FE6CC5]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSendMessage}
+                    disabled={(!messageText.trim() && !attachedImage) || sending}
+                    className="w-8 h-8 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white flex items-center justify-center transition-all disabled:opacity-40 shrink-0"
+                  >
+                    <Send className="w-3.5 h-3.5 fill-current ml-0.5" />
+                  </button>
+                </div>
               </div>
             </>
           ) : (
@@ -869,8 +1027,9 @@ export default function MessagesPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#FAF7F5] flex items-center justify-center text-xs text-stone-400">
-          Loading messages...
+        <div className="min-h-screen bg-[#FAF7F5] flex flex-col items-center justify-center gap-3">
+          <div className="text-4xl animate-bounce" aria-hidden="true">🐰</div>
+          <p className="text-xs text-stone-400">Bunny is fetching your conversations…</p>
         </div>
       }
     >

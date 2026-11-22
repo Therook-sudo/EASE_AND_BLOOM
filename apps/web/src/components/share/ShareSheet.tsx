@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { MessageCircle, Mail, Link as LinkIcon } from 'lucide-react';
 import { toast } from '../ui/Toast';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface ShareTarget {
   url: string;
@@ -36,7 +37,9 @@ export function useShare() {
 }
 
 function ShareSheet({ target, onClose }: { target: ShareTarget; onClose: () => void }) {
-  const open = (where: 'whatsapp' | 'x' | 'email') => {
+  // Only rendered while open, so it always freezes the page behind it
+  useBodyScrollLock(true);
+  const open =(where: 'whatsapp' | 'x' | 'email') => {
     const { url, text, title } = target;
     const links = {
       whatsapp: `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`,

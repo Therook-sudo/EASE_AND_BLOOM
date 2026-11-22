@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles, Heart, CheckCircle2, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface QuizScenario {
   id: number;
@@ -74,6 +75,7 @@ export default function SoftGateQuizModal() {
     }
   };
 
+  useBodyScrollLock(isQuizModalOpen);
   if (!isQuizModalOpen) return null;
 
   const currentQ = questions[currentStep];

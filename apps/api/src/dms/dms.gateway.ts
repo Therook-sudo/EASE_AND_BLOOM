@@ -138,14 +138,17 @@ export class DmsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const userId: string | undefined = socket.data?.userId;
     const conversationId: string | undefined = payload?.conversationId;
     const content: string | undefined = payload?.content;
-    if (!userId || !conversationId || !content?.trim()) {
+    const mediaUrl: string | undefined = payload?.mediaUrl;
+    // A photo on its own is a valid message; text is optional then.
+    if (!userId || !conversationId || (!content?.trim() && !mediaUrl)) {
       return { ok: false, error: 'invalid_payload' };
     }
 
     try {
       // sendMessage validates participation and persists + notifies
       const message: any = await this.dmsService.sendMessage(conversationId, userId, {
-        content: content.trim().slice(0, 4000),
+        content: content?.trim().slice(0, 4000) || '',
+        mediaUrl,
       });
 
       // Deliver to every participant's own room — including the sender's *other* devices.

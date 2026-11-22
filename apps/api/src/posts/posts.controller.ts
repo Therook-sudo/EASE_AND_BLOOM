@@ -1,7 +1,9 @@
-import { Controller, Post, Get, Delete, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Post, Get, Patch, Delete, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { PostsService } from './posts.service';
 import { CreatePostDto } from './dto/create-post.dto';
+import { UpdatePostDto } from './dto/update-post.dto';
+import { UpdateCommentDto } from './dto/update-comment.dto';
 import { VotePollDto } from './dto/vote-poll.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
 import { ReactPostDto } from './dto/react-post.dto';
@@ -121,6 +123,18 @@ export class PostsController {
     return this.postsService.createComment(id, user.id, dto);
   }
 
+  @Patch('comments/:commentId')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Edit your own reply' })
+  async updateComment(
+    @Param('commentId') commentId: string,
+    @CurrentUser() user: any,
+    @Body() dto: UpdateCommentDto,
+  ) {
+    return this.postsService.updateComment(commentId, user.id, dto);
+  }
+
   @Get(':id/comments')
   @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get threaded comments for a post' })
@@ -135,6 +149,18 @@ export class PostsController {
   @ApiOperation({ summary: 'Send love to a comment' })
   async likeComment(@Param('commentId') commentId: string, @CurrentUser() user: any) {
     return this.postsService.toggleCommentLike(commentId, user.id);
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Edit your own post' })
+  async updatePost(
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+    @Body() dto: UpdatePostDto,
+  ) {
+    return this.postsService.updatePost(id, user.id, dto);
   }
 
   @Delete(':id')

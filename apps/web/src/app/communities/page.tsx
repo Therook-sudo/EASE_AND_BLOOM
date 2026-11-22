@@ -10,6 +10,7 @@ import { apiRequest } from '../../lib/api';
 import { toast } from '../../components/ui/Toast';
 import { AppSidebar } from '../../components/layout/AppSidebar';
 import AuthModal from '../../components/auth/AuthModal';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 type Tab = 'all' | 'mine';
 
@@ -36,6 +37,8 @@ export default function CommunitiesPage() {
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [fadingSlugs, setFadingSlugs] = useState<string[]>([]);
   const [leaving, setLeaving] = useState<CommunitySummary | null>(null);
+  // Freeze the page behind this screen's pop-ups so it doesn't move
+  useBodyScrollLock(Boolean(leaving));
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeVisible, setNoticeVisible] = useState(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

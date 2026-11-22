@@ -7,6 +7,7 @@ import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
 import { PasswordField, passwordIsStrong } from '../auth/PasswordField';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface Me {
   email: string;
@@ -30,6 +31,8 @@ function useMe() {
 /** Bottom sheet shell shared by the account panels */
 function Sheet({ onClose, children, onSubmit }: { onClose: () => void; children: React.ReactNode; onSubmit?: (e: React.FormEvent) => void }) {
   const Inner = onSubmit ? 'form' : 'div';
+  // The sheet only exists while open, so it always freezes the page behind it
+  useBodyScrollLock(true);
   return (
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
       <Inner

@@ -23,7 +23,8 @@ import {
   BookOpen,
   Download,
   Volume2,
-  Trash2
+  Trash2,
+  Pencil
 } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
@@ -34,6 +35,8 @@ import { timeAgo, pollTimeLeft } from '../../lib/time';
 import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '../modals/SafetyModals';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
 import { RichText } from './RichText';
+import EditPostModal from './EditPostModal';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 const BOOK_EXTENSIONS = ['pdf', 'epub', 'mobi', 'azw3'];
 
@@ -135,6 +138,9 @@ export default function PostCard({
   const [poll, setPoll] = useState(post.poll);
   const [voting, setVoting] = useState(false);
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  // Freeze the feed behind this card's menu and share sheet so it doesn't move
+  useBodyScrollLock(showOptionsMenu || showShareSheet);
 
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -364,6 +370,9 @@ export default function PostCard({
                   !post.isAnonymous && `@${post.author.username} · `
                 )}
                 {timeAgo(post.createdAt)}
+                {post.editedAt && (
+                  <span className="text-stone-400"> · edited</span>
+                )}
               </p>
             </div>
           </div>
@@ -638,6 +647,24 @@ export default function PostCard({
 
             {isMyPost ? (
               <>
+                {/* Author Option: Edit Post */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOptionsMenu(false);
+                    setShowEditModal(true);
+                  }}
+                  className="w-full flex items-center space-x-3 p-3 hover:bg-[#FAF7F5] rounded-2xl text-left transition-colors"
+                >
+                  <div className="w-9 h-9 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] shrink-0">
+                    <Pencil className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#2C2623]">Edit post</p>
+                    <p className="text-[11px] text-stone-500">Fix a typo or add something you remembered</p>
+                  </div>
+                </button>
+
                 {/* Author Option: Delete Post */}
                 <button
                   type="button"
@@ -846,6 +873,12 @@ export default function PostCard({
           </div>
         </div>
       )}
+      <EditPostModal
+        post={post}
+        isOpen={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        onUpdated={(updated) => onPostUpdated?.(updated)}
+      />
     </>
   );
 }

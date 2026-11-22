@@ -73,7 +73,11 @@ class RealtimeDmClient {
   }
 
   /** Send through the socket; resolves the persisted message or null when unavailable. */
-  send(conversationId: string, content: string): Promise<RealtimeMessage | null> {
+  send(
+    conversationId: string,
+    content: string,
+    mediaUrl?: string | null,
+  ): Promise<RealtimeMessage | null> {
     return new Promise((resolve, reject) => {
       if (!this.socket?.connected) {
         resolve(null);
@@ -81,7 +85,7 @@ class RealtimeDmClient {
       }
       this.socket
         .timeout(10000)
-        .emit('dms/send', { conversationId, content }, (err: unknown, ack: any) => {
+        .emit('dms/send', { conversationId, content, mediaUrl }, (err: unknown, ack: any) => {
           // The server said no (e.g. blocked, or an unsafe link): show why, don't retry
           if (!err && ack && ack.ok === false && ack.error && ack.error !== 'invalid_payload') {
             reject(new Error(ack.error));

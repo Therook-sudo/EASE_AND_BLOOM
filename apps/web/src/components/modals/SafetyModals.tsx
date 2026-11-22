@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 /** Shared bottom sheet */
 function Sheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
@@ -57,6 +58,7 @@ interface MuteModalProps {
 export function MuteSisterModal({ isOpen, onClose, targetUserId, username = 'her', onMuted }: MuteModalProps) {
   const [loading, setLoading] = useState(false);
   const ensureSignedIn = useSignedIn(onClose);
+  useBodyScrollLock(isOpen);
   if (!isOpen) return null;
 
   const handleMute = async () => {
@@ -110,6 +112,7 @@ export function BlockSisterModal({ isOpen, onClose, targetUserId, targetDisplayN
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
   const ensureSignedIn = useSignedIn(onClose);
+  useBodyScrollLock(isOpen);
   if (!isOpen) return null;
 
   const handleBlock = async () => {
@@ -210,6 +213,7 @@ export function ReportContentModal({
   const [details, setDetails] = useState('');
   const [loading, setLoading] = useState(false);
   const ensureSignedIn = useSignedIn(onClose);
+  useBodyScrollLock(isOpen);
   if (!isOpen) return null;
 
   const id = targetId || postId;

@@ -33,6 +33,7 @@ import { ReportContentModal, BlockSisterModal } from '../components/modals/Safet
 import { BrandLogo } from '../components/brand/BrandLogo';
 import { NotificationDrawer } from '../components/notifications/NotificationDrawer';
 import { AppSidebar } from '../components/layout/AppSidebar';
+import { useRefreshOnReturn } from '../lib/useRefreshOnReturn';
 
 export default function HomeFeed() {
   const router = useRouter();
@@ -98,18 +99,22 @@ export default function HomeFeed() {
     })();
   }, [isAuthenticated]);
 
-  const loadFeed = async (communityId?: string | null) => {
-    setLoading(true);
+  const loadFeed = async (communityId?: string | null, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const endpoint = communityId ? `/posts?communityId=${communityId}` : '/posts';
       const res = await apiRequest<{ items: Post[] }>(endpoint);
       setPosts(res.items || []);
     } catch {
-      setPosts([]);
+      if (!silent) setPosts([]);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
+
+  // iPhone resumes the home-screen app instead of reloading it: pull fresh
+  // posts when she comes back, and gently while she is reading.
+  useRefreshOnReturn(() => loadFeed(activeCommunityId, true), { intervalMs: 30_000 });
 
   const handleComposeClick = () => {
     if (!isAuthenticated) {

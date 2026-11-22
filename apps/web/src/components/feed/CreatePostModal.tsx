@@ -23,6 +23,7 @@ import { toast } from '../ui/Toast';
 import { uploadMediaAsset } from '../../lib/upload';
 import { EmojiPicker } from '../ui/EmojiPicker';
 import { pickAudioMimeType, buildRecordingBlob, audioExtension } from '../../lib/audio';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface Props {
   isOpen: boolean;
@@ -139,6 +140,8 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
   // Submission state
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useBodyScrollLock(isOpen);
 
   useEffect(() => {
     return () => {

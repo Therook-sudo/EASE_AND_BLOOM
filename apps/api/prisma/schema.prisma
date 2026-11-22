@@ -80,6 +80,7 @@ model User {
   profile           Profile?
   posts             Post[]
   comments          Comment[]
+  commentLikes      CommentLike[]
   reactions         Reaction[]
   notesSubmitted    CommunityNote[]
   noteRatings       CommunityNoteRating[]
@@ -183,6 +184,9 @@ model Post {
   
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
+  // Set only when the author actually edits the words, so like-counters and
+  // moderation updates never make a post look "edited".
+  editedAt          DateTime?
 
   tags              PostTag[]
   comments          Comment[]
@@ -253,6 +257,21 @@ model Comment {
   likesCount        Int         @default(0)
   status            String      @default("visible")
   createdAt         DateTime    @default(now())
+  editedAt          DateTime?
+  likes             CommentLike[]
+}
+
+// One row per member per reply: makes "unlike" possible and stops double-counting.
+model CommentLike {
+  id                String      @id @default(uuid())
+  commentId         String
+  userId            String
+  comment           Comment     @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt         DateTime    @default(now())
+
+  @@unique([commentId, userId])
+  @@index([commentId])
 }
 
 model Reaction {

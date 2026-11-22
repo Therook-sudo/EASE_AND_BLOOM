@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { X, ShieldCheck, ExternalLink, ThumbsUp, Sparkles, Quote } from 'lucide-react';
 import { CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface Props {
   isOpen: boolean;
@@ -32,6 +33,8 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
       setLoading(false);
     }
   };
+
+  useBodyScrollLock(isOpen);
 
   if (!isOpen) return null;
 

@@ -24,6 +24,7 @@ import { toast } from '../ui/Toast';
 import { BrandLogo } from '../brand/BrandLogo';
 import { uploadMediaAsset } from '../../lib/upload';
 import PostCard from '../feed/PostCard';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 export default function ProfileModal() {
   const { user, isProfileModalOpen, closeProfileModal, updateProfile, logout } = useAuthStore();
@@ -102,6 +103,7 @@ export default function ProfileModal() {
     });
   };
 
+  useBodyScrollLock(isProfileModalOpen);
   if (!isProfileModalOpen) return null;
 
   const handleAvatarFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -322,6 +324,11 @@ export default function ProfileModal() {
                         <PostCard
                           key={p.id}
                           post={p}
+                          onPostUpdated={(updated) =>
+                            setMyPosts((prev) =>
+                              prev.map((item) => (item.id === updated.id ? updated : item)),
+                            )
+                          }
                           onDeletePost={handleDeleteMyPost}
                         />
                       ))
@@ -336,7 +343,15 @@ export default function ProfileModal() {
                     </div>
                   ) : (
                     savedPosts.map((p) => (
-                      <PostCard key={p.id} post={p} />
+                      <PostCard
+                        key={p.id}
+                        post={p}
+                        onPostUpdated={(updated) =>
+                          setSavedPosts((prev) =>
+                            prev.map((item) => (item.id === updated.id ? updated : item)),
+                          )
+                        }
+                      />
                     ))
                   )}
                 </div>

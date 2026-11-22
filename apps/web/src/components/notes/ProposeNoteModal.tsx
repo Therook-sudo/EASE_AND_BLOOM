@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface Props {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useBodyScrollLock(isOpen && Boolean(post));
   if (!isOpen || !post) return null;
 
   const claimOptions = [

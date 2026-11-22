@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
@@ -13,6 +13,7 @@ import PostCard from '../../../components/feed/PostCard';
 import { GuestGate } from '../../../components/auth/GuestGate';
 import { DiscussionThreadModal } from '../../../components/feed/DiscussionThreadModal';
 import { ReportContentModal, BlockSisterModal } from '../../../components/modals/SafetyModals';
+import { useRefreshOnReturn } from '../../../lib/useRefreshOnReturn';
 
 /** One post on its own page: where a shared or copied link lands. */
 export default function SinglePostPage() {
@@ -27,18 +28,29 @@ export default function SinglePostPage() {
   const [reportPost, setReportPost] = useState<Post | null>(null);
   const [blockSister, setBlockSister] = useState<{ id: string; name: string } | null>(null);
 
+  const loadPost = useCallback(
+    async (silent = false) => {
+      if (!postId) return;
+      if (!silent) setLoading(true);
+      try {
+        const res = await apiRequest<Post>(`/posts/${encodeURIComponent(postId)}`);
+        setPost(res?.id ? res : null);
+      } catch {
+        if (!silent) setPost(null);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [postId, isAuthenticated],
+  );
+
   useEffect(() => {
-    if (!postId) return;
-    let cancelled = false;
-    setLoading(true);
-    apiRequest<Post>(`/posts/${encodeURIComponent(postId)}`)
-      .then((res) => !cancelled && setPost(res?.id ? res : null))
-      .catch(() => !cancelled && setPost(null))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [postId, isAuthenticated]);
+    void loadPost();
+  }, [loadPost]);
+
+  // iPhone resumes the PWA instead of reloading: refresh the post and its
+  // counters when she comes back to this page.
+  useRefreshOnReturn(() => loadPost(true), { enabled: Boolean(postId) });
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
@@ -75,6 +87,7 @@ export default function SinglePostPage() {
           ) : (
             <PostCard
               post={post}
+              onPostUpdated={(updated) => setPost(updated)}
               onDeletePost={() => router.push('/')}
               onOpenThread={() => setThreadOpen(true)}
               onOpenDirectMessage={(id) => router.push(`/messages?user=${id}`)}

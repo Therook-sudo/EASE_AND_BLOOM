@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { X, Heart, Phone, Shield, Sparkles, Wind } from 'lucide-react';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface Props {
   isOpen: boolean;
@@ -22,6 +23,8 @@ export default function CrisisHelplineModal({ isOpen, onClose }: Props) {
     }, 4000);
     return () => clearInterval(interval);
   }, [isOpen]);
+
+  useBodyScrollLock(isOpen);
 
   if (!isOpen) return null;
 

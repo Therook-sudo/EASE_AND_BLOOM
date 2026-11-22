@@ -6,6 +6,8 @@ import { X, Bell, Heart, MessageCircle, Sparkles, CheckCheck, Clock, UserPlus, A
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { timeAgo } from '../../lib/time';
+import { notifyNotificationsChanged } from '../../lib/app-badge';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface NotificationItem {
   id: string;
@@ -41,6 +43,8 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
   const [markingAll, setMarkingAll] = useState(false);
   const loadedOnceRef = useRef(false);
 
+  useBodyScrollLock(isOpen);
+
   useEffect(() => {
     if (!isOpen || !isAuthenticated) return;
     loadNotifications();
@@ -73,6 +77,7 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
       });
       setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
+      notifyNotificationsChanged();
     } catch {
       // silent — marking read is non-critical
     } finally {
@@ -105,6 +110,7 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
         method: 'POST',
         body: JSON.stringify({ id: item.id }),
       }).catch(() => {});
+      notifyNotificationsChanged();
     }
     onClose();
   };

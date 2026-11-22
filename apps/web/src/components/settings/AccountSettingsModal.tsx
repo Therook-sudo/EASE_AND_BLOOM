@@ -18,6 +18,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
 import { AccountRow, DeleteAccountSheet } from './AccountSettings';
 import { BlockedAccountsRow } from './BlockedAccounts';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
@@ -47,6 +48,8 @@ export function AccountSettingsModal({
   // Staff get a way into the admin desk from here (the phone has no sidebar)
   const role = useAuthStore((s) => s.user?.role);
   const isStaff = role === 'MODERATOR' || role === 'CRISIS_LEAD' || role === 'SUPER_ADMIN';
+
+  useBodyScrollLock(isOpen);
 
   if (!isOpen) return null;
 

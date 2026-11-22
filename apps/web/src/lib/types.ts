@@ -94,6 +94,7 @@ export interface Post {
   hasSentHug?: boolean;
   hasBookmarked?: boolean;
   createdAt: string;
+  editedAt?: string | null;
 }
 
 export interface TrendingHashtag {
@@ -138,6 +139,9 @@ export interface Comment {
   isAnonymous: boolean;
   author: PostAuthor;
   likesCount: number;
+  hasLiked?: boolean;
+  isMine?: boolean;
+  editedAt?: string | null;
   createdAt: string;
   replies?: Comment[];
 }

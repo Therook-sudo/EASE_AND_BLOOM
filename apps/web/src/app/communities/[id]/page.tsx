@@ -15,6 +15,8 @@ import { GuestGate } from '../../../components/auth/GuestGate';
 import CreatePostModal from '../../../components/feed/CreatePostModal';
 import { DiscussionThreadModal } from '../../../components/feed/DiscussionThreadModal';
 import { ReportContentModal, BlockSisterModal } from '../../../components/modals/SafetyModals';
+import { useRefreshOnReturn } from '../../../lib/useRefreshOnReturn';
+import { useBodyScrollLock } from '../../../lib/useBodyScrollLock';
 
 type Sort = 'popular' | 'newest';
 
@@ -36,6 +38,8 @@ function CommunityContent() {
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [joinBusy, setJoinBusy] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  // Freeze the page behind this screen's pop-ups so it doesn't move
+  useBodyScrollLock(confirmLeave);
   const [isComposeOpen, setIsComposeOpen] = useState(false);
   const [activeThreadPost, setActiveThreadPost] = useState<Post | null>(null);
   const [reportPost, setReportPost] = useState<Post | null>(null);
@@ -76,24 +80,30 @@ function CommunityContent() {
   }, [community?.id]);
 
   // Its posts, popular or newest
-  const loadPosts = useCallback(async () => {
+  const loadPosts = useCallback(async (silent = false) => {
     if (!community) return;
-    setLoadingPosts(true);
+    if (!silent) setLoadingPosts(true);
     try {
       const feed = await apiRequest<{ items: Post[] }>(
         `/posts?communityId=${encodeURIComponent(community.id)}&sort=${sort === 'popular' ? 'trending' : 'recent'}&limit=50`,
       );
       setPosts(Array.isArray(feed?.items) ? feed.items.filter((p) => p && p.id) : []);
     } catch {
-      setPosts([]);
+      if (!silent) setPosts([]);
     } finally {
-      setLoadingPosts(false);
+      if (!silent) setLoadingPosts(false);
     }
   }, [community, sort]);
 
   useEffect(() => {
     loadPosts();
   }, [loadPosts]);
+
+  // iPhone resumes the PWA instead of reloading: keep the community live
+  useRefreshOnReturn(() => loadPosts(true), {
+    enabled: Boolean(community),
+    intervalMs: 20_000,
+  });
 
   const handleJoin = async () => {
     if (!isAuthenticated || !community) {
@@ -285,6 +295,9 @@ function CommunityContent() {
                     key={post.id}
                     post={post}
                     onDeletePost={(postId) => setPosts((prev) => prev.filter((p) => p.id !== postId))}
+                    onPostUpdated={(updated) =>
+                      setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
+                    }
                     onOpenThread={(p) => setActiveThreadPost(p)}
                     onOpenDirectMessage={(id) => router.push(`/messages?user=${id}`)}
                     onOpenReport={(p) => setReportPost(p)}

@@ -27,6 +27,7 @@ import { Post } from '@/lib/types';
 import PostCard from '@/components/feed/PostCard';
 import { useShare } from '@/components/share/ShareSheet';
 import { DiscussionThreadModal } from '@/components/feed/DiscussionThreadModal';
+import { useBodyScrollLock } from '../../../lib/useBodyScrollLock';
 
 interface PublicProfile {
   userId: string;
@@ -80,6 +81,8 @@ export default function PublicProfilePage() {
   // Safety: did I block/mute her, or did she block me?
   const [safety, setSafety] = useState({ isBlocked: false, hasBlockedYou: false, isMuted: false });
   const [menuOpen, setMenuOpen] = useState(false);
+  // Freeze the page behind this screen's pop-ups so it doesn't move
+  useBodyScrollLock(menuOpen || Boolean(confirmUndo));
   const [safetySheet, setSafetySheet] = useState<'report' | 'block' | 'mute' | null>(null);
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('posts');

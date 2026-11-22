@@ -67,7 +67,7 @@ async function compressImageIfNeeded(fileOrBlob: File | Blob, maxDimension = 128
  */
 export async function uploadMediaAsset(
   fileOrBlob: File | Blob,
-  folder: 'posts' | 'audio' | 'avatars' | 'books' = 'posts',
+  folder: 'posts' | 'audio' | 'avatars' | 'books' | 'messages' = 'posts',
   filename?: string
 ): Promise<string> {
   const processedBlob = folder !== 'audio' && fileOrBlob.type.startsWith('image/')

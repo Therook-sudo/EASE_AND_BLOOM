@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { X, Share, Plus, MoreVertical } from 'lucide-react';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 /** Fire this from anywhere to show the add-to-home-screen sheet. */
 export const SHOW_INSTALL_EVENT = 'eb:show-install';
@@ -109,6 +110,8 @@ export function InstallAppPrompt() {
     setDeferred(null);
     setOpen(false);
   };
+
+  useBodyScrollLock(open);
 
   if (!open) return null;
 

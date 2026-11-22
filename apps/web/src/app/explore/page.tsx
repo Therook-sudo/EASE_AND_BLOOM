@@ -203,6 +203,9 @@ export default function ExplorePage() {
                 <PostCard
                   key={post.id}
                   post={post}
+                  onPostUpdated={(updated) =>
+                    setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
+                  }
                   onDeletePost={(postId) =>
                     setPosts((prev) => prev.filter((p) => p.id !== postId))
                   }

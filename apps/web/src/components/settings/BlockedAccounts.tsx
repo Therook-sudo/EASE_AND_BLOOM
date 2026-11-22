@@ -6,6 +6,7 @@ import { ChevronRight, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
 interface Person {
   userId: string;
@@ -21,6 +22,7 @@ export function BlockedAccountsRow() {
   const [lists, setLists] = useState<{ blocked: Person[]; muted: Person[] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  useBodyScrollLock(open);
   if (!isAuthenticated) return null;
 
   const show = async () => {
