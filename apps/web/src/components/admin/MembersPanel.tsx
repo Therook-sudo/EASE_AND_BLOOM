@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Search, RefreshCw } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
+import { timeAgo } from '../../lib/time';
 
 type Role = 'MEMBER' | 'MODERATOR' | 'CRISIS_LEAD' | 'SUPER_ADMIN';
 
@@ -15,6 +16,7 @@ interface MemberRow {
   quizVerified: boolean;
   isSuspended: boolean;
   createdAt: string;
+  lastSeenAt: string | null;
   username: string | null;
   displayName: string | null;
   avatarUrl: string | null;
@@ -27,6 +29,14 @@ interface MembersResponse {
   pageSize: number;
   members: MemberRow[];
 }
+
+type Sort = 'newest' | 'active' | 'quiet';
+
+const SORT_LABEL: Record<Sort, string> = {
+  newest: 'Newest members',
+  active: 'Recently active',
+  quiet: 'Gone quiet (longest unseen)',
+};
 
 const ROLE_LABEL: Record<Role, string> = {
   MEMBER: 'Member',
@@ -53,6 +63,7 @@ export function MembersPanel({
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<Sort>('newest');
   const [data, setData] = useState<MembersResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +73,7 @@ export function MembersPanel({
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ page: String(page) });
+      const params = new URLSearchParams({ page: String(page), sort });
       if (search) params.set('search', search);
       setData(await apiRequest<MembersResponse>(`/admin/members?${params.toString()}`));
     } catch (err: any) {
@@ -70,7 +81,7 @@ export function MembersPanel({
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, search, sort]);
 
   useEffect(() => {
     load();
@@ -133,14 +144,31 @@ export function MembersPanel({
         </button>
       </div>
 
-      <div className="relative">
-        <Search className="w-4 h-4 text-[#A8A29E] absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="Search by email, @username or name"
-          className="w-full pl-10 pr-4 py-2.5 rounded-full border border-[#EBE5DF] text-sm outline-none focus:border-[#C86D51] focus:ring-1 focus:ring-[#C86D51]"
-        />
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#A8A29E] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by email, @username or name"
+            className="w-full pl-10 pr-4 py-2.5 rounded-full border border-[#EBE5DF] text-sm outline-none focus:border-[#C86D51] focus:ring-1 focus:ring-[#C86D51]"
+          />
+        </div>
+        <select
+          value={sort}
+          onChange={(e) => {
+            setPage(1);
+            setSort(e.target.value as Sort);
+          }}
+          aria-label="Sort members"
+          className="px-4 py-2.5 rounded-full border border-[#EBE5DF] bg-white text-sm text-[#292524] outline-none focus:border-[#C86D51]"
+        >
+          {(Object.keys(SORT_LABEL) as Sort[]).map((k) => (
+            <option key={k} value={k}>
+              {SORT_LABEL[k]}
+            </option>
+          ))}
+        </select>
       </div>
 
       {error && (
@@ -188,7 +216,8 @@ export function MembersPanel({
                         month: 'short',
                         year: 'numeric',
                       })}{' '}
-                      · {m.posts} post{m.posts === 1 ? '' : 's'}
+                      · {m.posts} post{m.posts === 1 ? '' : 's'} ·{' '}
+                      {m.lastSeenAt ? `Last seen ${timeAgo(m.lastSeenAt)}` : 'Not seen since tracking began'}
                     </p>
                   </div>
                 </div>

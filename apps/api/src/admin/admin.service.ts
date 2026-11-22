@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { NoteStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { lagosDay, lagosDayAgo } from '../common/activity-day';
 
 const MEMBERS_PAGE_SIZE = 25;
 
@@ -21,6 +22,69 @@ export class AdminService {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     return d;
+  }
+
+  /**
+   * Active members, from the one-row-per-member-per-day activity log.
+   * "Active" = opened the app while signed in. "Contributors" = also posted,
+   * replied, reacted, voted or sent a message.
+   */
+  private async getActivity(now: Date) {
+    const today = lagosDay(now);
+    const day7 = lagosDayAgo(6, now); // today + the 6 days before = 7 days
+    const day30 = lagosDayAgo(29, now);
+    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const [activeToday, weekRows, monthRows, perDay, firstDay, posters, repliers, reactors, voters, senders] =
+      await Promise.all([
+        this.prisma.userActiveDay.count({ where: { day: today } }),
+        this.prisma.userActiveDay.findMany({ where: { day: { gte: day7 } }, distinct: ['userId'], select: { userId: true } }),
+        this.prisma.userActiveDay.findMany({ where: { day: { gte: day30 } }, distinct: ['userId'], select: { userId: true } }),
+        this.prisma.userActiveDay.groupBy({ by: ['day'], where: { day: { gte: day30 } }, _count: { _all: true } }),
+        this.prisma.userActiveDay.aggregate({ _min: { day: true } }),
+        this.prisma.post.findMany({ where: { createdAt: { gte: weekAgo } }, distinct: ['authorId'], select: { authorId: true } }),
+        this.prisma.comment.findMany({ where: { createdAt: { gte: weekAgo } }, distinct: ['authorId'], select: { authorId: true } }),
+        this.prisma.reaction.findMany({ where: { createdAt: { gte: weekAgo } }, distinct: ['userId'], select: { userId: true } }),
+        this.prisma.pollVote.findMany({ where: { createdAt: { gte: weekAgo } }, distinct: ['userId'], select: { userId: true } }),
+        this.prisma.message.findMany({ where: { createdAt: { gte: weekAgo } }, distinct: ['senderId'], select: { senderId: true } }),
+      ]);
+
+    const contributors = new Set<string>([
+      ...posters.map((r) => r.authorId),
+      ...repliers.map((r) => r.authorId),
+      ...reactors.map((r) => r.userId),
+      ...voters.map((r) => r.userId),
+      ...senders.map((r) => r.senderId),
+    ]);
+
+    // 30-day series of daily active members (oldest → newest), zero-filled
+    const countByDay = new Map(perDay.map((r) => [r.day, r._count._all]));
+    const series: Array<{ date: string; count: number }> = [];
+    for (let i = 29; i >= 0; i--) {
+      const day = lagosDayAgo(i, now);
+      series.push({ date: day, count: countByDay.get(day) || 0 });
+    }
+
+    // Stickiness = average daily actives ÷ monthly actives, over finished days
+    // since tracking began (today is still in progress, so it is left out).
+    const trackingSince = firstDay._min.day || null;
+    const finishedDays = series.filter((d) => d.date !== today && trackingSince && d.date >= trackingSince);
+    const avgDaily = finishedDays.length
+      ? finishedDays.reduce((sum, d) => sum + d.count, 0) / finishedDays.length
+      : 0;
+    const active30Days = monthRows.length;
+
+    return {
+      trackingSince,
+      daysTracked: trackingSince ? series.filter((d) => d.date >= trackingSince).length : 0,
+      activeToday,
+      active7Days: weekRows.length,
+      active30Days,
+      averageDaily: Math.round(avgDaily * 10) / 10,
+      stickinessPercent: active30Days && finishedDays.length ? Math.round((avgDaily / active30Days) * 100) : null,
+      contributors7Days: contributors.size,
+      series,
+    };
   }
 
   async getOverview() {
@@ -75,6 +139,8 @@ export class AdminService {
       }),
     ]);
 
+    const activity = await this.getActivity(now);
+
     // 30-day sign-up series (oldest → newest), zero-filled so the chart has a shape
     const series: Array<{ date: string; count: number }> = [];
     const byDay = new Map<string, number>();
@@ -91,6 +157,7 @@ export class AdminService {
     return {
       mailConfigured: this.mail.isConfigured,
       generatedAt: now.toISOString(),
+      activity,
       totals: {
         users,
         posts,
@@ -121,7 +188,7 @@ export class AdminService {
   }
 
   /** Every member, newest first, searchable by email, @username or display name. */
-  async listMembers(rawSearch?: string, rawPage?: string) {
+  async listMembers(rawSearch?: string, rawPage?: string, rawSort?: string) {
     const page = Math.max(1, parseInt(rawPage || '1', 10) || 1);
     const search = (rawSearch || '').trim();
     const handle = search.replace(/^@/, '');
@@ -136,11 +203,19 @@ export class AdminService {
         }
       : {};
 
+    // newest: sign-up order · active: most recently seen first · quiet: longest unseen first
+    const orderBy: Prisma.UserOrderByWithRelationInput[] =
+      rawSort === 'active'
+        ? [{ lastSeenAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }]
+        : rawSort === 'quiet'
+          ? [{ lastSeenAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'asc' }]
+          : [{ createdAt: 'desc' }];
+
     const [total, users] = await Promise.all([
       this.prisma.user.count({ where }),
       this.prisma.user.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
+        orderBy: orderBy,
         skip: (page - 1) * MEMBERS_PAGE_SIZE,
         take: MEMBERS_PAGE_SIZE,
         select: {
@@ -150,6 +225,7 @@ export class AdminService {
           quizVerified: true,
           isSuspended: true,
           createdAt: true,
+          lastSeenAt: true,
           profile: { select: { username: true, displayName: true, avatarUrl: true } },
           _count: { select: { posts: true } },
         },
@@ -167,6 +243,7 @@ export class AdminService {
         quizVerified: u.quizVerified,
         isSuspended: u.isSuspended,
         createdAt: u.createdAt,
+        lastSeenAt: u.lastSeenAt,
         username: u.profile?.username || null,
         displayName: u.profile?.displayName || null,
         avatarUrl: u.profile?.avatarUrl || null,

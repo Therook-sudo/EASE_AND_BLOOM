@@ -71,6 +71,8 @@ model User {
   quizVerified      Boolean     @default(false)
   quizCompletedAt   DateTime?
   isSuspended       Boolean     @default(false)
+  // Last time she used the app while signed in (updated at most every few minutes)
+  lastSeenAt        DateTime?
   suspendedReason   String?
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
@@ -102,6 +104,20 @@ model User {
   communitiesOwned  Community[] @relation("CommunityCreator")
   communityMemberships CommunityMembership[]
   hiddenCommunities CommunityHide[]
+  activeDays        UserActiveDay[]
+
+  @@index([lastSeenAt])
+}
+
+// One row per member per day she opened the app (Lagos calendar day, "YYYY-MM-DD").
+// Powers the daily/weekly/monthly active-member counts and the 30-day chart.
+model UserActiveDay {
+  userId            String
+  day               String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([day])
 }
 
 model Profile {

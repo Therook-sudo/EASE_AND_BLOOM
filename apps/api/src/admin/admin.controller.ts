@@ -25,9 +25,14 @@ export class AdminController {
   @Roles('SUPER_ADMIN', 'CRISIS_LEAD')
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'page', required: false })
-  @ApiOperation({ summary: 'All members with role and verification status (emails are admin-only)' })
-  async members(@Query('search') search?: string, @Query('page') page?: string) {
-    return this.adminService.listMembers(search, page);
+  @ApiQuery({ name: 'sort', required: false, enum: ['newest', 'active', 'quiet'] })
+  @ApiOperation({ summary: 'All members with role, verification status and last seen (emails are admin-only)' })
+  async members(
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('sort') sort?: string,
+  ) {
+    return this.adminService.listMembers(search, page, sort);
   }
 
   @Patch('members/:id/role')

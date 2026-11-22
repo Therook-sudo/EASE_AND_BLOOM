@@ -26,10 +26,12 @@ import { apiRequest } from '../../lib/api';
 import { ReportsQueue } from '../../components/moderation/ReportsQueue';
 import { MembersPanel } from '../../components/admin/MembersPanel';
 import { NotesPanel } from '../../components/admin/NotesPanel';
+import { ActiveMembersCard, type ActivityStats } from '../../components/admin/ActiveMembersCard';
 
 interface OverviewResponse {
   mailConfigured: boolean;
   generatedAt: string;
+  activity?: ActivityStats;
   totals: {
     users: number;
     posts: number;
@@ -453,6 +455,9 @@ export default function AdminDashboardPage() {
                 {overviewError}
               </div>
             )}
+
+            {/* Active members */}
+            <ActiveMembersCard activity={overview?.activity} loading={overviewLoading} />
 
             {/* Sign-up metrics */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
