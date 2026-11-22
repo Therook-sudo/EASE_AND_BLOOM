@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo';
 import { useAuthStore } from '../../lib/auth-store';
+import { PushNotificationsRow } from './PushNotificationsRow';
 import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
 import { AccountRow, DeleteAccountSheet } from './AccountSettings';
 import { BlockedAccountsRow } from './BlockedAccounts';
@@ -95,6 +96,9 @@ export function AccountSettingsModal({
             </div>
 
             <div className="space-y-4 pt-1">
+              {/* Alerts on this phone/computer, even when the app is closed */}
+              <PushNotificationsRow />
+
               {/* Quiet hours */}
               <div className="flex items-center justify-between">
                 <div className="pr-3">

@@ -13,6 +13,7 @@ import { UploadsModule } from './uploads/uploads.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { CommunitiesModule } from './communities/communities.module';
 import { AdminModule } from './admin/admin.module';
+import { PushModule } from './push/push.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -31,6 +32,7 @@ import { AdminModule } from './admin/admin.module';
     NotificationsModule,
     CommunitiesModule,
     AdminModule,
+    PushModule,
   ],
 })
 export class AppModule {}
