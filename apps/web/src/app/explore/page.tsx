@@ -12,6 +12,7 @@ import { DiscussionThreadModal } from '../../components/feed/DiscussionThreadMod
 import { ReportContentModal, BlockSisterModal } from '../../components/modals/SafetyModals';
 import AuthModal from '../../components/auth/AuthModal';
 import { AppSidebar } from '../../components/layout/AppSidebar';
+import { BunnyLoader } from '../../components/ui/BunnyLoader';
 
 /**
  * Explore — X-style discovery surface.
@@ -113,7 +114,7 @@ export default function ExplorePage() {
             </h2>
           </div>
           {loadingTags ? (
-            <div className="px-4 py-4 text-xs text-stone-400">Checking the pulse of the community…</div>
+            <BunnyLoader compact label="Bunny is checking what's trending…" />
           ) : trendingTags.length === 0 ? (
             <div className="px-4 py-4 text-xs text-stone-500 leading-relaxed">
               <p className="font-semibold text-[#2C2623] text-xs pb-1">No hashtags trending yet</p>
@@ -177,9 +178,7 @@ export default function ExplorePage() {
           </div>
 
           {loading ? (
-            <div className="py-16 text-center text-xs text-stone-400">
-              Finding what sisters are loving this week…
-            </div>
+            <BunnyLoader label="Bunny is finding what sisters love this week…" />
           ) : posts.length === 0 ? (
             <div className="py-16 px-4 text-center space-y-2 bg-[#FAF7F5] rounded-3xl border border-[#EBE5DF] my-2">
               <p className="text-base">✨</p>

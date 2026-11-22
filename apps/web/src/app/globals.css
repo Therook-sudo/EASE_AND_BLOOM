@@ -20,3 +20,20 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
+
+/* The loading bunny: a soft hop with a shadow that shrinks as she jumps */
+@keyframes bunny-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  15% { transform: translateY(0) scale(1.08, 0.92); }
+  45% { transform: translateY(-14px) scale(0.96, 1.05) rotate(-6deg); }
+  70% { transform: translateY(0) scale(1.06, 0.94); }
+}
+@keyframes bunny-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.7; }
+  45% { transform: scaleX(0.55); opacity: 0.35; }
+}
+.animate-bunny-hop { animation: bunny-hop 0.9s ease-in-out infinite; transform-origin: bottom center; }
+.animate-bunny-shadow { animation: bunny-shadow 0.9s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-bunny-hop, .animate-bunny-shadow { animation: none; }
+}

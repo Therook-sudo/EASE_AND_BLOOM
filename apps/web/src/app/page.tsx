@@ -34,6 +34,7 @@ import { BrandLogo } from '../components/brand/BrandLogo';
 import { NotificationDrawer } from '../components/notifications/NotificationDrawer';
 import { AppSidebar } from '../components/layout/AppSidebar';
 import { useRefreshOnReturn } from '../lib/useRefreshOnReturn';
+import { BunnyLoader } from '../components/ui/BunnyLoader';
 
 export default function HomeFeed() {
   const router = useRouter();
@@ -321,9 +322,7 @@ export default function HomeFeed() {
         {/* Feed Posts */}
         <div className="px-4 py-2 space-y-4">
           {loading ? (
-            <div className="py-16 text-center text-xs text-stone-400">
-              Loading community discussions...
-            </div>
+            <BunnyLoader label="Bunny is gathering community discussions…" />
           ) : posts.length === 0 ? (
             <div className="py-16 px-4 text-center flex flex-col items-center justify-center space-y-3 bg-[#FAF7F5] rounded-3xl border border-[#EBE5DF] my-4">
               <div className="w-12 h-12 rounded-full bg-[#FFF0F7] flex items-center justify-center text-xl text-[#FE6CC5]">

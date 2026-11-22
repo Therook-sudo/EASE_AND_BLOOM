@@ -10,6 +10,7 @@ import { FeedQueryDto } from './dto/feed-query.dto';
 import { SafetyService } from '../safety/safety.service';
 import { LinkSafetyService } from '../safety/link-safety.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { MediaService } from '../media/media.service';
 
 /** How many posts a signed-out visitor can see before being asked to sign up */
 export const GUEST_PREVIEW_LIMIT = 5;
@@ -25,6 +26,7 @@ export class PostsService {
     private readonly safety: SafetyService,
     private readonly links: LinkSafetyService,
     private readonly notifications: NotificationsService,
+    private readonly media: MediaService,
   ) {}
 
   async create(userId: string, dto: CreatePostDto) {
@@ -89,7 +91,8 @@ export class PostsService {
         content: dto.content,
         isAnonymous: dto.isAnonymous ?? false,
         contentWarning: dto.contentWarning || null,
-        mediaUrls: dto.mediaUrls || [],
+        // Inline photos/voice notes are stored separately so the feed stays small
+        mediaUrls: await this.media.externalizeAll(dto.mediaUrls),
         status: 'published',
         communityId,
         tags: {
@@ -628,7 +631,7 @@ export class PostsService {
         ...(dto.contentWarning !== undefined
           ? { contentWarning: dto.contentWarning || null }
           : {}),
-        ...(dto.mediaUrls !== undefined ? { mediaUrls: dto.mediaUrls } : {}),
+        ...(dto.mediaUrls !== undefined ? { mediaUrls: await this.media.externalizeAll(dto.mediaUrls) } : {}),
         editedAt: new Date(),
       },
     });

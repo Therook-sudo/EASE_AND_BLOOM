@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SafetyService } from '../safety/safety.service';
 import { LinkSafetyService } from '../safety/link-safety.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { MediaService } from '../media/media.service';
 
 @Injectable()
 export class UsersService {
@@ -10,6 +11,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly safety: SafetyService,
     private readonly links: LinkSafetyService,
+    private readonly media: MediaService,
   ) {}
 
   async getMyProfile(userId: string) {
@@ -62,6 +64,8 @@ export class UsersService {
       where: { userId },
       data: {
         ...dto,
+        // An inline photo is stored separately so lists that show avatars stay small
+        ...(dto.avatarUrl !== undefined ? { avatarUrl: (await this.media.externalize(dto.avatarUrl)) || null } : {}),
       },
       include: {
         user: {

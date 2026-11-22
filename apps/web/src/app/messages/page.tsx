@@ -29,6 +29,7 @@ import { realtimeDm } from '../../lib/socket';
 import { timeAgo } from '../../lib/time';
 import { uploadMediaAsset } from '../../lib/upload';
 import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
+import { BunnyLoader } from '../../components/ui/BunnyLoader';
 
 // Layout effect in the browser (scroll before paint, no flicker), plain effect during SSR
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -70,14 +71,6 @@ function previewText(content?: string | null, mediaUrl?: string | null) {
 }
 
 /** A soft "bunny is hopping over" placeholder while a chat loads. */
-function BunnyLoader({ label }: { label: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center py-4 text-center">
-      <div className="text-3xl animate-bounce" aria-hidden="true">🐰</div>
-      <p className="text-[11px] text-stone-400 mt-2">{label}</p>
-    </div>
-  );
-}
 
 /** A sister asking to follow me. Accepting connects us so we can message. */
 interface FollowRequest {

@@ -5,6 +5,7 @@ import { Sparkles, Heart, CheckCircle2, AlertCircle, ArrowRight, ShieldCheck } f
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../ui/BunnyLoader';
 
 interface QuizScenario {
   id: number;
@@ -163,9 +164,7 @@ export default function SoftGateQuizModal() {
             </div>
 
             {loading ? (
-              <div className="py-12 text-center text-xs text-bloom-muted">
-                Loading gentle scenarios...
-              </div>
+              <BunnyLoader label="Bunny is preparing your questions…" />
             ) : currentQ ? (
               <div>
                 <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-[#5B103F] border border-rose-100 mb-2">

@@ -14,6 +14,7 @@ import { GuestGate } from '../../../components/auth/GuestGate';
 import { DiscussionThreadModal } from '../../../components/feed/DiscussionThreadModal';
 import { ReportContentModal, BlockSisterModal } from '../../../components/modals/SafetyModals';
 import { useRefreshOnReturn } from '../../../lib/useRefreshOnReturn';
+import { BunnyLoader } from '../../../components/ui/BunnyLoader';
 
 /** One post on its own page: where a shared or copied link lands. */
 export default function SinglePostPage() {
@@ -71,7 +72,7 @@ export default function SinglePostPage() {
 
         <div className="px-4 py-4">
           {loading ? (
-            <div className="py-16 text-center text-xs text-stone-400">Loading post…</div>
+            <BunnyLoader label="Bunny is fetching this post…" />
           ) : !post ? (
             <div className="py-16 px-6 text-center space-y-3">
               <p className="text-base">✨</p>

@@ -14,6 +14,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { CommunitiesModule } from './communities/communities.module';
 import { AdminModule } from './admin/admin.module';
 import { PushModule } from './push/push.module';
+import { MediaModule } from './media/media.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -33,6 +34,7 @@ import { PushModule } from './push/push.module';
     CommunitiesModule,
     AdminModule,
     PushModule,
+    MediaModule,
   ],
 })
 export class AppModule {}

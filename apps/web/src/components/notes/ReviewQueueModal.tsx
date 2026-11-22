@@ -5,6 +5,7 @@ import { X, ShieldCheck, ExternalLink, ThumbsUp, Sparkles, Quote } from 'lucide-
 import { CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../ui/BunnyLoader';
 
 interface Props {
   isOpen: boolean;
@@ -68,9 +69,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
         {/* Content list */}
         <div className="p-5 overflow-y-auto space-y-4">
           {loading ? (
-            <div className="py-12 text-center text-xs text-bloom-muted">
-              Loading strawpoll review queue...
-            </div>
+            <BunnyLoader label="Bunny is gathering notes to review…" />
           ) : notes.length === 0 ? (
             <div className="py-12 text-center space-y-3">
               <div className="w-12 h-12 mx-auto rounded-full bg-bloom-blush dark:bg-stone-800 flex items-center justify-center text-xl">

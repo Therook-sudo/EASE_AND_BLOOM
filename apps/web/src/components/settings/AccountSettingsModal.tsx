@@ -16,6 +16,8 @@ import {
 import { BrandLogo } from '../brand/BrandLogo';
 import { useAuthStore } from '../../lib/auth-store';
 import { PushNotificationsRow } from './PushNotificationsRow';
+import { apiRequest } from '../../lib/api';
+import { toast } from '../ui/Toast';
 import { isInstalled, showInstallInstructions } from '../pwa/InstallAppPrompt';
 import { AccountRow, DeleteAccountSheet } from './AccountSettings';
 import { BlockedAccountsRow } from './BlockedAccounts';
@@ -32,7 +34,30 @@ export function AccountSettingsModal({
   onClose,
   onSignOut
 }: AccountSettingsModalProps) {
-  const [quietHours, setQuietHours] = useState(true);
+  // Quiet hours are saved on her profile (10pm to 8am, Lagos time). Phone
+  // notifications are held during them.
+  const quietStart = useAuthStore((s) => s.user?.profile?.quietHoursStart);
+  const quietEnd = useAuthStore((s) => s.user?.profile?.quietHoursEnd);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
+  const quietHours = Boolean(quietStart && quietEnd);
+  const [savingQuietHours, setSavingQuietHours] = useState(false);
+  const toggleQuietHours = async () => {
+    if (savingQuietHours) return;
+    const previous = { quietHoursStart: quietStart ?? null, quietHoursEnd: quietEnd ?? null };
+    const next = quietHours
+      ? { quietHoursStart: null, quietHoursEnd: null }
+      : { quietHoursStart: '22:00', quietHoursEnd: '08:00' };
+    setSavingQuietHours(true);
+    updateProfile(next); // show the change straight away
+    try {
+      await apiRequest('/users/profile/me', { method: 'PATCH', body: JSON.stringify(next) });
+    } catch (err: any) {
+      updateProfile(previous);
+      toast(err?.message || 'Could not save quiet hours. Please try again.', 'error');
+    } finally {
+      setSavingQuietHours(false);
+    }
+  };
   // Checked after load, so the server and phone agree on the first render
   const [installed, setInstalled] = useState(false);
   useEffect(() => setInstalled(isInstalled()), []);
@@ -104,12 +129,16 @@ export function AccountSettingsModal({
                 <div className="pr-3">
                   <p className="text-xs font-semibold text-[#2C2623]">Quiet hours</p>
                   <p className="text-[11px] text-stone-500">
-                    We&apos;ll hold non-urgent alerts from 10pm to 8am.
+                    No phone alerts from 10pm to 8am. Everything waits in the app for the morning.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setQuietHours(!quietHours)}
+                  onClick={toggleQuietHours}
+                  disabled={savingQuietHours}
+                  role="switch"
+                  aria-checked={quietHours}
+                  aria-label="Quiet hours"
                   className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 ${
                     quietHours ? 'bg-[#6D2AA1]' : 'bg-stone-300'
                   }`}

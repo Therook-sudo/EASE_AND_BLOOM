@@ -25,6 +25,7 @@ import { BrandLogo } from '../brand/BrandLogo';
 import { uploadMediaAsset } from '../../lib/upload';
 import PostCard from '../feed/PostCard';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../ui/BunnyLoader';
 
 export default function ProfileModal() {
   const { user, isProfileModalOpen, closeProfileModal, updateProfile, logout } = useAuthStore();
@@ -307,9 +308,7 @@ export default function ProfileModal() {
                 {/* Tab Content: Posts Feed */}
                 <div className="space-y-3 pt-1">
                   {loadingContent ? (
-                    <div className="py-8 text-center text-xs text-stone-400">
-                      Loading {profileTab === 'posts' ? 'your posts' : 'saved posts'}...
-                    </div>
+                    <BunnyLoader compact label={profileTab === 'posts' ? 'Bunny is fetching your posts…' : 'Bunny is fetching your saved posts…'} />
                   ) : profileTab === 'posts' ? (
                     myPosts.length === 0 ? (
                       <div className="py-8 px-4 text-center bg-white rounded-2xl border border-[#EBE5DF] space-y-2">

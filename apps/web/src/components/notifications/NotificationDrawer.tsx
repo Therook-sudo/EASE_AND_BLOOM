@@ -8,6 +8,7 @@ import { apiRequest } from '../../lib/api';
 import { timeAgo } from '../../lib/time';
 import { notifyNotificationsChanged } from '../../lib/app-badge';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../ui/BunnyLoader';
 
 interface NotificationItem {
   id: string;
@@ -150,9 +151,7 @@ export function NotificationDrawer({ isOpen, onClose }: Props) {
         {/* List / Empty State */}
         <div className="flex-1 overflow-y-auto p-3">
           {loading && !loadedOnceRef.current ? (
-            <div className="py-12 text-center text-xs text-stone-400">
-              Loading your updates…
-            </div>
+            <BunnyLoader label="Bunny is fetching your updates…" />
           ) : items.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center">
               <div className="space-y-3 py-12 px-4">

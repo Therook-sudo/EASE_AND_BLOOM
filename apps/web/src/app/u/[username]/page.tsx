@@ -28,6 +28,7 @@ import PostCard from '@/components/feed/PostCard';
 import { useShare } from '@/components/share/ShareSheet';
 import { DiscussionThreadModal } from '@/components/feed/DiscussionThreadModal';
 import { useBodyScrollLock } from '../../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../../../components/ui/BunnyLoader';
 
 interface PublicProfile {
   userId: string;
@@ -275,7 +276,7 @@ export default function PublicProfilePage() {
 
       <main className="flex-1 w-full max-w-2xl sm:max-w-lg mx-auto bg-white min-h-screen border-x border-[#EBE5DF] shadow-sm pb-24">
         {loading || !isReady ? (
-          <div className="py-16 text-center text-xs text-stone-400">Loading member…</div>
+          <BunnyLoader label="Bunny is hopping to her profile…" />
         ) : !profile ? (
           <div className="py-16 text-center space-y-2">
             <p className="text-base">✨</p>
@@ -520,7 +521,7 @@ export default function PublicProfilePage() {
             {/* Replies tab */}
             {activeTab === 'replies' &&
               (loadingReplies || replies === null ? (
-                <div className="py-10 text-center text-xs text-stone-400">Loading replies…</div>
+                <BunnyLoader compact label="Bunny is fetching replies…" />
               ) : replies.length === 0 ? (
                 <EmptyState
                   title={isBlockedPair ? 'Replies are hidden' : 'No replies yet'}

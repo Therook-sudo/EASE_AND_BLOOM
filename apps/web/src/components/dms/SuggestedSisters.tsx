@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Search, UserPlus, Clock, MessageCircle, Check } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
+import { BunnyLoader } from '../ui/BunnyLoader';
 
 export interface SuggestedSister {
   userId: string;
@@ -167,7 +168,7 @@ export function SuggestedSisters({ onOpenChat, onRequestSent }: SuggestedSisters
       )}
 
       {loading && sisters.length === 0 ? (
-        <p className="py-4 text-center text-[11px] text-stone-400">Finding sisters for you...</p>
+        <BunnyLoader compact label="Bunny is finding sisters for you…" />
       ) : sisters.length === 0 ? (
         <p className="py-4 text-center text-[11px] text-stone-500 max-w-[240px] mx-auto leading-relaxed">
           {query.trim()

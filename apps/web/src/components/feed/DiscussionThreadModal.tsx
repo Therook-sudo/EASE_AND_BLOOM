@@ -23,6 +23,7 @@ import CommunityNoteCard from '../notes/CommunityNoteCard';
 import { RichText } from './RichText';
 import { timeAgo } from '../../lib/time';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../ui/BunnyLoader';
 import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
 
 interface DiscussionThreadModalProps {
@@ -64,6 +65,7 @@ export function DiscussionThreadModal({
 }: DiscussionThreadModalProps) {
   const { isAuthenticated, openAuthModal } = useAuthStore();
   const [comments, setComments] = useState<any[]>([]);
+  const [loadingComments, setLoadingComments] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string } | null>(null);
   const [isCwRevealed, setIsCwRevealed] = useState(false);
@@ -91,11 +93,15 @@ export function DiscussionThreadModal({
 
   const fetchComments = async (silent = false) => {
     if (!post) return;
+    // Background refreshes stay invisible; the first load shows the bunny
+    if (!silent) setLoadingComments(true);
     try {
       const data = (await apiRequest<any>(`/posts/${post.id}/comments`)) as Comment[];
       setComments(Array.isArray(data) ? data : []);
     } catch {
       if (!silent) setComments([]);
+    } finally {
+      if (!silent) setLoadingComments(false);
     }
   };
 
@@ -588,7 +594,9 @@ export function DiscussionThreadModal({
             <h3 className="font-serif text-base font-bold text-[#2C2623] px-1">Comments</h3>
 
             <div className="space-y-3">
-              {comments.length === 0 ? (
+              {loadingComments && comments.length === 0 ? (
+                <BunnyLoader compact label="Bunny is fetching the replies…" />
+              ) : comments.length === 0 ? (
                 <div className="py-8 text-center space-y-2 bg-white rounded-2xl border border-[#EBE5DF]">
                   <p className="text-base">💬</p>
                   <p className="text-xs font-bold text-[#2C2623]">No replies yet</p>

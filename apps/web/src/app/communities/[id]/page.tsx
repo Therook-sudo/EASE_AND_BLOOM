@@ -17,6 +17,7 @@ import { DiscussionThreadModal } from '../../../components/feed/DiscussionThread
 import { ReportContentModal, BlockSisterModal } from '../../../components/modals/SafetyModals';
 import { useRefreshOnReturn } from '../../../lib/useRefreshOnReturn';
 import { useBodyScrollLock } from '../../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../../../components/ui/BunnyLoader';
 
 type Sort = 'popular' | 'newest';
 
@@ -269,7 +270,7 @@ function CommunityContent() {
             {/* Posts */}
             <div className="px-4 py-4 space-y-4">
               {loadingPosts && posts.length === 0 ? (
-                <div className="py-12 text-center text-xs text-stone-400">Loading posts…</div>
+                <BunnyLoader label="Bunny is fetching the latest posts…" />
               ) : posts.length === 0 ? (
                 <div className="py-12 px-4 text-center space-y-3">
                   <p className="text-3xl">{community.iconEmoji || '💬'}</p>

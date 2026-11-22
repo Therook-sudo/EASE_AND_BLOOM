@@ -526,3 +526,14 @@ model PushSubscription {
 
   @@index([userId])
 }
+
+// Photos and voice notes that arrived as inline data (when cloud upload was
+// unavailable). Kept out of posts/messages/profiles so lists stay small; served
+// from /api/media/<id>.<ext> with long browser caching.
+model MediaBlob {
+  id                String      @id @default(uuid())
+  mimeType          String
+  size              Int
+  data              Bytes
+  createdAt         DateTime    @default(now())
+}

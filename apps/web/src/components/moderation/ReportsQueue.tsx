@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
 import { timeAgo } from '../../lib/time';
+import { BunnyLoader } from '../ui/BunnyLoader';
 
 interface Person {
   id: string;
@@ -121,7 +122,7 @@ export function ReportsQueue({ onCount }: { onCount?: (open: number) => void }) 
       {error && <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700">{error}</div>}
 
       {!items ? (
-        <p className="text-sm text-[#78716C]">Loading reports…</p>
+        <BunnyLoader label="Bunny is gathering reports…" />
       ) : items.length === 0 ? (
         <div className="p-8 rounded-2xl bg-white border border-[#EBE5DF] text-center text-sm text-[#78716C]">
           {filter === 'open' ? 'Nothing to review.' : 'No reports yet.'}

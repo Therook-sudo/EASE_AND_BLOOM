@@ -10,7 +10,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { SafetyService } from '../safety/safety.service';
 import { LinkSafetyService } from '../safety/link-safety.service';
-import { SAFE_UPLOADED_URL } from '../common/safe-media-url';
+import { SAFE_UPLOADED_URL, SAFE_INLINE_IMAGE } from '../common/safe-media-url';
+import { MediaService } from '../media/media.service';
 
 @Injectable()
 export class DmsService implements OnModuleInit {
@@ -20,6 +21,7 @@ export class DmsService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly safety: SafetyService,
     private readonly links: LinkSafetyService,
+    private readonly media: MediaService,
   ) {}
 
   /**
@@ -310,10 +312,12 @@ export class DmsService implements OnModuleInit {
     }
 
     const content = (dto.content || '').trim();
-    const mediaUrl = dto.mediaUrl?.trim() || null;
-    if (mediaUrl && !SAFE_UPLOADED_URL.test(mediaUrl)) {
+    const rawMediaUrl = dto.mediaUrl?.trim() || null;
+    if (rawMediaUrl && !SAFE_UPLOADED_URL.test(rawMediaUrl) && !SAFE_INLINE_IMAGE.test(rawMediaUrl)) {
       throw new BadRequestException('That photo link is not allowed. Please attach the photo again.');
     }
+    // A photo sent inline (cloud upload unavailable) is stored separately
+    const mediaUrl = rawMediaUrl ? ((await this.media.externalize(rawMediaUrl)) as string) : null;
     if (!content && !mediaUrl) {
       throw new BadRequestException('Write a message or attach a photo first.');
     }

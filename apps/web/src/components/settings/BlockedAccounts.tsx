@@ -7,6 +7,7 @@ import { apiRequest } from '../../lib/api';
 import { useAuthStore } from '../../lib/auth-store';
 import { toast } from '../ui/Toast';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../ui/BunnyLoader';
 
 interface Person {
   userId: string;
@@ -114,7 +115,7 @@ export function BlockedAccountsRow() {
               </button>
             </div>
             {!lists ? (
-              <p className="text-xs text-stone-400">Loading…</p>
+              <BunnyLoader compact label="Bunny is checking your list…" />
             ) : (
               <>
                 {section('Blocked', "You haven't blocked anyone.", lists.blocked, 'block')}

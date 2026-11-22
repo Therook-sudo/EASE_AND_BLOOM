@@ -11,6 +11,7 @@ import { toast } from '../../components/ui/Toast';
 import { AppSidebar } from '../../components/layout/AppSidebar';
 import AuthModal from '../../components/auth/AuthModal';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { BunnyLoader } from '../../components/ui/BunnyLoader';
 
 type Tab = 'all' | 'mine';
 
@@ -172,7 +173,7 @@ export default function CommunitiesPage() {
 
         {/* The list */}
         {loading ? (
-          <div className="py-16 text-center text-xs text-stone-400">Gathering communities…</div>
+          <BunnyLoader label="Bunny is gathering communities…" />
         ) : list.length === 0 ? (
           <div className="py-16 px-8 text-center space-y-2">
             <p className="text-2xl">✨</p>
