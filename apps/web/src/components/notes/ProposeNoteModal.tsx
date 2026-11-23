@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { NOTE_KINDS, NoteKind } from './noteKinds';
 
 interface Props {
   isOpen: boolean;
@@ -13,30 +13,19 @@ interface Props {
   onNoteProposed: (newNote: CommunityNote) => void;
 }
 
+/**
+ * Add a Community Note to a post. Like notes on X, they work for any topic:
+ * health, news, rumours, products, recipes, money tips and so on.
+ */
 export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed }: Props) {
-  const [claimType, setClaimType] = useState('Cure or treatment claim');
-  const [summary, setSummary] = useState(
-    'Magnesium can help with sleep and stress, but it does not cure PCOS or dissolve cysts. Talk to your doctor before taking high doses.'
-  );
-  const [sourceUrl, setSourceUrl] = useState('nhs.uk/conditions/polycystic-ovary-syndrome');
+  const [kind, setKind] = useState<NoteKind>('MISSING_CONTEXT');
+  const [summary, setSummary] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useBodyScrollLock(isOpen && Boolean(post));
   if (!isOpen || !post) return null;
-
-  const claimOptions = [
-    'Cure or treatment claim',
-    'Skip medical care',
-    'Unsafe dose or product',
-    'Other health claim',
-  ];
-
-  const quickSources = [
-    { label: '+ NHS', url: 'nhs.uk/conditions/polycystic-ovary-syndrome-pcos' },
-    { label: '+ Mayo Clinic', url: 'mayoclinic.org/diseases-conditions/pcos' },
-    { label: '+ WHO', url: 'who.int/news-room/fact-sheets/detail/polycystic-ovary-syndrome' },
-  ];
 
   const authorFirstName = post.isAnonymous
     ? 'The author'
@@ -55,12 +44,15 @@ export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed
         body: JSON.stringify({
           postId: post.id,
           summary: summary.trim(),
-          sourceUrl: sourceUrl.startsWith('http') ? sourceUrl.trim() : `https://${sourceUrl.trim()}`,
-          classification: 'MISLEADING_MEDICAL_CLAIM',
+          sourceUrl: /^https?:\/\//i.test(sourceUrl.trim()) ? sourceUrl.trim() : `https://${sourceUrl.trim()}`,
+          classification: kind,
         }),
       });
 
       onNoteProposed(res);
+      setSummary('');
+      setSourceUrl('');
+      setKind('MISSING_CONTEXT');
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to submit note. Please try again.');
@@ -95,42 +87,39 @@ export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed
         )}
 
         <p className="text-xs text-stone-600 mt-3 leading-relaxed">
-          Notes are for health claims that could cause harm, not personal stories or opinions.
+          Notes add helpful context to a post on any topic: health, news, rumours, products, money tips and more. They
+          aren&apos;t for opinions, disagreements or personal stories.
         </p>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4 mt-3">
-          {/* What needs a note? */}
+          {/* The post */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-[#2C2623]">
-              What needs a note?
-            </label>
+            <label className="block text-xs font-bold text-[#2C2623]">The post</label>
             <div className="bg-[#FFF0F7] rounded-xl p-3 border border-[#FCE7F3] text-xs text-[#2C2623] italic leading-relaxed">
               &ldquo;{post.content.length > 90 ? post.content.slice(0, 90) + '...' : post.content}&rdquo;
             </div>
-            <p className="text-[11px] text-stone-400">
-              Tap the post to pick different words
-            </p>
           </div>
 
-          {/* What kind of claim is it? */}
+          {/* What kind of note */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-[#2C2623]">
-              What kind of claim is it?
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {claimOptions.map((opt) => (
+            <label className="block text-xs font-bold text-[#2C2623]">What kind of note is it?</label>
+            <div className="space-y-1.5">
+              {NOTE_KINDS.map((k) => (
                 <button
-                  key={opt}
+                  key={k.value}
                   type="button"
-                  onClick={() => setClaimType(opt)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
-                    claimType === opt
-                      ? 'bg-[#FE6CC5] text-white font-bold shadow-sm'
-                      : 'bg-[#FAF5F0] text-stone-700 hover:bg-[#F2ECE6] border border-[#EBE5DF]'
+                  onClick={() => setKind(k.value)}
+                  className={`w-full text-left px-3 py-2 rounded-xl border transition-all ${
+                    kind === k.value
+                      ? 'bg-[#FFF0F7] border-[#FE6CC5]'
+                      : 'bg-white border-[#EBE5DF] hover:bg-[#FAF5F0]'
                   }`}
                 >
-                  {opt}
+                  <span className={`block text-xs ${kind === k.value ? 'font-bold text-[#5B103F]' : 'font-semibold text-[#2C2623]'}`}>
+                    {k.label}
+                  </span>
+                  <span className="block text-[11px] text-stone-500">{k.hint}</span>
                 </button>
               ))}
             </div>
@@ -138,13 +127,12 @@ export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed
 
           {/* Explain it kindly */}
           <div className="space-y-1">
-            <label className="block text-xs font-bold text-[#2C2623]">
-              Explain it kindly
-            </label>
+            <label className="block text-xs font-bold text-[#2C2623]">Explain it kindly</label>
             <textarea
               value={summary}
               onChange={(e) => setSummary(e.target.value.slice(0, 280))}
               rows={3}
+              placeholder="e.g. This video is from 2019, not this week. The event it shows has already ended."
               className="w-full p-3 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5] resize-none leading-relaxed"
             />
             <div className="flex items-center justify-between text-[11px] text-stone-400">
@@ -155,28 +143,16 @@ export default function ProposeNoteModal({ isOpen, onClose, post, onNoteProposed
 
           {/* Add a source */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-[#2C2623]">
-              Add a source
-            </label>
+            <label className="block text-xs font-bold text-[#2C2623]">Add a link that backs it up</label>
             <input
               type="text"
+              inputMode="url"
               value={sourceUrl}
               onChange={(e) => setSourceUrl(e.target.value)}
-              placeholder="e.g. nhs.uk/conditions/polycystic-ovary-syndrome"
+              placeholder="e.g. a news article, official website or trusted guide"
               className="w-full px-3.5 py-2.5 bg-white border border-[#EBE5DF] rounded-xl text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-[#FE6CC5]"
             />
-            <div className="flex items-center space-x-2 pt-0.5">
-              {quickSources.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => setSourceUrl(s.url)}
-                  className="px-2.5 py-1 bg-[#FAF5F0] hover:bg-[#F2ECE6] text-[#5B103F] text-[11px] font-semibold rounded-full border border-[#EBE5DF] transition-colors"
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
+            <p className="text-[11px] text-stone-400">Notes with a trustworthy source are much more likely to be shown.</p>
           </div>
 
           {/* Send Note Button */}

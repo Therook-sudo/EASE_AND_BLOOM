@@ -6,6 +6,7 @@ import { CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 import { BunnyLoader } from '../ui/BunnyLoader';
+import { NOTE_KIND_LABEL } from './noteKinds';
 
 interface Props {
   isOpen: boolean;
@@ -109,7 +110,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
                       Proposed Context:
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/60">
-                      {note.classification.replace(/_/g, ' ')}
+                      {NOTE_KIND_LABEL[note.classification] || note.classification.replace(/_/g, ' ')}
                     </span>
                   </div>
                   <p className="text-xs text-stone-800 dark:text-stone-200 leading-relaxed whitespace-pre-line">
@@ -125,7 +126,7 @@ export default function ReviewQueueModal({ isOpen, onClose, onOpenRating }: Prop
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-[#5B103F] hover:underline text-xs"
                   >
-                    <span>View Clinical Source</span>
+                    <span>View source</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
 

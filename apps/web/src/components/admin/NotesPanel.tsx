@@ -35,9 +35,9 @@ const STATUS_LABEL: Record<NoteStatus, string> = {
 };
 
 const CLASS_LABEL: Record<string, string> = {
-  MISLEADING_MEDICAL_CLAIM: 'Misleading health claim',
+  MISLEADING_MEDICAL_CLAIM: 'Misleading or not true',
   MISSING_CONTEXT: 'Missing context',
-  HELPFUL_CLARIFICATION: 'Helpful clarification',
+  HELPFUL_CLARIFICATION: 'Helpful extra info',
 };
 
 /** Staff view of every Community Note, with a way to remove bad ones. */

@@ -726,7 +726,7 @@ export default function PostCard({
                   </div>
                   <div>
                     <p className="text-xs font-bold text-[#2C2623]">Add a note</p>
-                    <p className="text-[11px] text-stone-500">Share helpful info about a health claim</p>
+                    <p className="text-[11px] text-stone-500">Add helpful context to this post</p>
                   </div>
                 </button>
 
