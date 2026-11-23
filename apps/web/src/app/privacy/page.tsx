@@ -112,8 +112,8 @@ export default function PrivacyPage() {
       <Section n={6} title="Who we share data with">
         <p>
           We do not sell or rent your data, and we never share your posts, messages, profile or health topics with
-          advertisers. The only exception is the advert cookie described in section 12, which runs only if you allow it,
-          only on our welcome, sign-up and login pages, and only before you sign in.
+          advertisers. The only exception is the advert cookie described in section 12, which runs only if you allow it:
+          on our website, easeandbloom.org, and on the app&apos;s welcome, sign-up and login pages before you sign in.
         </p>
         <p>
           We share only what is needed with service providers who help us run the app: Contabo to host the app and its
@@ -219,6 +219,14 @@ export default function PrivacyPage() {
           say no, nothing is loaded. You can change your choice at any time:
         </p>
         <CookieChoiceButton />
+        <p>
+          <strong>Our website, easeandbloom.org.</strong> The website asks the same question before using the same Meta
+          Pixel. If you allow it, Meta learns which website pages you visited and when you tap a button to join the app.
+          When you go from the website to the app, we pass along the advert details from the link you arrived with (such
+          as which advert it was), so we can tell which adverts lead to sign-ups. You can change your choice on the
+          website at any time with the &quot;Cookie settings&quot; link at the bottom of every page. Your choice on the
+          website and in the app are saved separately, so you may be asked in both places.
+        </p>
       </Section>
 
       <Section n={13} title="Changes to this policy">
