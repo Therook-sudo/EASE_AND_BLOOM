@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { BrandLogo } from '../brand/BrandLogo';
+import { useUnreadMessages } from '../../lib/useUnreadMessages';
 
 const STAFF_ROLES = ['MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN'];
 
@@ -27,6 +28,7 @@ export function AppSidebar() {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isAuthenticated, openProfileModal, openAuthModal, logout } = useAuthStore();
+  const unreadChats = useUnreadMessages();
 
   const items = [
     { key: 'home', label: 'Home', href: '/', icon: HomeIcon },
@@ -71,7 +73,15 @@ export function AppSidebar() {
                   : 'text-stone-600 hover:bg-[#FAF5F0] hover:text-[#5B103F] font-medium'
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <span className="relative">
+                <Icon className="w-5 h-5" />
+                {item.key === 'messages' && unreadChats > 0 && (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FE6CC5] ring-2 ring-white"
+                    aria-label={`${unreadChats} unread chat${unreadChats === 1 ? '' : 's'}`}
+                  />
+                )}
+              </span>
               <span>{item.label}</span>
             </button>
           );

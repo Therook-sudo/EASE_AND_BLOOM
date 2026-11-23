@@ -75,7 +75,6 @@ export default function SinglePostPage() {
             <BunnyLoader label="Bunny is fetching this post…" />
           ) : !post ? (
             <div className="py-16 px-6 text-center space-y-3">
-              <p className="text-base">✨</p>
               <h2 className="text-sm font-bold text-[#2C2623]">This post isn't available</h2>
               <p className="text-xs text-stone-500">It may have been deleted.</p>
               <Link

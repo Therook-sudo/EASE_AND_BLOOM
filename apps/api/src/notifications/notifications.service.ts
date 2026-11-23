@@ -183,12 +183,12 @@ export class NotificationsService {
     for (const row of urgent) {
       const actorName = row.actor?.profile?.displayName || 'A sister';
       const titles: Record<string, string> = {
-        new_message: `${actorName} sent you a direct message 💬`,
+        new_message: `${actorName} sent you a direct message`,
         follow_received: `${actorName} followed you`,
         follow_request: `${actorName} wants to follow you`,
-        follow_accepted: `${actorName} accepted your follow. You can message each other now 💬`,
+        follow_accepted: `${actorName} accepted your follow. You can message each other now`,
         connect_request: `${actorName} wants to connect with you`,
-        connect_accepted: `${actorName} accepted your request. You can message her now 💬`,
+        connect_accepted: `${actorName} accepted your request. You can message her now`,
         mention: `${actorName} tagged you in a post`,
       };
       const bodies: Record<string, string> = {

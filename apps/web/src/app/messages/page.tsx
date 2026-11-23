@@ -30,6 +30,7 @@ import { timeAgo } from '../../lib/time';
 import { uploadMediaAsset } from '../../lib/upload';
 import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
 import { BunnyLoader } from '../../components/ui/BunnyLoader';
+import { notifyMessagesRead } from '../../lib/useUnreadMessages';
 
 // Layout effect in the browser (scroll before paint, no flicker), plain effect during SSR
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -67,7 +68,7 @@ interface ConversationItem {
 function previewText(content?: string | null, mediaUrl?: string | null) {
   const text = (content || '').trim();
   if (text) return text;
-  return mediaUrl ? '📷 Photo' : 'Started a conversation';
+  return mediaUrl ? '📷 Photo' : 'Begin a conversation';
 }
 
 /** A soft "bunny is hopping over" placeholder while a chat loads. */
@@ -269,6 +270,8 @@ function MessagesContent() {
           ...prev,
           [convId]: mappedMsgs,
         }));
+        // Opening a chat marks it read on the server: clear the nav dot now
+        notifyMessagesRead();
       }
     } catch {
       // Keep existing
@@ -668,7 +671,7 @@ function MessagesContent() {
             ) : filteredConversations.length === 0 ? (
               <div className="p-8 text-center text-stone-400 space-y-3">
                 <div className="w-10 h-10 rounded-full bg-[#FFF0F7] flex items-center justify-center text-[#FE6CC5] mx-auto text-sm">
-                  💬
+                  🌸
                 </div>
                 <p className="text-xs font-bold text-[#2C2623]">No messages yet</p>
                 <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto leading-relaxed">

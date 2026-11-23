@@ -181,7 +181,6 @@ export default function ExplorePage() {
             <BunnyLoader label="Bunny is finding what sisters love this week…" />
           ) : posts.length === 0 ? (
             <div className="py-16 px-4 text-center space-y-2 bg-[#FAF7F5] rounded-3xl border border-[#EBE5DF] my-2">
-              <p className="text-base">✨</p>
               <h3 className="font-serif text-sm font-bold text-[#2C2623]">
                 Nothing in {activeTag === 'all' ? 'Explore' : `#${activeTag}`} yet
               </h3>

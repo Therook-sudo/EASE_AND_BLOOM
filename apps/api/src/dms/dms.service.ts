@@ -24,6 +24,17 @@ export class DmsService implements OnModuleInit {
     private readonly media: MediaService,
   ) {}
 
+  /** Number of chats with a message from someone else that arrived after she last opened it. */
+  async getUnreadChatCount(userId: string) {
+    const rows = await this.prisma.$queryRaw<Array<{ n: number }>>`
+      SELECT COUNT(DISTINCT m."conversationId")::int AS n
+      FROM "Message" m
+      JOIN "ConversationParticipant" p
+        ON p."conversationId" = m."conversationId" AND p."userId" = ${userId}
+      WHERE m."senderId" <> ${userId} AND m."createdAt" > p."lastReadAt"`;
+    return { unreadChats: rows[0]?.n ?? 0 };
+  }
+
   /**
    * Connect requests were replaced by follow requests. Any request still waiting
    * becomes a follow request, so it shows up in Requests with Accept / Not now.

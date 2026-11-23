@@ -120,7 +120,7 @@ export default function ProfileModal() {
       setUploadingAvatar(true);
       const uploadedUrl = await uploadMediaAsset(file, 'avatars');
       setAvatarUrl(uploadedUrl);
-      toast('Photo updated ✨ Remember to save changes', 'success');
+      toast('Photo updated Remember to save changes', 'success');
     } catch {
       toast('Could not upload photo. Please try again.', 'error');
     } finally {
@@ -312,7 +312,6 @@ export default function ProfileModal() {
                   ) : profileTab === 'posts' ? (
                     myPosts.length === 0 ? (
                       <div className="py-8 px-4 text-center bg-white rounded-2xl border border-[#EBE5DF] space-y-2">
-                        <p className="text-base">✨</p>
                         <p className="text-xs font-bold text-[#2C2623]">No posts yet</p>
                         <p className="text-[11px] text-stone-500">
                           When you share posts or questions, they will appear here.

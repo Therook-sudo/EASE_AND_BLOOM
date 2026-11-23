@@ -266,9 +266,18 @@ export class PostsService {
       // Community feeds cover all time: "Popular" is the most-loved posts ever shared there
       whereClause.createdAt = undefined;
     } else {
-      // Community conversations belong to their community. They never leak into
-      // the home feed or Explore.
-      whereClause.communityId = null;
+      // Community posts appear on the home feed too, except communities that keep
+      // their posts inside (Game Night) and communities she chose to hide.
+      whereClause.OR = [
+        { communityId: null },
+        {
+          community: {
+            isActive: true,
+            keepPostsInside: false,
+            ...(currentUserId ? { hiddenBy: { none: { userId: currentUserId } } } : {}),
+          },
+        },
+      ];
     }
 
     const posts = await this.prisma.post.findMany({
@@ -286,6 +295,8 @@ export class PostsService {
             profile: true,
           },
         },
+        // Which community a post came from, shown as a small label on the main feed
+        community: { select: { id: true, name: true, slug: true, iconEmoji: true } },
         tags: {
           include: { tag: true },
         },
@@ -400,9 +411,8 @@ export class PostsService {
       where: {
         authorId: userId,
         status: 'published',
-        // Community posts stay inside their community, except when she is
-        // looking at her own profile.
-        ...(isSelf ? {} : { communityId: null }),
+        // Posts from communities that keep them inside only show on her own profile
+        ...(isSelf ? {} : { OR: [{ communityId: null }, { community: { keepPostsInside: false } }] }),
         ...(isSelf ? {} : { isAnonymous: false }),
       },
       orderBy: { createdAt: 'desc' },
@@ -453,7 +463,10 @@ export class PostsService {
       where: {
         authorId: userId,
         status: 'visible',
-        post: { status: 'published', ...(isSelf ? {} : { communityId: null }) },
+        post: {
+          status: 'published',
+          ...(isSelf ? {} : { OR: [{ communityId: null }, { community: { keepPostsInside: false } }] }),
+        },
         ...(isSelf ? {} : { isAnonymous: false }),
       },
       orderBy: { createdAt: 'desc' },
@@ -807,7 +820,15 @@ export class PostsService {
     if (await this.safety.isBlockedEitherWay(userId, post.authorId)) {
       throw new ForbiddenException("You can't reply to this post.");
     }
-    await this.links.assertSafe(dto.content, userId, 'comment');
+    const content = (dto.content || '').trim();
+    const rawMedia = dto.mediaUrl?.trim() || '';
+    if (!content && !rawMedia) {
+      throw new BadRequestException('Write a reply or add a photo first.');
+    }
+    if (rawMedia && !/^(https:\/\/|http:\/\/localhost|data:image\/)/i.test(rawMedia)) {
+      throw new BadRequestException('Replies can only include a photo.');
+    }
+    if (content) await this.links.assertSafe(content, userId, 'comment');
 
     let parent: { authorId: string; postId: string } | null = null;
     if (dto.parentCommentId) {
@@ -826,7 +847,9 @@ export class PostsService {
         authorId: userId,
         parentCommentId: dto.parentCommentId || null,
         isAnonymous: dto.isAnonymous ?? false,
-        content: dto.content,
+        content,
+        // A photo sent inline (upload unavailable) is stored separately
+        mediaUrl: rawMedia ? ((await this.media.externalize(rawMedia)) as string) : null,
       },
       include: {
         author: {
@@ -841,7 +864,9 @@ export class PostsService {
 
     // Same safety check as posts. A reply hidden for review sends no
     // notifications (it is counted, like replies hidden by member reports).
-    const hidden = await this.moderationService.processCommentModeration(comment, dto.content, userId);
+    const hidden = content
+      ? await this.moderationService.processCommentModeration(comment, content, userId)
+      : false;
 
     await this.prisma.post.update({
       where: { id: postId },
@@ -1073,6 +1098,7 @@ export class PostsService {
       likesCount: Math.max(0, comment.likesCount ?? 0),
       hasLiked: Array.isArray(comment.likes) && comment.likes.length > 0,
       editedAt: comment.editedAt ?? null,
+      mediaUrl: comment.mediaUrl ?? null,
       createdAt: comment.createdAt,
     };
   }
@@ -1187,6 +1213,9 @@ export class PostsService {
       hasBookmarked: userReactions.includes('bookmark'),
       createdAt: post.createdAt,
       editedAt: post.editedAt ?? null,
+      community: post.community
+        ? { id: post.community.id, name: post.community.name, slug: post.community.slug, iconEmoji: post.community.iconEmoji }
+        : null,
     };
   }
 }

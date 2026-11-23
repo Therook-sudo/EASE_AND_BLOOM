@@ -259,6 +259,8 @@ model Comment {
   status            String      @default("visible")
   createdAt         DateTime    @default(now())
   editedAt          DateTime?
+  // An optional photo with the reply
+  mediaUrl          String?
   likes             CommentLike[]
 }
 
@@ -414,6 +416,9 @@ model Community {
   isOfficial        Boolean  @default(false)
   sortOrder         Int      @default(0)
   section           String?  // e.g. "Ease and Bloom Specials" heading in the list
+  // When true, posts stay inside the community and never appear on the main feed,
+  // profiles or trending hashtags (e.g. Game Night). Otherwise they appear there too.
+  keepPostsInside   Boolean  @default(false)
   createdAt         DateTime @default(now())
   memberships       CommunityMembership[]
   posts             Post[]

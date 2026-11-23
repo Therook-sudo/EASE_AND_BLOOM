@@ -35,6 +35,7 @@ import { NotificationDrawer } from '../components/notifications/NotificationDraw
 import { AppSidebar } from '../components/layout/AppSidebar';
 import { useRefreshOnReturn } from '../lib/useRefreshOnReturn';
 import { BunnyLoader } from '../components/ui/BunnyLoader';
+import { useUnreadMessages } from '../lib/useUnreadMessages';
 
 export default function HomeFeed() {
   const router = useRouter();
@@ -124,6 +125,9 @@ export default function HomeFeed() {
     }
     setIsComposeOpen(true);
   };
+
+  // Pink dot on Messages while a chat has an unopened message
+  const unreadChats = useUnreadMessages();
 
   const handleOpenDMs = (recipientId?: string) => {
     if (!isAuthenticated) {
@@ -326,7 +330,7 @@ export default function HomeFeed() {
           ) : posts.length === 0 ? (
             <div className="py-16 px-4 text-center flex flex-col items-center justify-center space-y-3 bg-[#FAF7F5] rounded-3xl border border-[#EBE5DF] my-4">
               <div className="w-12 h-12 rounded-full bg-[#FFF0F7] flex items-center justify-center text-xl text-[#FE6CC5]">
-                ✨
+                🌸
               </div>
               <div className="space-y-1">
                 <h3 className="font-serif text-base font-bold text-[#2C2623]">
@@ -434,7 +438,15 @@ export default function HomeFeed() {
             onClick={() => handleOpenDMs()}
             className="flex flex-col items-center space-y-1 text-stone-500 hover:text-[#5B103F] transition-colors"
           >
-            <MessageCircle className="w-5 h-5" />
+            <span className="relative">
+              <MessageCircle className="w-5 h-5" />
+              {unreadChats > 0 && (
+                <span
+                  className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FE6CC5] ring-2 ring-white"
+                  aria-label={`${unreadChats} unread chat${unreadChats === 1 ? '' : 's'}`}
+                />
+              )}
+            </span>
             <span className="text-[10px] font-medium">Messages</span>
           </button>
 

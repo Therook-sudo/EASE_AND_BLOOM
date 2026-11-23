@@ -22,6 +22,13 @@ export class AdminController {
     return this.adminService.getOverview();
   }
 
+  @Get('insights')
+  @Roles('SUPER_ADMIN', 'CRISIS_LEAD')
+  @ApiOperation({ summary: 'What members love (last 30 days): topics, communities, post types, top posts, active hours' })
+  async insights() {
+    return this.adminService.getInsights();
+  }
+
   @Get('members')
   @Roles('SUPER_ADMIN', 'CRISIS_LEAD')
   @ApiQuery({ name: 'search', required: false })

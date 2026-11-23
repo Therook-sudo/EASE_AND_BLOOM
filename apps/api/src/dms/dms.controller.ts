@@ -32,6 +32,12 @@ export class DmsController {
     return this.dmsService.getOrCreateConversation(user.id, dto.recipientId);
   }
 
+  @Get('unread')
+  @ApiOperation({ summary: 'How many chats have messages she has not opened yet (for the nav dot)' })
+  async getUnread(@CurrentUser() user: any) {
+    return this.dmsService.getUnreadChatCount(user.id);
+  }
+
   @Get('conversations')
   @ApiOperation({ summary: 'List all direct message conversations for current sister' })
   async getConversations(@CurrentUser() user: any) {

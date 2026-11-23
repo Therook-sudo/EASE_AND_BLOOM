@@ -83,6 +83,8 @@ export interface Post {
   author: PostAuthor;
   tags: PostTag[];
   communityId?: string | null;
+  /** The community it was posted in, shown as a label on the main feed */
+  community?: { id: string; name: string; slug: string; iconEmoji: string } | null;
   poll?: PostPoll | null;
   communityNotes?: CommunityNote[];
   likesCount: number;
@@ -142,6 +144,8 @@ export interface Comment {
   hasLiked?: boolean;
   isMine?: boolean;
   editedAt?: string | null;
+  /** Optional photo shared with the reply */
+  mediaUrl?: string | null;
   createdAt: string;
   replies?: Comment[];
 }

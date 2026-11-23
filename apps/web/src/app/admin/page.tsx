@@ -19,13 +19,15 @@ import {
   Users, 
   FileText, 
   Search,
-  Activity
+  Activity,
+  Heart
 } from 'lucide-react';
 import { useAuthStore } from '../../lib/auth-store';
 import { apiRequest } from '../../lib/api';
 import { ReportsQueue } from '../../components/moderation/ReportsQueue';
 import { FlaggedPostsQueue } from '../../components/moderation/FlaggedPostsQueue';
 import { MembersPanel } from '../../components/admin/MembersPanel';
+import { InsightsPanel } from '../../components/admin/InsightsPanel';
 import { NotesPanel } from '../../components/admin/NotesPanel';
 import { ActiveMembersCard, type ActivityStats } from '../../components/admin/ActiveMembersCard';
 
@@ -94,7 +96,7 @@ interface FlagItem {
 
 export default function AdminDashboardPage() {
   const { user, isAuthenticated } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'overview' | 'crisis' | 'queue' | 'notes' | 'members' | 'simulator'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'insights' | 'crisis' | 'queue' | 'notes' | 'members' | 'simulator'>('overview');
 
   // Overview / sign-up analytics
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
@@ -417,6 +419,20 @@ export default function AdminDashboardPage() {
             >
               <Users className="w-4 h-4" />
               <span>Members &amp; Roles</span>
+            </button>
+          )}
+
+          {isFullAdmin && (
+            <button
+              onClick={() => setActiveTab('insights')}
+              className={`flex items-center space-x-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all ${
+                activeTab === 'insights'
+                  ? 'bg-[#5B103F] text-white shadow-sm'
+                  : 'bg-white text-[#78716C] hover:bg-stone-100'
+              }`}
+            >
+              <Heart className="w-4 h-4" />
+              <span>What members love</span>
             </button>
           )}
 
@@ -776,6 +792,9 @@ export default function AdminDashboardPage() {
         {activeTab === 'notes' && <NotesPanel />}
 
         {/* Tab 4: Members & roles (founder and crisis leads; only the founder changes roles) */}
+        {/* Aggregate audience insights (founder and crisis leads) */}
+        {activeTab === 'insights' && isFullAdmin && <InsightsPanel />}
+
         {activeTab === 'members' && isFullAdmin && (
           <MembersPanel canEditRoles={user?.role === 'SUPER_ADMIN'} currentUserId={user?.id} />
         )}

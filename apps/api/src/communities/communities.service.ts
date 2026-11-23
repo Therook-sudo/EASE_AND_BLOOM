@@ -47,6 +47,7 @@ export class CommunitiesService implements OnModuleInit {
         sortOrder: index,
         isOfficial: true,
         isActive: true,
+        keepPostsInside: c.keepPostsInside ?? false,
       };
       await this.prisma.community.upsert({
         where: { slug: c.slug },
@@ -83,7 +84,7 @@ export class CommunitiesService implements OnModuleInit {
     for (const [re, emoji] of map) {
       if (re.test(name)) return emoji;
     }
-    return '💬';
+    return '🌸';
   }
 
   async create(userId: string, dto: CreateCommunityDto) {

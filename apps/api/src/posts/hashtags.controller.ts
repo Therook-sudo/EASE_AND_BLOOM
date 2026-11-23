@@ -39,7 +39,7 @@ export class HashtagsController {
 
     const [currentPosts, previousPosts] = await Promise.all([
       this.prisma.post.findMany({
-        where: { status: 'published', communityId: null, createdAt: { gte: since } },
+        where: { status: 'published', OR: [{ communityId: null }, { community: { keepPostsInside: false } }], createdAt: { gte: since } },
         select: {
           likesCount: true,
           commentsCount: true,
@@ -49,7 +49,7 @@ export class HashtagsController {
         },
       }),
       this.prisma.post.findMany({
-        where: { status: 'published', communityId: null, createdAt: { gte: previousSince, lt: since } },
+        where: { status: 'published', OR: [{ communityId: null }, { community: { keepPostsInside: false } }], createdAt: { gte: previousSince, lt: since } },
         select: {
           likesCount: true,
           commentsCount: true,

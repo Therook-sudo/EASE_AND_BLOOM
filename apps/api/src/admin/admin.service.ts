@@ -187,6 +187,102 @@ export class AdminService {
     };
   }
 
+  /**
+   * What members love, last 30 days, as totals only: no individual member's
+   * likes are listed. Engagement = likes + hugs + replies.
+   */
+  async getInsights() {
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [posts, reactions, comments] = await Promise.all([
+      this.prisma.post.findMany({
+        where: { status: 'published', createdAt: { gte: since } },
+        select: {
+          id: true,
+          content: true,
+          isAnonymous: true,
+          mediaUrls: true,
+          likesCount: true,
+          hugsCount: true,
+          commentsCount: true,
+          createdAt: true,
+          poll: { select: { id: true } },
+          community: { select: { name: true, iconEmoji: true } },
+          tags: { select: { tag: { select: { name: true } } } },
+          author: { select: { profile: { select: { displayName: true } } } },
+        },
+      }),
+      this.prisma.reaction.findMany({
+        where: { createdAt: { gte: since }, reactionType: { in: ['like', 'hug_support'] } },
+        select: { createdAt: true },
+      }),
+      this.prisma.comment.findMany({
+        where: { createdAt: { gte: since }, status: 'visible' },
+        select: { createdAt: true },
+      }),
+    ]);
+
+    const engagement = (p: (typeof posts)[number]) => p.likesCount + p.hugsCount + p.commentsCount;
+    const kindOf = (p: (typeof posts)[number]) => {
+      if (p.poll) return 'Poll';
+      const media = p.mediaUrls[0] || '';
+      if (/\.(webm|mp3|m4a|mp4|ogg|wav|aac)($|\?)|^data:audio/i.test(media)) return 'Voice note';
+      if (/\.(pdf|epub)($|\?)/i.test(media)) return 'Book';
+      if (media) return 'Photo';
+      return 'Text only';
+    };
+
+    // Group posts by a label and rank by total engagement
+    const rank = (labelsOf: (p: (typeof posts)[number]) => string[]) => {
+      const map = new Map<string, { label: string; posts: number; engagement: number }>();
+      for (const p of posts) {
+        for (const label of labelsOf(p)) {
+          const row = map.get(label) || { label, posts: 0, engagement: 0 };
+          row.posts += 1;
+          row.engagement += engagement(p);
+          map.set(label, row);
+        }
+      }
+      return [...map.values()]
+        .map((r) => ({ ...r, perPost: r.posts ? Math.round((r.engagement / r.posts) * 10) / 10 : 0 }))
+        .sort((a, b) => b.engagement - a.engagement);
+    };
+
+    // When members are active (Lagos time), from likes, hugs and replies
+    const byHour = Array.from({ length: 24 }, (_, hour) => ({ hour, count: 0 }));
+    for (const { createdAt } of [...reactions, ...comments]) {
+      const lagosHour = (createdAt.getUTCHours() + 1) % 24;
+      byHour[lagosHour].count += 1;
+    }
+
+    const topPosts = [...posts]
+      .sort((a, b) => engagement(b) - engagement(a))
+      .slice(0, 5)
+      .map((p) => ({
+        id: p.id,
+        snippet: p.content.slice(0, 140),
+        by: p.isAnonymous ? 'Anonymous' : p.author?.profile?.displayName || 'A member',
+        community: p.community ? `${p.community.iconEmoji} ${p.community.name}` : null,
+        likes: p.likesCount,
+        hugs: p.hugsCount,
+        replies: p.commentsCount,
+        kind: kindOf(p),
+      }));
+
+    return {
+      periodDays: 30,
+      totals: {
+        posts: posts.length,
+        likesAndHugs: reactions.length,
+        replies: comments.length,
+      },
+      topics: rank((p) => p.tags.map((t) => t.tag.name)).slice(0, 10),
+      communities: rank((p) => (p.community ? [`${p.community.iconEmoji} ${p.community.name}`] : ['Main feed'])).slice(0, 10),
+      postKinds: rank((p) => [kindOf(p)]),
+      topPosts,
+      activeHours: byHour,
+    };
+  }
+
   /** Every member, newest first, searchable by email, @username or display name. */
   async listMembers(rawSearch?: string, rawPage?: string, rawSort?: string) {
     const page = Math.max(1, parseInt(rawPage || '1', 10) || 1);

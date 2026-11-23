@@ -12,6 +12,8 @@ export interface OfficialCommunity {
   /** Soft circle colour behind the picture */
   color: string;
   section?: string;
+  /** Posts stay inside this community instead of also showing on the main feed */
+  keepPostsInside?: boolean;
 }
 
 export const SPECIALS_SECTION = 'Ease and Bloom Specials';
@@ -37,7 +39,7 @@ export const OFFICIAL_COMMUNITIES: OfficialCommunity[] = [
   { slug: 'party-planners', name: 'Party Planners', description: 'Ideas for birthdays, parties and celebrations', iconEmoji: '🎉', color: '#FDE3F1' },
   { slug: 'playlist-club', name: 'Playlist Club', description: 'Songs on repeat and playlists to share', iconEmoji: '🎶', color: '#E1EEF7' },
   { slug: 'gamer-girls', name: 'Gamer Girls', description: "Games you're playing and gamer chat", iconEmoji: '🎮', color: '#E7E4FA' },
-  { slug: 'game-night', name: 'Game Night', description: 'Board games, card games and fun nights in', iconEmoji: '🎲', color: '#E0F2F1' },
+  { slug: 'game-night', name: 'Game Night', description: 'Board games, card games and fun nights in', iconEmoji: '🎲', color: '#E0F2F1', keepPostsInside: true },
   { slug: 'movie-lovers', name: 'Movie Lovers', description: 'Films, series and what to watch next', iconEmoji: '🎬', color: '#FCE8E6' },
   { slug: 'fashion-and-style-inspo', name: 'Fashion and style inspo', description: 'Outfits, trends and style ideas', iconEmoji: '👗', color: '#F7E6F4' },
   { slug: 'crochet-stars', name: 'Crochet Stars', description: 'Patterns, projects and yarn love', iconEmoji: '🧶', color: '#FFEAE0' },

@@ -279,7 +279,6 @@ export default function PublicProfilePage() {
           <BunnyLoader label="Bunny is hopping to her profile…" />
         ) : !profile ? (
           <div className="py-16 text-center space-y-2">
-            <p className="text-base">✨</p>
             <h2 className="text-sm font-bold text-[#2C2623]">Member not found</h2>
             <p className="text-xs text-stone-500">
               She may have changed her username or deleted her account.
@@ -740,7 +739,6 @@ export default function PublicProfilePage() {
 function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div className="py-10 px-4 text-center text-stone-400 space-y-2">
-      <p className="text-sm">✨</p>
       <p className="text-xs font-bold text-[#2C2623]">{title}</p>
       <p className="text-[11px] text-stone-500 max-w-[240px] mx-auto">{body}</p>
     </div>

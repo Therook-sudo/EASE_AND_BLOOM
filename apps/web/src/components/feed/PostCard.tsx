@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
+import Link from 'next/link';
 import {
   Heart,
   MessageCircle,
@@ -84,6 +85,7 @@ export default function PostCard({
 }: Props) {
   const { user, isAuthenticated, openAuthModal } = useAuthStore();
   const router = useRouter();
+  const pathname = usePathname();
 
   // Ownership: the API now sends `isMine` for every post (including anonymous
   // ones), with a username fallback for older sessions.
@@ -374,6 +376,17 @@ export default function PostCard({
                   <span className="text-stone-400"> · edited</span>
                 )}
               </p>
+              {/* On the main feed, say which community a post came from */}
+              {post.community && !pathname?.startsWith('/communities/') && (
+                <Link
+                  href={`/communities/${post.community.slug}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 mt-0.5 text-[11px] font-semibold text-[#5B103F] hover:underline"
+                >
+                  <span aria-hidden="true">{post.community.iconEmoji}</span>
+                  <span>in {post.community.name}</span>
+                </Link>
+              )}
             </div>
           </div>
 

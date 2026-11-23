@@ -18,7 +18,9 @@ import {
   X,
   AtSign,
   Pencil,
+  Image as ImageIcon,
 } from 'lucide-react';
+import { uploadMediaAsset } from '../../lib/upload';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
 import { RichText } from './RichText';
 import { timeAgo } from '../../lib/time';
@@ -87,6 +89,30 @@ export function DiscussionThreadModal({
   const [mentionResults, setMentionResults] = useState<MentionSister[]>([]);
   const [mentionLoading, setMentionLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // A photo to send with the reply
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const [replyPhoto, setReplyPhoto] = useState<File | null>(null);
+  const [replyPhotoPreview, setReplyPhotoPreview] = useState<string | null>(null);
+  const clearReplyPhoto = () => {
+    if (replyPhotoPreview) URL.revokeObjectURL(replyPhotoPreview);
+    setReplyPhoto(null);
+    setReplyPhotoPreview(null);
+    if (photoInputRef.current) photoInputRef.current.value = '';
+  };
+  const pickReplyPhoto = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast('Please choose a photo.', 'error');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      toast('That photo is too large. Please choose one under 15 MB.', 'error');
+      return;
+    }
+    if (replyPhotoPreview) URL.revokeObjectURL(replyPhotoPreview);
+    setReplyPhoto(file);
+    setReplyPhotoPreview(URL.createObjectURL(file));
+  };
 
   // Keep the feed behind the sheet perfectly still on phones
   useBodyScrollLock(isOpen);
@@ -188,7 +214,7 @@ export function DiscussionThreadModal({
 
   const handleSubmitComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!post || !commentText.trim() || submitting) return;
+    if (!post || (!commentText.trim() && !replyPhoto) || submitting) return;
 
     if (!isAuthenticated) {
       openAuthModal('login');
@@ -199,15 +225,18 @@ export function DiscussionThreadModal({
     const text = commentText.trim();
 
     try {
+      const mediaUrl = replyPhoto ? await uploadMediaAsset(replyPhoto, 'posts') : undefined;
       await apiRequest<any>(`/posts/${post.id}/comments`, {
         method: 'POST',
         body: JSON.stringify({
           content: text,
+          mediaUrl,
           parentCommentId: replyingTo?.id || undefined,
         }),
       });
 
       setCommentText('');
+      clearReplyPhoto();
       setReplyingTo(null);
       setMentionQuery(null);
       setMentionStart(null);
@@ -401,10 +430,24 @@ export function DiscussionThreadModal({
           </div>
         </div>
       ) : (
-        <RichText
-          text={c.content}
-          className="text-xs text-stone-800 leading-relaxed whitespace-pre-line"
-        />
+        <>
+          {c.content && (
+            <RichText
+              text={c.content}
+              className="text-xs text-stone-800 leading-relaxed whitespace-pre-line"
+            />
+          )}
+          {c.mediaUrl && (
+            <a href={c.mediaUrl} target="_blank" rel="noopener noreferrer" className="block mt-2">
+              <img
+                src={c.mediaUrl}
+                alt="Photo shared in a reply"
+                loading="lazy"
+                className="max-h-72 w-auto max-w-full rounded-2xl border border-[#EBE5DF] object-cover"
+              />
+            </a>
+          )}
+        </>
       )}
 
       <div className="flex items-center space-x-4 text-xs text-stone-400 pt-1">
@@ -598,7 +641,6 @@ export function DiscussionThreadModal({
                 <BunnyLoader compact label="Bunny is fetching the replies…" />
               ) : comments.length === 0 ? (
                 <div className="py-8 text-center space-y-2 bg-white rounded-2xl border border-[#EBE5DF]">
-                  <p className="text-base">💬</p>
                   <p className="text-xs font-bold text-[#2C2623]">No replies yet</p>
                   <p className="text-[11px] text-stone-500 max-w-[200px] mx-auto">
                     Be the first sister to leave a gentle, supportive reply.
@@ -687,7 +729,40 @@ export function DiscussionThreadModal({
             </div>
           )}
 
+          {replyPhotoPreview && (
+            <div className="flex items-center gap-2 px-1">
+              <div className="relative">
+                <img src={replyPhotoPreview} alt="Photo to send" className="h-16 w-16 rounded-xl object-cover border border-[#EBE5DF]" />
+                <button
+                  type="button"
+                  onClick={clearReplyPhoto}
+                  aria-label="Remove photo"
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-stone-800 text-white flex items-center justify-center"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+              <span className="text-[11px] text-stone-400">Photo will be sent with your reply</span>
+            </div>
+          )}
+
           <div className="flex items-center space-x-2">
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => pickReplyPhoto(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              onClick={() => photoInputRef.current?.click()}
+              className={`p-1.5 transition-colors ${replyPhoto ? 'text-[#FE6CC5]' : 'text-stone-400 hover:text-[#FE6CC5]'}`}
+              title="Add a photo"
+              aria-label="Add a photo"
+            >
+              <ImageIcon className="w-5 h-5" />
+            </button>
             <button
               type="button"
               onClick={() => setShowEmojiPicker(!showEmojiPicker)}
@@ -717,7 +792,7 @@ export function DiscussionThreadModal({
             />
             <button
               type="submit"
-              disabled={!commentText.trim() || submitting}
+              disabled={(!commentText.trim() && !replyPhoto) || submitting}
               className="w-8 h-8 rounded-full bg-[#FE6CC5] hover:bg-[#E02885] text-white flex items-center justify-center shadow-sm transition-all disabled:opacity-40"
             >
               <Send className="w-3.5 h-3.5 -ml-0.5" />
