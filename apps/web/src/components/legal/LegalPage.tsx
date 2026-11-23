@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 
 /** The date both documents were last updated. Change it (and TERMS_VERSION in the API) when the text changes. */
-export const LEGAL_LAST_UPDATED = '10 November 2026';
+export const LEGAL_LAST_UPDATED = '23 November 2026';
 
 export function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
   return (

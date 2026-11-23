@@ -7,6 +7,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { ToastProvider, toast } from '../ui/Toast';
 import { InstallAppPrompt } from '../pwa/InstallAppPrompt';
 import { AppBadgeSync } from '../pwa/AppBadgeSync';
+import { AdCookieConsent } from '../consent/AdCookieConsent';
 import { FollowSuggestions } from '../onboarding/FollowSuggestions';
 
 const FALLBACK_DUMMY_ID = '1234567890-dummyclientidforbuild.apps.googleusercontent.com';
@@ -61,6 +62,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         <FollowSuggestions />
         <InstallAppPrompt />
         <AppBadgeSync />
+        <AdCookieConsent />
       </ToastProvider>
     </GoogleOAuthProvider>
   );

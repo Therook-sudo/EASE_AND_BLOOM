@@ -6,6 +6,7 @@ import { apiRequest } from '../../lib/api';
 import { toast } from '../ui/Toast';
 import { showWelcomeInstall } from '../pwa/InstallAppPrompt';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { trackSignupCompleted } from '../../lib/meta-pixel';
 
 const SHOW_EVENT = 'eb:show-follow-suggestions';
 
@@ -14,6 +15,8 @@ const SHOW_EVENT = 'eb:show-follow-suggestions';
  * Use this instead of calling showWelcomeInstall() directly after a new account is made.
  */
 export const showSignupWelcome = () => {
+  // Every new sign-up passes through here; counts it for adverts only if she allowed it
+  trackSignupCompleted();
   setTimeout(() => window.dispatchEvent(new Event(SHOW_EVENT)), 400);
 };
 

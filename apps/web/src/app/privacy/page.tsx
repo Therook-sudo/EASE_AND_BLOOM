@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { LegalPage, Section, Email } from '../../components/legal/LegalPage';
+import { CookieChoiceButton } from '../../components/consent/CookieChoiceButton';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy · Ease & Bloom',
@@ -20,8 +21,8 @@ export default function PrivacyPage() {
       <Section n={1} title="Our promise in short">
         <p>
           We collect as little about you as we can. We never ask for ID documents, selfies or face scans, we never record
-          video or voice checks, and we never sell your data or use it for ads. This policy explains what we do collect
-          and why.
+          video or voice checks, and we never sell your data or use what you share in the app for ads. This policy explains
+          what we do collect and why.
         </p>
         <p>
           We follow the Nigeria Data Protection Act 2023 and the General Application and Implementation Directive (GAID)
@@ -109,7 +110,11 @@ export default function PrivacyPage() {
       </Section>
 
       <Section n={6} title="Who we share data with">
-        <p>We do not sell or rent your data, and we do not share it with advertisers.</p>
+        <p>
+          We do not sell or rent your data, and we never share your posts, messages, profile or health topics with
+          advertisers. The only exception is the advert cookie described in section 12, which runs only if you allow it,
+          only on our welcome, sign-up and login pages, and only before you sign in.
+        </p>
         <p>
           We share only what is needed with service providers who help us run the app: Contabo to host the app and its
           data, Cloudflare to store photos you upload, and an email service to send sign-in and account
@@ -198,9 +203,22 @@ export default function PrivacyPage() {
 
       <Section n={12} title="Cookies">
         <p>
-          The app only uses cookies and similar storage that are needed to keep you signed in and keep the app secure. We
-          do not use advertising or tracking cookies. If this changes, we will ask for your permission first.
+          Inside the app we only use cookies and similar storage that are needed to keep you signed in and keep the app
+          secure.
         </p>
+        <p>
+          <strong>Advert cookie (only with your permission).</strong> On our welcome, sign-up and login pages, and only
+          before you sign in, we ask whether we may use the Meta (Facebook) Pixel. If you allow it, Meta learns that your
+          browser visited those pages and, if you then sign up, that a new account was created. This helps us see which
+          of our adverts bring new members. Meta may connect this to your Facebook or Instagram account under Meta&apos;s
+          own privacy policy.
+        </p>
+        <p>
+          It never runs once you are signed in, and it never sees your posts, replies, messages, communities, profile or
+          any health topic. We have also switched off its automatic tracking of buttons, forms and in-app pages. If you
+          say no, nothing is loaded. You can change your choice at any time:
+        </p>
+        <CookieChoiceButton />
       </Section>
 
       <Section n={13} title="Changes to this policy">
