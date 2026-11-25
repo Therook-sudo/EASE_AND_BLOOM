@@ -195,7 +195,7 @@ export default function ExplorePage() {
             </h2>
             <p className="pt-0.5 text-[11px] text-stone-400">
               {activeTab === FOR_YOU_KEY
-                ? 'The top story from every tab today, from Nigeria and around the world'
+                ? 'The top story from every tab today'
                 : `What everyone is talking about in ${activeMeta.label.toLowerCase()} today`}
             </p>
           </div>
@@ -209,7 +209,7 @@ export default function ExplorePage() {
               </p>
               <p className="mx-auto max-w-xs pt-1 text-xs leading-relaxed text-stone-500">
                 Bunny is reading the news and warming up the next batch. Check back in a little
-                while — there is always something new here.
+                while. There is always something new here.
               </p>
             </div>
           ) : (

@@ -42,16 +42,6 @@ function Sources({ trend }: { trend: Trend }) {
   return <span className="truncate">From {names.slice(0, 2).join(', ')}{names.length > 2 ? ' and more' : ''}</span>;
 }
 
-/** A small flag on Nigerian stories */
-function NigeriaTag({ trend }: { trend: Trend }) {
-  if (!trend.isNigerian) return null;
-  return (
-    <span className="inline-flex items-center rounded-full bg-[#E8F5EC] px-2 py-0.5 text-[10px] font-bold text-[#1F7A43]">
-      🇳🇬 Nigeria
-    </span>
-  );
-}
-
 function placeholder(title: string) {
   return (
     <div className="flex h-full min-h-[180px] w-full items-center justify-center bg-gradient-to-br from-[#FFF0F7] to-[#FAF7F5]">
@@ -83,9 +73,8 @@ export function TrendHero({ trend }: { trend: Trend }) {
         ) : (
           placeholder(trend.title)
         )}
-        <div className="absolute left-3 top-3 flex items-center gap-1.5">
+        <div className="absolute left-3 top-3">
           <CategoryPill trend={trend} onImage />
-          <NigeriaTag trend={trend} />
         </div>
         <ImageCredit trend={trend} overlay />
       </div>
@@ -115,10 +104,7 @@ export function TrendRow({ trend }: { trend: Trend }) {
       className="group flex items-start space-x-3 rounded-2xl border border-[#EBE5DF] bg-white p-3 shadow-sm transition-colors hover:border-[#F3B8D4] hover:bg-[#FFFBFE]"
     >
       <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <CategoryPill trend={trend} />
-          <NigeriaTag trend={trend} />
-        </div>
+        <CategoryPill trend={trend} />
         <h4 className="line-clamp-2 font-sans text-sm font-bold leading-snug text-[#2C2623] group-hover:text-[#5B103F]">
           {trend.title}
         </h4>

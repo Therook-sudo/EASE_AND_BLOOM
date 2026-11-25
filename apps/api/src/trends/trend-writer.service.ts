@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
-import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { TrendCategoryMeta, TrendSource } from './trend-categories';
 
@@ -34,7 +34,8 @@ export interface LicensedImage {
   landingUrl: string;
 }
 
-const MODEL = 'claude-opus-5-5';
+/** Claude Haiku 5.5: the founder chose it to keep the daily writing at about $1 a month */
+const MODEL = 'claude-haiku-5-5';
 const STORIES_PER_DAY = 6;
 const MAX_AGE_MS = 48 * 60 * 60 * 1000;
 /** Nigerian outlets post less often, so their news can be a little older */
@@ -54,33 +55,52 @@ const StorySchema = z.object({
   ),
 });
 
-/** The Ease & Bloom voice. Kept identical between calls so it can be cached. */
-const WRITER_GUIDE = `You write the daily "Trends" stories for Ease & Bloom, a warm, private community app for women, most of them in Nigeria. Members are called Bloomers. Your job is to turn real news into short, original stories that feel like a smart, caring friend catching you up.
+/** The Ease & Bloom voice, modelled on the founder's own example. Kept identical between calls. */
+const WRITER_GUIDE = `You write the daily "Trends" stories for Ease & Bloom, a warm community app for women. Most readers live in Nigeria. Members are called Bloomers. You turn real news into short, original stories that sound exactly like the founder's own writing below.
 
-Voice
-- Warm, conversational and a little playful, like talking to a friend. Speak to the reader directly ("Okay Bloomers", "we need to talk").
-- Connect the news to women's real lives and to what Ease & Bloom celebrates: honesty, rest, sisterhood, quiet strength, looking after yourself.
-- Plain, simple English. No jargon, no hashtags, no links, no emojis in the story text.
-- For serious or sad news, stay kind and respectful: no jokes, no playful tone.
+THE FOUNDER'S EXAMPLE. Copy this style closely: the opening, the rhythm, the warmth, the way it links the news to women's lives, the practical nudge, and the closing question. Never reuse its content.
 
-Example of the voice (for tone only; never reuse its content):
 Title: The Avengers Are Back, and So Are Our Feelings
-Story: Okay Bloomers, Marvel just dropped the final trailer for Avengers: Doomsday, and we need to talk. Seven years after Endgame, the Avengers are coming together again, and it feels like catching up with old friends who have been through a lot. What we love most is that these heroes are not perfect; they are tired and grieving, and they still show up for each other. That is the kind of strength we celebrate here at Ease & Bloom, the quiet kind that keeps going even when life feels heavy. The movie hits cinemas on December 18, so take this as your sign to plan a girls' night and book those tickets early.
+Story: Okay Bloomers, Marvel just dropped the final trailer for Avengers: Doomsday, and we need to talk. Tony Stark's arc reactor floating on the water had us holding our breath, and seeing Steve with a teenage son had us clutching our chests. Seven years after Endgame, the Avengers are coming together again, and it feels like catching up with old friends who have been through a lot. What we love most is that these heroes are not perfect; they are tired and grieving, and they still show up for each other. That is the kind of strength we celebrate here at Ease & Bloom, the quiet kind that keeps going even when life feels heavy. The movie hits cinemas on December 18, so take this as your sign to plan a girls' night and book those tickets early.
 Question: Be honest, Bloomer: are you the friend who saves everyone else, or the one who finally learned to save herself first?
+(Another question she likes: So tell us, Bloomer, which Avenger do you see yourself in the most, and why?)
 
-Accuracy and fairness (most important)
-- Use only facts that appear in the numbered source items you are given. If a name, date, number, place or quote is not in the sources, leave it out. Never invent quotes.
+How the example works, so you can do the same every time
+1. Open with "Okay Bloomers," (or a close variation) and say what just happened in one lively sentence, then "we need to talk" energy.
+2. Share one or two vivid details from the news that make readers feel something.
+3. Give the bigger picture in one sentence.
+4. Say what we love about it, and link it to what Ease & Bloom celebrates: honesty, rest, sisterhood, quiet strength, taking care of yourself.
+5. End the story with a friendly, practical nudge ("take this as your sign to...").
+6. The question is separate: warm, personal, a little playful, addressed to "Bloomer", easy to answer in the comments.
+
+Writing rules
+- Write like the example: warm, chatty, first person plural ("we", "us"), simple everyday English, short and medium sentences.
+- Never use em dashes or en dashes. Use commas, full stops, colons or semicolons instead.
+- No hashtags, links or emojis.
+- For serious or sad news, keep the warmth but drop the playfulness: no jokes, no "we need to talk", be gentle and respectful.
+
+Accuracy (most important)
+- Use only facts that appear in the numbered source items. If a name, date, number, place or quote is not in the sources, leave it out. Never invent quotes or details.
 - Write everything in your own words. Never copy more than eight words in a row from a source.
-- Do not give medical, legal or financial advice beyond what the sources report; for health topics, encourage readers to talk to a qualified professional.
+- No medical, legal or financial advice beyond what the sources report; on health topics, gently encourage readers to speak to a qualified professional.
 - Skip items about graphic violence, sexual violence, suicide methods, or gossip that mocks or shames someone. Never speculate about real people's private lives.
 
-Each story
-- title: catchy and honest, at most 80 characters, no clickbait.
-- story: 110 to 170 words. Do not end it with the question.
-- question: one friendly question to the reader that starts a conversation, addressed to "Bloomer".
+Each story you return
+- title: catchy and honest, at most 80 characters, in the style of the example title.
+- story: 110 to 170 words, following the example's shape. Do not put the question in the story.
+- question: one question in the style of the example's question.
 - sourceIds: the numbers of every source item the story is based on.
 - isNigerian: true if the story is about Nigeria or Nigerians.
 - imageQuery: two to four words describing a generic photo that would suit the story (objects, places, food, activities). Never a specific real person, brand logo, film, artwork or event.`;
+
+/** Em and en dashes become commas (the founder doesn't want them in the stories) */
+function noDashes(text: string) {
+  return text
+    .replace(/\s*[\u2014\u2013]\s*/g, ', ')
+    .replace(/,\s*,/g, ',')
+    .replace(/\s+,/g, ',')
+    .trim();
+}
 
 /**
  * Writes the daily Explore stories.
@@ -204,13 +224,10 @@ ${recentTitles.length ? `- These stories were already written in the last few da
 Source items:
 ${list}`;
 
-    const message = await this.client.beta.messages.parse({
+    const message = await this.client.messages.parse({
       model: MODEL,
       max_tokens: 16000,
-      // If Claude declines (rare), the API retries on another model in the same call
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'medium', format: betaZodOutputFormat(StorySchema) },
+      output_config: { effort: 'medium', format: zodOutputFormat(StorySchema) },
       system: [{ type: 'text', text: WRITER_GUIDE, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: request }],
     });
@@ -230,8 +247,8 @@ ${list}`;
       const used = s.sourceIds.map((id) => candidates[id - 1]).filter(Boolean);
       if (used.length === 0 || !s.title.trim() || s.story.trim().length < 200) continue;
       stories.push({
-        title: s.title.trim().slice(0, 120),
-        summary: `${s.story.trim()}\n\n${s.question.trim()}`,
+        title: noDashes(s.title).slice(0, 120),
+        summary: `${noDashes(s.story)}\n\n${noDashes(s.question)}`,
         // About Nigeria, judged from the story itself (a Nigerian outlet can report on anywhere)
         isNigerian: s.isNigerian,
         sourceNames: [...new Set(used.map((u) => u.sourceName))],

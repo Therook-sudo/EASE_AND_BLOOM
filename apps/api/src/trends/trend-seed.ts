@@ -62,7 +62,7 @@ export const TREND_SEEDS: TrendSeedGroup[] = [
         slug: 'three-step-routine-replaces-ten',
         title: 'The three-step routine is replacing the ten-step shelf',
         summary:
-          'Cleanser, moisturiser, sunscreen — and one treatment only if your skin needs it. The “less but consistent” approach is everywhere because it is kind to sensitive skin and easier to keep up with. Start there and add slowly.',
+          'Cleanser, moisturiser, sunscreen, and one treatment only if your skin needs it. The “less but consistent” approach is everywhere because it is kind to sensitive skin and easier to keep up with. Start there and add slowly.',
       },
     ],
   },
@@ -99,7 +99,7 @@ export const TREND_SEEDS: TrendSeedGroup[] = [
         slug: 'blush-draping-holiday-glow',
         title: 'Blush draping is back, and it looks like a holiday',
         summary:
-          'A sweep of blush from cheek to temple adds warmth and lifts the face without contour. Cream formulas melt in best and look especially lovely in natural light. Start sheer and build — it is easier to add than to take away.',
+          'A sweep of blush from cheek to temple adds warmth and lifts the face without contour. Cream formulas melt in best and look especially lovely in natural light. Start sheer and build. It is easier to add than to take away.',
       },
       {
         slug: 'glossy-lips-finishing-touch',
@@ -124,7 +124,7 @@ export const TREND_SEEDS: TrendSeedGroup[] = [
         slug: 'knotless-braids-curly-ends',
         title: 'Knotless braids with curly ends are everywhere this week',
         summary:
-          'The neat root, the swing, the soft curls at the tip — this protective style is having a major moment. It is gentle on the hairline when installed well and looks beautiful for weeks. Book early, and ask for a braider who works with your hair density.',
+          'The neat root, the swing, the soft curls at the tip: this protective style is having a major moment. It is gentle on the hairline when installed well and looks beautiful for weeks. Book early, and ask for a braider who works with your hair density.',
       },
       {
         slug: 'glueless-lace-fronts-easier',
@@ -296,7 +296,7 @@ export const TREND_SEEDS: TrendSeedGroup[] = [
         slug: 'quiet-luxury-red-carpet',
         title: 'The quiet-luxury red carpet is here to stay',
         summary:
-          'Less noise, better fabric and one beautiful detail — the red carpet has shifted toward understated elegance. The looks that stay with us are the ones that feel like the person wearing them. Take notes for your next event outfit.',
+          'Less noise, better fabric and one beautiful detail: the red carpet has shifted toward understated elegance. The looks that stay with us are the ones that feel like the person wearing them. Take notes for your next event outfit.',
       },
       {
         slug: 'comfort-rewatches-celebrity-interviews',
