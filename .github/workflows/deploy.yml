@@ -122,6 +122,9 @@ jobs:
     steps:
       - name: Deploy pre-built GHCR images to AWS EC2 via SSH
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          # Set in GitHub: Settings > Secrets and variables > Actions. Never printed.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
@@ -130,6 +133,7 @@ jobs:
           command_timeout: 10m
           timeout: 60s
           script_stop: true
+          envs: ANTHROPIC_API_KEY
           script: |
             echo "🌿 [Ease & Bloom Deploy] Navigating to repository directory..."
             cd /home/ubuntu/EASE_AND_BLOOM || exit 1
@@ -137,6 +141,17 @@ jobs:
             echo "📥 [Ease & Bloom Deploy] Syncing configuration files from main..."
             git reset --hard
             git pull origin main
+
+            # The Explore story writer's key: copied from the GitHub secret into the
+            # server's .env (replacing any old value). The key itself is never printed.
+            if [ -n "$ANTHROPIC_API_KEY" ]; then
+              touch .env
+              grep -v '^ANTHROPIC_API_KEY=' .env > .env.next || true
+              printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" >> .env.next
+              mv .env.next .env
+              chmod 600 .env
+              echo "🔑 [Ease & Bloom Deploy] Story writer key is set."
+            fi
 
             echo "🔐 [Ease & Bloom Deploy] Authenticating with GitHub Container Registry..."
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
