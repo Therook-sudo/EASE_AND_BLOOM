@@ -425,10 +425,7 @@ export default function TrendDetailPage() {
 
             {/* Conversation */}
             <section className="space-y-3 border-t border-[#F0ECE7] bg-[#FFFBFE] px-4 py-5">
-              <div className="flex items-center justify-between px-1">
-                <h3 className="font-serif text-base font-bold text-[#2C2623]">
-                  Bloomers are talking
-                </h3>
+              <div className="px-1">
                 <span className="text-[10px] text-stone-400">
                   {trend.commentsCount} {trend.commentsCount === 1 ? 'comment' : 'comments'}
                 </span>

@@ -104,15 +104,16 @@ export default function HomeFeed() {
 
   // Trends members are talking about, woven into the feed to lead people to Explore
   const [trendActivity, setTrendActivity] = useState<TrendActivity[]>([]);
-  useEffect(() => {
+  const loadTrendActivity = () => {
     if (!isAuthenticated) {
       setTrendActivity([]);
       return;
     }
     apiRequest<TrendActivity[]>('/trends/activity?limit=6')
       .then((res) => setTrendActivity(Array.isArray(res) ? res : []))
-      .catch(() => setTrendActivity([]));
-  }, [isAuthenticated]);
+      .catch(() => {});
+  };
+  useEffect(loadTrendActivity, [isAuthenticated]);
 
   const loadFeed = async (communityId?: string | null, silent = false) => {
     if (!silent) setLoading(true);
@@ -129,7 +130,14 @@ export default function HomeFeed() {
 
   // iPhone resumes the home-screen app instead of reloading it: pull fresh
   // posts when she comes back, and gently while she is reading.
-  useRefreshOnReturn(() => loadFeed(activeCommunityId, true), { intervalMs: 30_000 });
+  // Story conversations from Explore refresh with them, so a new comment shows up too.
+  useRefreshOnReturn(
+    () => {
+      loadFeed(activeCommunityId, true);
+      loadTrendActivity();
+    },
+    { intervalMs: 30_000 },
+  );
 
   const handleComposeClick = () => {
     if (!isAuthenticated) {
@@ -385,6 +393,10 @@ export default function HomeFeed() {
               />
               </React.Fragment>
             ))
+          )}
+          {/* A short feed (one or two posts) still shows the latest story conversation, at the end */}
+          {!loading && trendActivity.length > 0 && posts.length > 0 && posts.length < 3 && (
+            <TrendActivityCard activity={trendActivity[0]} />
           )}
           {posts.length > 0 && <GuestGate />}
         </div>
