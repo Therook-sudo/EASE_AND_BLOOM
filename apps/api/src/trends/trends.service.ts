@@ -21,7 +21,7 @@ import {
   trendCategory,
 } from './trend-categories';
 import { TREND_SEEDS } from './trend-seed';
-import { EDITORIAL_BATCH } from './trend-editorial-batch';
+import { EDITORIAL_BATCH, EDITORIAL_BATCH_LAST_DAY } from './trend-editorial-batch';
 import { TrendWriterService } from './trend-writer.service';
 import { SafetyService } from '../safety/safety.service';
 
@@ -154,9 +154,12 @@ export class TrendsService implements OnModuleInit {
    * Add the team-written stories in trend-editorial-batch.ts that are not in
    * the database yet, each with a credited, openly licensed photo. They count
    * as today's stories, so the automatic writer (when switched on) won't
-   * double up, and they fade out after 10 days like written stories.
+   * double up, and they fade out after 7 days like written stories. The batch
+   * is only added in its first days, so deleted stories never come back.
    */
   async ensureEditorialBatch() {
+    // Never add the batch after its stories have gone out of date
+    if (lagosDay() > EDITORIAL_BATCH_LAST_DAY) return;
     const existing = new Set(
       (
         await this.prisma.trend.findMany({
@@ -474,9 +477,9 @@ export class TrendsService implements OnModuleInit {
     let created = 0;
     const today = lagosDay();
     try {
-      // Written stories fade out after 10 days. Team-written pieces are never pruned.
+      // Written stories fade out after 7 days
       await this.prisma.trend
-        .deleteMany({ where: { aiWritten: true, publishedAt: { lt: new Date(Date.now() - 10 * DAY) } } })
+        .deleteMany({ where: { aiWritten: true, publishedAt: { lt: new Date(Date.now() - 7 * DAY) } } })
         .catch((err: any) => this.logger.warn(`Trend cleanup skipped: ${err?.message || err}`));
 
       for (const meta of TREND_CATEGORIES) {

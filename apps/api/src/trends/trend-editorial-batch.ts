@@ -22,6 +22,9 @@ export interface EditorialStory {
   imageQuery: string;
 }
 
+/** Last Lagos day these stories may be added (they mention dates around Nov 24 to 27, 2026) */
+export const EDITORIAL_BATCH_LAST_DAY = '2026-11-28';
+
 export const EDITORIAL_BATCH: EditorialStory[] = [
   // ---------------------------------------------------------------- NEWS
   {
