@@ -443,7 +443,7 @@ export function DiscussionThreadModal({
                 src={c.mediaUrl}
                 alt="Photo shared in a reply"
                 loading="lazy"
-                className="max-h-72 w-auto max-w-full rounded-2xl border border-[#EBE5DF] object-cover"
+                className="block max-h-[70vh] w-auto max-w-full rounded-2xl border border-[#EBE5DF] object-contain"
               />
             </a>
           )}
@@ -584,8 +584,13 @@ export function DiscussionThreadModal({
                 />
 
                 {post.mediaUrls && post.mediaUrls.length > 0 && (
-                  <div className="rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-72">
-                    <img src={post.mediaUrls[0]} alt="" className="w-full h-full object-cover" />
+                  <div className="rounded-2xl overflow-hidden border border-[#EBE5DF] bg-[#FAF5F0] flex justify-center">
+                    <img
+                      src={post.mediaUrls[0]}
+                      alt=""
+                      loading="lazy"
+                      className="block h-auto w-auto max-h-[70vh] max-w-full object-contain"
+                    />
                   </div>
                 )}
 

@@ -57,7 +57,7 @@ function ImageCredit({ trend, overlay = false }: { trend: Trend; overlay?: boole
 
 function placeholder(title: string) {
   return (
-    <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-[#FFF0F7] to-[#FAF7F5]">
+    <div className="flex h-full min-h-[180px] w-full items-center justify-center bg-gradient-to-br from-[#FFF0F7] to-[#FAF7F5]">
       <span className="text-3xl" aria-hidden="true">
         🌸
       </span>
@@ -76,12 +76,12 @@ export function TrendHero({ trend }: { trend: Trend }) {
       href={`/trends/${trend.id}`}
       className="group block overflow-hidden rounded-3xl border border-[#EBE5DF] bg-white shadow-sm transition-shadow hover:shadow-md"
     >
-      <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#FAF5F0]">
+      <div className="relative w-full overflow-hidden bg-[#FAF5F0]">
         {trend.imageUrl ? (
           <img
             src={trend.imageUrl}
             alt={trend.title}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            className="block h-auto max-h-[420px] w-full object-contain transition-transform duration-500 group-hover:scale-[1.01]"
           />
         ) : (
           placeholder(trend.title)
@@ -139,7 +139,7 @@ export function TrendRow({ trend }: { trend: Trend }) {
             src={trend.imageUrl}
             alt={trend.title}
             loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+            className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.02]"
           />
         ) : (
           placeholder(trend.title)

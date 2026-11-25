@@ -856,7 +856,7 @@ function MessagesContent() {
                           <img
                             src={m.mediaUrl}
                             alt="Shared photo"
-                            className="rounded-xl max-h-64 w-auto object-cover"
+                            className="block max-h-64 w-auto max-w-full rounded-xl object-contain"
                           />
                         )}
                         {m.content && (

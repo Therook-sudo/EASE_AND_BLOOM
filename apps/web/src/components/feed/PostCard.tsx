@@ -502,12 +502,13 @@ export default function PostCard({
               ) : (
                 <div
                   onClick={openThread}
-                  className="mt-3 rounded-2xl overflow-hidden border border-[#EBE5DF] max-h-80 cursor-pointer"
+                  className="mt-3 rounded-2xl overflow-hidden border border-[#EBE5DF] bg-[#FAF5F0] cursor-pointer flex justify-center"
                 >
                   <img
                     src={post.mediaUrls[0]}
                     alt="Post attachment"
-                    className="w-full h-full object-cover"
+                    loading="lazy"
+                    className="block h-auto w-auto max-h-[70vh] max-w-full object-contain"
                   />
                 </div>
               )

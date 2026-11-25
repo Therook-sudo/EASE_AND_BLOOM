@@ -280,7 +280,7 @@ export default function TrendDetailPage() {
                 src={c.mediaUrl}
                 alt="Photo shared in a comment"
                 loading="lazy"
-                className="max-h-72 w-auto max-w-full rounded-2xl border border-[#EBE5DF] object-cover"
+                className="block max-h-[70vh] w-auto max-w-full rounded-2xl border border-[#EBE5DF] object-contain"
               />
             </a>
           )}
@@ -351,11 +351,11 @@ export default function TrendDetailPage() {
         ) : (
           <article className="flex flex-col">
             {trend.imageUrl && (
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#FAF5F0]">
+              <div className="relative w-full overflow-hidden bg-[#FAF5F0]">
                 <img
                   src={trend.imageUrl}
                   alt={trend.title}
-                  className="h-full w-full object-cover"
+                  className="block h-auto max-h-[520px] w-full object-contain"
                 />
                 {trend.imageCredit && (
                   <span className="absolute bottom-2 right-2 rounded-full bg-black/35 px-2.5 py-1 text-[9px] font-medium text-white/90 backdrop-blur-sm">
