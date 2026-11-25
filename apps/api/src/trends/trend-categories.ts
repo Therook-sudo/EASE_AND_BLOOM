@@ -1,166 +1,198 @@
 /**
- * The Explore tabs. Skincare and Beauty stay standalone because they are big
- * industries on their own; the rest are grouped the way the founder sketched.
+ * The Explore tabs. Skincare and Beauty stand alone because they are big
+ * industries on their own; the rest are grouped (music, movies, TV and
+ * celebrity news all live in Entertainment, for example).
+ *
+ * Every tab gets at least five new stories a day, written by the daily story
+ * writer from the sources below, with at least one Nigerian story whenever the
+ * Nigerian sources have news that day.
  */
+export interface TrendSource {
+  /** RSS feed address */
+  url: string;
+  /** Outlet name shown as a credit (never linked) */
+  name: string;
+  /** Nigerian outlet or a Nigeria-focused search */
+  nigerian: boolean;
+}
+
 export interface TrendCategoryMeta {
   key: string;
   label: string;
   emoji: string;
   accent: string;
-  /** Google News search used by the daily refresh. */
-  feedQuery: string;
-  /**
-   * Licensed Unsplash photos used when a news story has no image we can safely
-   * show. Publisher photos are never hotlinked, so every card stays warm and
-   * credited without any copyright risk. Several per category keep a tab of
-   * fresh stories from looking repetitive.
-   */
-  fallbackImages: string[];
+  /** What belongs in this tab, for the writer */
+  brief: string;
+  sources: TrendSource[];
+  /** Photo search used when a story's own photo search finds nothing */
+  fallbackImageQuery: string;
 }
 
-const unsplash = (id: string) =>
-  `https://images.unsplash.com/${id}?w=900&auto=format&fit=crop&q=80`;
+/** Google News search in the Nigerian edition (headlines only, so used to add Nigerian coverage) */
+const ngNews = (query: string, name = 'Google News Nigeria'): TrendSource => ({
+  url: `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-NG&gl=NG&ceid=NG:en`,
+  name,
+  nigerian: true,
+});
 
 export const TREND_CATEGORIES: TrendCategoryMeta[] = [
+  {
+    key: 'NEWS',
+    label: 'News',
+    emoji: '📰',
+    accent: '#D7DDEA',
+    brief: 'Important news from Nigeria, Africa and the world that women in our community would want to know about.',
+    sources: [
+      { url: 'https://www.premiumtimesng.com/feed', name: 'Premium Times', nigerian: true },
+      { url: 'https://punchng.com/feed/', name: 'Punch', nigerian: true },
+      { url: 'https://www.vanguardngr.com/feed/', name: 'Vanguard', nigerian: true },
+      { url: 'https://www.legit.ng/rss/all.rss', name: 'Legit.ng', nigerian: true },
+      { url: 'https://feeds.bbci.co.uk/news/world/africa/rss.xml', name: 'BBC News Africa', nigerian: false },
+      { url: 'https://feeds.bbci.co.uk/news/world/rss.xml', name: 'BBC News', nigerian: false },
+      { url: 'https://www.aljazeera.com/xml/rss/all.xml', name: 'Al Jazeera', nigerian: false },
+    ],
+    fallbackImageQuery: 'newspaper',
+  },
+  {
+    key: 'ENTERTAINMENT',
+    label: 'Entertainment',
+    emoji: '🎬',
+    accent: '#D9D2EA',
+    brief: 'Music, movies, TV, Nollywood, Afrobeats and celebrity news.',
+    sources: [
+      { url: 'https://notjustok.com/feed/', name: 'notJustOk', nigerian: true },
+      { url: 'https://www.bellanaija.com/feed/', name: 'BellaNaija', nigerian: true },
+      ngNews('Nollywood OR Afrobeats OR "BBNaija"'),
+      { url: 'https://variety.com/feed/', name: 'Variety', nigerian: false },
+      { url: 'https://www.billboard.com/feed/', name: 'Billboard', nigerian: false },
+      { url: 'https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml', name: 'BBC Entertainment', nigerian: false },
+    ],
+    fallbackImageQuery: 'cinema popcorn',
+  },
   {
     key: 'SKINCARE',
     label: 'Skincare',
     emoji: '🧴',
     accent: '#F3B8D4',
-    feedQuery: 'skincare trends',
-    fallbackImages: [
-      unsplash('photo-1556228578-8c89e6adf883'),
-      unsplash('photo-1570172619644-dfd03ed5d881'),
-      unsplash('photo-1598440947619-2c35fc9aa908'),
-      unsplash('photo-1612817288484-6f916006741a'),
-      unsplash('photo-1515377905703-c4788e51af15'),
+    brief: 'Skincare news, ingredients, routines and product trends, especially for melanin-rich skin.',
+    sources: [
+      { url: 'https://www.bellanaija.com/category/beauty/feed/', name: 'BellaNaija Beauty', nigerian: true },
+      ngNews('skincare Nigeria'),
+      { url: 'https://www.allure.com/feed/rss', name: 'Allure', nigerian: false },
+      { url: 'https://www.glamourmagazine.co.uk/feed/rss', name: 'Glamour UK', nigerian: false },
+      { url: 'https://www.refinery29.com/en-us/beauty/rss.xml', name: 'Refinery29', nigerian: false },
     ],
+    fallbackImageQuery: 'skincare products',
   },
   {
     key: 'BEAUTY',
     label: 'Beauty',
     emoji: '💄',
     accent: '#F7C6DA',
-    feedQuery: 'beauty makeup trends',
-    fallbackImages: [
-      unsplash('photo-1522335789203-aabd1fc54bc9'),
-      unsplash('photo-1512496015851-a90fb38ba796'),
-      unsplash('photo-1487412947147-5cebf100ffc2'),
-      unsplash('photo-1526045478516-99145907023c'),
-      unsplash('photo-1596462502278-27bfdc403348'),
+    brief: 'Makeup, nails, fragrance and beauty industry news.',
+    sources: [
+      { url: 'https://www.bellanaija.com/category/beauty/feed/', name: 'BellaNaija Beauty', nigerian: true },
+      ngNews('makeup OR beauty Lagos'),
+      { url: 'https://www.allure.com/feed/rss', name: 'Allure', nigerian: false },
+      { url: 'https://www.glamour.com/feed/rss', name: 'Glamour', nigerian: false },
+      { url: 'https://www.harpersbazaar.com/rss/all.xml/', name: "Harper's Bazaar", nigerian: false },
     ],
+    fallbackImageQuery: 'makeup brushes',
   },
   {
     key: 'HAIR_WIGS',
     label: 'Hair & Wigs',
     emoji: '💇🏽‍♀️',
     accent: '#E8C8B8',
-    feedQuery: 'hair trends wigs',
-    fallbackImages: [
-      unsplash('photo-1522337360788-8b13dee7a37e'),
-      unsplash('photo-1560869713-7d0a29430803'),
-      unsplash('photo-1605980776566-0486c3ac7617'),
-      unsplash('photo-1595959183082-7b570b7e08e2'),
-      unsplash('photo-1524250502761-1ac6f2e30d43'),
+    brief: 'Haircare, natural hair, braids, wigs and hair trends.',
+    sources: [
+      ngNews('wigs OR braids OR "natural hair"'),
+      { url: 'https://www.bellanaija.com/category/beauty/feed/', name: 'BellaNaija Beauty', nigerian: true },
+      { url: 'https://www.essence.com/feed/', name: 'Essence', nigerian: false },
+      { url: 'https://www.allure.com/feed/rss', name: 'Allure', nigerian: false },
     ],
-  },
-  {
-    key: 'NAILS',
-    label: 'Nails',
-    emoji: '💅',
-    accent: '#F4C4D8',
-    feedQuery: 'nail art trends',
-    fallbackImages: [
-      unsplash('photo-1604654894610-df63bc536371'),
-      unsplash('photo-1610992015732-2449b76344bc'),
-      unsplash('photo-1632345031435-8727f6897d53'),
-      unsplash('photo-1519014816548-bf5fe059798b'),
-      unsplash('photo-1607779097040-26e80aa78e66'),
-    ],
+    fallbackImageQuery: 'braided hair',
   },
   {
     key: 'FASHION',
-    label: 'Fashion',
+    label: 'Fashion & Bags',
     emoji: '👗',
     accent: '#E3D3C4',
-    feedQuery: 'fashion trends',
-    fallbackImages: [
-      unsplash('photo-1483985988355-763728e1935b'),
-      unsplash('photo-1490481651871-ab68de25d43d'),
-      unsplash('photo-1445205170230-053b83016050'),
-      unsplash('photo-1529139574466-a303027c1d8b'),
-      unsplash('photo-1487222477894-8943e31ef7b2'),
+    brief: 'Fashion, style, designers, bags and accessories.',
+    sources: [
+      { url: 'https://www.bellanaija.com/category/style/feed/', name: 'BellaNaija Style', nigerian: true },
+      ngNews('fashion Lagos OR Ankara OR "Nigerian designer"'),
+      { url: 'https://www.vogue.com/feed/rss', name: 'Vogue', nigerian: false },
+      { url: 'https://www.harpersbazaar.com/rss/all.xml/', name: "Harper's Bazaar", nigerian: false },
     ],
-  },
-  {
-    key: 'BAGS',
-    label: 'Bags',
-    emoji: '👜',
-    accent: '#DCCBB8',
-    feedQuery: 'handbag trends',
-    fallbackImages: [
-      unsplash('photo-1584917865442-de89df76afd3'),
-      unsplash('photo-1548036328-c9fa89d128fa'),
-      unsplash('photo-1553062407-98eeb64c6a62'),
-      unsplash('photo-1590874103328-eac38a683ce7'),
-      unsplash('photo-1566150905458-1bf1fc113f0d'),
-    ],
-  },
-  {
-    key: 'CELEBRITY',
-    label: 'Celebrity',
-    emoji: '✨',
-    accent: '#EAD6E6',
-    feedQuery: 'celebrity news',
-    fallbackImages: [
-      unsplash('photo-1494790108377-be9c29b29330'),
-      unsplash('photo-1524504388940-b1c1722653e1'),
-      unsplash('photo-1534528741775-53994a69daeb'),
-      unsplash('photo-1517841905240-472988babdf9'),
-      unsplash('photo-1531123897727-8f129e1688ce'),
-    ],
-  },
-  {
-    key: 'MUSIC',
-    label: 'Music',
-    emoji: '🎵',
-    accent: '#D9D2EA',
-    feedQuery: 'music news',
-    fallbackImages: [
-      unsplash('photo-1493225457124-a3eb161ffa5f'),
-      unsplash('photo-1511671782779-c97d3d27a1d4'),
-      unsplash('photo-1470225620780-dba8ba36b745'),
-      unsplash('photo-1506157786151-b8491531f063'),
-      unsplash('photo-1516280440614-37939bbacd81'),
-    ],
+    fallbackImageQuery: 'fashion clothing rack',
   },
   {
     key: 'FOOD',
-    label: 'Food',
+    label: 'Food & Recipes',
     emoji: '🍲',
     accent: '#F1D9B8',
-    feedQuery: 'food trends recipes',
-    fallbackImages: [
-      unsplash('photo-1504674900247-0877df9cc836'),
-      unsplash('photo-1546069901-ba9599a7e63c'),
-      unsplash('photo-1512621776951-a57141f2eefd'),
-      unsplash('photo-1490645935967-10de6ba17061'),
-      unsplash('photo-1467003909585-2f8a72700288'),
+    brief: 'Recipes, food trends and food news, from Nigerian kitchens and around the world.',
+    sources: [
+      { url: 'https://www.sisijemimah.com/feed/', name: 'Sisi Jemimah', nigerian: true },
+      { url: 'https://www.kitchenbutterfly.com/feed/', name: 'Kitchen Butterfly', nigerian: true },
+      ngNews('jollof OR "Nigerian food" OR "Nigerian recipe" OR suya'),
+      { url: 'https://www.bonappetit.com/feed/rss', name: 'Bon Appétit', nigerian: false },
+      { url: 'https://www.epicurious.com/feed/rss', name: 'Epicurious', nigerian: false },
     ],
+    fallbackImageQuery: 'cooking food',
+  },
+  {
+    key: 'HEALTH',
+    label: 'Health & Wellness',
+    emoji: '🩺',
+    accent: '#CFE3D8',
+    brief: "Women's health, mental health, fitness and wellbeing news.",
+    sources: [
+      { url: 'https://nigeriahealthwatch.com/feed/', name: 'Nigeria Health Watch', nigerian: true },
+      ngNews('women health Nigeria'),
+      { url: 'https://feeds.bbci.co.uk/news/health/rss.xml', name: 'BBC Health', nigerian: false },
+      { url: 'https://www.self.com/feed/rss', name: 'SELF', nigerian: false },
+      { url: 'https://www.womenshealthmag.com/rss/all.xml/', name: "Women's Health", nigerian: false },
+    ],
+    fallbackImageQuery: 'yoga wellness',
+  },
+  {
+    key: 'MONEY',
+    label: 'Money & Career',
+    emoji: '💼',
+    accent: '#E6E1C8',
+    brief: 'Money, prices, business, jobs, careers and women in business.',
+    sources: [
+      { url: 'https://businessday.ng/feed/', name: 'BusinessDay', nigerian: true },
+      ngNews('naira OR "cost of living" OR "Nigerian women" business'),
+      { url: 'https://feeds.bbci.co.uk/news/business/rss.xml', name: 'BBC Business', nigerian: false },
+    ],
+    fallbackImageQuery: 'laptop office desk',
   },
 ];
 
 export const TREND_CATEGORY_KEYS = TREND_CATEGORIES.map((c) => c.key);
 
+/** Tabs that were merged into the new ones, so old stories keep a home */
+export const MERGED_CATEGORIES: Record<string, string> = {
+  NAILS: 'BEAUTY',
+  BAGS: 'FASHION',
+  CELEBRITY: 'ENTERTAINMENT',
+  MUSIC: 'ENTERTAINMENT',
+};
+
 export function trendCategory(key: string): TrendCategoryMeta {
+  const resolved = MERGED_CATEGORIES[key] || key;
   return (
-    TREND_CATEGORIES.find((c) => c.key === key) || {
+    TREND_CATEGORIES.find((c) => c.key === resolved) || {
       key,
       label: 'Trend',
-      emoji: '🌸',
-      accent: '#F3B8D4',
-      feedQuery: '',
-      fallbackImages: [unsplash('photo-1490750967868-88aa4486c946')],
+      emoji: '📰',
+      accent: '#EBE5DF',
+      brief: '',
+      sources: [],
+      fallbackImageQuery: 'magazine',
     }
   );
 }

@@ -23,6 +23,7 @@ import AuthModal from '../components/auth/AuthModal';
 import ProfileModal from '../components/auth/ProfileModal';
 import CreatePostModal from '../components/feed/CreatePostModal';
 import PostCard from '../components/feed/PostCard';
+import { TrendActivityCard, TrendActivity } from '../components/trends/TrendActivityCard';
 import { GuestGate } from '../components/auth/GuestGate';
 import ProposeNoteModal from '../components/notes/ProposeNoteModal';
 import NoteRatingModal from '../components/notes/NoteRatingModal';
@@ -99,6 +100,18 @@ export default function HomeFeed() {
         setMyCommunities([]);
       }
     })();
+  }, [isAuthenticated]);
+
+  // Trends members are talking about, woven into the feed to lead people to Explore
+  const [trendActivity, setTrendActivity] = useState<TrendActivity[]>([]);
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setTrendActivity([]);
+      return;
+    }
+    apiRequest<TrendActivity[]>('/trends/activity?limit=6')
+      .then((res) => setTrendActivity(Array.isArray(res) ? res : []))
+      .catch(() => setTrendActivity([]));
   }, [isAuthenticated]);
 
   const loadFeed = async (communityId?: string | null, silent = false) => {
@@ -349,9 +362,13 @@ export default function HomeFeed() {
               </button>
             </div>
           ) : (
-            posts.filter((p): p is Post => Boolean(p && p.id)).map((post) => (
+            posts.filter((p): p is Post => Boolean(p && p.id)).map((post, index) => (
+              <React.Fragment key={post.id}>
+              {/* Trend conversations, woven into the feed: after the 2nd post, then every 5 posts */}
+              {trendActivity.length > 0 && (index === 2 || (index > 2 && (index - 2) % 5 === 0)) && (
+                <TrendActivityCard activity={trendActivity[Math.floor((index - 2) / 5) % trendActivity.length]} />
+              )}
               <PostCard
-                key={post.id}
                 post={post}
                 onPostUpdated={(updated) => {
                   setPosts(posts.map((p) => (p.id === updated.id ? updated : p)));
@@ -366,6 +383,7 @@ export default function HomeFeed() {
                 onOpenReport={(p) => setReportPost(p)}
                 onOpenBlock={(id, name) => setBlockSister({ id, name })}
               />
+              </React.Fragment>
             ))
           )}
           {posts.length > 0 && <GuestGate />}

@@ -21,36 +21,33 @@ function CategoryPill({ trend, onImage = false }: { trend: Trend; onImage?: bool
   );
 }
 
+/** Photo credit as plain text (creator, site and licence). Never a link: members stay in the app. */
 function ImageCredit({ trend, overlay = false }: { trend: Trend; overlay?: boolean }) {
   if (!trend.imageCredit) return null;
-  const label = `Photo: ${trend.imageCredit}`;
+  const label = `Photo: ${trend.imageCredit}${trend.imageLicense ? ` · ${trend.imageLicense}` : ''}`;
   if (overlay) {
     return (
-      <span className="absolute bottom-2 right-2 rounded-full bg-black/35 px-2 py-0.5 text-[9px] font-medium text-white/90 backdrop-blur-sm">
-        {trend.imageCreditUrl ? (
-          <a href={trend.imageCreditUrl} target="_blank" rel="noopener noreferrer">
-            {label}
-          </a>
-        ) : (
-          label
-        )}
+      <span className="absolute bottom-2 right-2 max-w-[85%] truncate rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-medium text-white/90 backdrop-blur-sm">
+        {label}
       </span>
     );
   }
+  return <span className="text-[10px] text-stone-400">{label}</span>;
+}
+
+/** "From Punch, BBC News" */
+function Sources({ trend }: { trend: Trend }) {
+  const names = trend.sourceNames || [];
+  if (names.length === 0) return null;
+  return <span className="truncate">From {names.slice(0, 2).join(', ')}{names.length > 2 ? ' and more' : ''}</span>;
+}
+
+/** A small flag on Nigerian stories */
+function NigeriaTag({ trend }: { trend: Trend }) {
+  if (!trend.isNigerian) return null;
   return (
-    <span className="text-[10px] text-stone-400">
-      {trend.imageCreditUrl ? (
-        <a
-          href={trend.imageCreditUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-stone-600"
-        >
-          {label}
-        </a>
-      ) : (
-        label
-      )}
+    <span className="inline-flex items-center rounded-full bg-[#E8F5EC] px-2 py-0.5 text-[10px] font-bold text-[#1F7A43]">
+      🇳🇬 Nigeria
     </span>
   );
 }
@@ -59,7 +56,7 @@ function placeholder(title: string) {
   return (
     <div className="flex h-full min-h-[180px] w-full items-center justify-center bg-gradient-to-br from-[#FFF0F7] to-[#FAF7F5]">
       <span className="text-3xl" aria-hidden="true">
-        🌸
+        📰
       </span>
       <span className="sr-only">{title}</span>
     </div>
@@ -86,8 +83,9 @@ export function TrendHero({ trend }: { trend: Trend }) {
         ) : (
           placeholder(trend.title)
         )}
-        <div className="absolute left-3 top-3">
+        <div className="absolute left-3 top-3 flex items-center gap-1.5">
           <CategoryPill trend={trend} onImage />
+          <NigeriaTag trend={trend} />
         </div>
         <ImageCredit trend={trend} overlay />
       </div>
@@ -102,9 +100,7 @@ export function TrendHero({ trend }: { trend: Trend }) {
             <MessageCircle className="h-3 w-3" />
             <span>{trend.commentsCount}</span>
           </span>
-          {trend.sourceUrl && trend.sourceName && (
-            <span className="truncate">Source: {trend.sourceName}</span>
-          )}
+          <Sources trend={trend} />
         </div>
       </div>
     </Link>
@@ -119,7 +115,10 @@ export function TrendRow({ trend }: { trend: Trend }) {
       className="group flex items-start space-x-3 rounded-2xl border border-[#EBE5DF] bg-white p-3 shadow-sm transition-colors hover:border-[#F3B8D4] hover:bg-[#FFFBFE]"
     >
       <div className="min-w-0 flex-1 space-y-1.5">
-        <CategoryPill trend={trend} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <CategoryPill trend={trend} />
+          <NigeriaTag trend={trend} />
+        </div>
         <h4 className="line-clamp-2 font-sans text-sm font-bold leading-snug text-[#2C2623] group-hover:text-[#5B103F]">
           {trend.title}
         </h4>
@@ -130,6 +129,7 @@ export function TrendRow({ trend }: { trend: Trend }) {
             <MessageCircle className="h-3 w-3" />
             <span>{trend.commentsCount}</span>
           </span>
+          <Sources trend={trend} />
           {trend.imageCredit && <ImageCredit trend={trend} />}
         </div>
       </div>

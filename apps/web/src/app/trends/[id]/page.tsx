@@ -5,13 +5,11 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
-  ArrowUpRight,
   CornerDownRight,
   Image as ImageIcon,
   MessageCircle,
   Pencil,
   Send,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { Trend, TrendComment } from '../../../lib/types';
@@ -358,14 +356,9 @@ export default function TrendDetailPage() {
                   className="block h-auto max-h-[520px] w-full object-contain"
                 />
                 {trend.imageCredit && (
-                  <span className="absolute bottom-2 right-2 rounded-full bg-black/35 px-2.5 py-1 text-[9px] font-medium text-white/90 backdrop-blur-sm">
-                    {trend.imageCreditUrl ? (
-                      <a href={trend.imageCreditUrl} target="_blank" rel="noopener noreferrer">
-                        Photo: {trend.imageCredit}
-                      </a>
-                    ) : (
-                      `Photo: ${trend.imageCredit}`
-                    )}
+                  <span className="absolute bottom-2 right-2 max-w-[85%] truncate rounded-full bg-black/45 px-2.5 py-1 text-[9px] font-medium text-white/90 backdrop-blur-sm">
+                    Photo: {trend.imageCredit}
+                    {trend.imageLicense ? ` · ${trend.imageLicense}` : ''}
                   </span>
                 )}
               </div>
@@ -392,71 +385,48 @@ export default function TrendDetailPage() {
               </h2>
 
               <div className="space-y-3">
-                {trend.summary
-                  .split(/\n{2,}/)
-                  .map((paragraph) => paragraph.trim())
-                  .filter(Boolean)
-                  .map((paragraph, index) => (
-                    <RichText
-                      key={index}
-                      text={paragraph}
-                      className="whitespace-pre-line text-sm leading-relaxed text-stone-700"
-                    />
-                  ))}
+                {(() => {
+                  const paragraphs = trend.summary
+                    .split(/\n{2,}/)
+                    .map((paragraph) => paragraph.trim())
+                    .filter(Boolean);
+                  return paragraphs.map((paragraph, index) => {
+                    // The closing question gets its own spotlight, to start the conversation
+                    const isQuestion = index === paragraphs.length - 1 && index > 0 && paragraph.endsWith('?');
+                    return isQuestion ? (
+                      <p
+                        key={index}
+                        className="rounded-2xl border border-[#FCE7F3] bg-[#FFF0F7] px-4 py-3 text-sm font-semibold leading-relaxed text-[#5B103F]"
+                      >
+                        {paragraph}
+                      </p>
+                    ) : (
+                      <RichText
+                        key={index}
+                        text={paragraph}
+                        className="whitespace-pre-line text-sm leading-relaxed text-stone-700"
+                      />
+                    );
+                  });
+                })()}
               </div>
 
-              {(trend.sourceUrl || trend.imageCredit) && (
-                <div className="space-y-3 rounded-2xl border border-[#EBE5DF] bg-[#FAF7F5] p-4">
-                  {trend.sourceUrl && (
-                    <a
-                      href={trend.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-between rounded-full bg-[#5B103F] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#460c31]"
-                    >
-                      <span>
-                        View the original{trend.sourceName ? ` at ${trend.sourceName}` : ''}
-                      </span>
-                      <ArrowUpRight className="h-4 w-4" />
-                    </a>
+              {(trend.sourceNames?.length || trend.imageCredit) && (
+                <div className="space-y-1 rounded-2xl border border-[#EBE5DF] bg-[#FAF7F5] px-4 py-3 text-[10px] leading-relaxed text-stone-500">
+                  {trend.sourceNames && trend.sourceNames.length > 0 && (
+                    <p>
+                      Written by Ease &amp; Bloom from reporting by{' '}
+                      <span className="font-semibold text-stone-600">{joinNames(trend.sourceNames)}</span>.
+                    </p>
                   )}
                   {trend.imageCredit && (
-                    <p className="text-[10px] leading-relaxed text-stone-400">
-                      Photo credit:{' '}
-                      {trend.imageCreditUrl ? (
-                        <a
-                          href={trend.imageCreditUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-stone-600 hover:underline"
-                        >
-                          {trend.imageCredit}
-                        </a>
-                      ) : (
-                        <span className="font-semibold text-stone-600">{trend.imageCredit}</span>
-                      )}
-                      {trend.sourceName && trend.sourceUrl && (
-                        <>
-                          {' · '}Story via{' '}
-                          <a
-                            href={trend.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-semibold text-stone-600 hover:underline"
-                          >
-                            {trend.sourceName}
-                          </a>
-                        </>
-                      )}
+                    <p>
+                      Photo: <span className="font-semibold text-stone-600">{trend.imageCredit}</span>
+                      {trend.imageLicense ? `, licensed under ${trend.imageLicense}` : ''}.
                     </p>
                   )}
                 </div>
               )}
-
-              <div className="flex items-center space-x-1.5 pt-1 text-[11px] font-semibold text-[#5B103F]">
-                <Sparkles className="h-3.5 w-3.5 text-[#FE6CC5]" />
-                <span>Picked for you by the Ease &amp; Bloom edit</span>
-              </div>
             </div>
 
             {/* Conversation */}
@@ -588,4 +558,10 @@ export default function TrendDetailPage() {
       </div>
     </div>
   );
+}
+
+/** "A", "A and B", "A, B and C" */
+function joinNames(names: string[]) {
+  if (names.length <= 1) return names[0] || '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }

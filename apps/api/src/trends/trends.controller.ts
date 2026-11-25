@@ -26,7 +26,15 @@ export class TrendsController {
   @Get('categories')
   @ApiOperation({ summary: 'The Explore trend tabs' })
   categories() {
-    return this.trends.categories();
+    // Just what the tabs need (the source list stays on the server)
+    return this.trends.categories().map(({ key, label, emoji, accent }) => ({ key, label, emoji, accent }));
+  }
+
+  @Get('activity')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'Trends members are talking about, for the home feed (members only)' })
+  activity(@CurrentUser() user: any, @Query('limit') limit?: string) {
+    return this.trends.getActivity(user?.id, limit ? Number(limit) : 6);
   }
 
   @Get('for-you')
@@ -38,9 +46,9 @@ export class TrendsController {
   @Get()
   @ApiQuery({ name: 'category', required: false })
   @ApiQuery({ name: 'limit', required: false })
-  @ApiOperation({ summary: 'Latest stories for one category (five by default)' })
+  @ApiOperation({ summary: "Latest stories for one category (today's six by default)" })
   async list(@Query('category') category?: string, @Query('limit') limit?: string) {
-    const rows = await this.trends.listByCategory(category || 'HAIR_WIGS', limit ? Number(limit) : 5);
+    const rows = await this.trends.listByCategory(category || 'NEWS', limit ? Number(limit) : 6);
     return { items: rows };
   }
 

@@ -15,33 +15,35 @@ import {
   UpdateTrendCommentDto,
 } from './dto/trend-comment.dto';
 import {
+  MERGED_CATEGORIES,
   TREND_CATEGORIES,
   TREND_CATEGORY_KEYS,
   trendCategory,
 } from './trend-categories';
 import { TREND_SEEDS } from './trend-seed';
+import { TrendWriterService } from './trend-writer.service';
+import { SafetyService } from '../safety/safety.service';
 
 const DAY = 24 * 60 * 60 * 1000;
-const REFRESH_EVERY = 6 * 60 * 60 * 1000;
+/** How often to check whether today's stories still need writing */
+const CHECK_EVERY = 60 * 60 * 1000;
+/** New stories each category gets per day (at least five) */
+const STORIES_PER_DAY = 6;
 
-interface FeedItem {
-  title: string;
-  link: string;
-  description: string;
-  sourceName: string;
-  sourceUrl: string;
-  publishedAt: Date;
+/** Today's date in Lagos, e.g. "2026-11-25" (a new set of stories starts at Lagos midnight) */
+export function lagosDay(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(date);
 }
 
 /**
- * "Trends for you" in Explore.
+ * "Trends" in Explore.
  *
- * Editorial pieces are stored in the database so the team can write in the
- * Ease & Bloom voice. A gentle background refresh tops each category up from
- * Google News when a category has fewer than five fresh stories, always
- * keeping the source name and a link to the original. Publisher photos are
- * never hotlinked: every story shows a licensed, credited Unsplash image (or
- * the team's own upload), so there is no copyright risk.
+ * Every day each category gets six original stories in the Ease & Bloom voice,
+ * written by TrendWriterService from that day's news (at least one Nigerian
+ * story when there is Nigerian news). Stories credit their outlets by name only;
+ * members are never sent to other websites. Photos are freely licensed and
+ * credited to their creators. Without ANTHROPIC_API_KEY nothing is written
+ * (never filler); the team can still add stories through the admin API.
  */
 @Injectable()
 export class TrendsService implements OnModuleInit {
@@ -52,20 +54,26 @@ export class TrendsService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly links: LinkSafetyService,
     private readonly moderation: ModerationService,
+    private readonly writer: TrendWriterService,
+    private readonly safety: SafetyService,
   ) {}
 
   onModuleInit() {
     // Production does not run the seed script, so make sure the curated
     // stories exist before the first refresh. Existing rows are never touched,
     // which keeps any edits the team makes in the admin API.
-    void this.ensureEditorialSeeds().catch((err: any) =>
-      this.logger.warn(`Editorial trend seeds skipped: ${err?.message || err}`),
-    );
+    void this.ensureEditorialSeeds()
+      .then(() => this.tidyOldStories())
+      .catch((err: any) => this.logger.warn(`Editorial trend seeds skipped: ${err?.message || err}`));
 
     if (process.env.TRENDS_AUTO_REFRESH === 'false') return;
-    // Let the API finish starting, then refresh quietly in the background.
+    if (!this.writer.enabled) {
+      this.logger.warn('Explore stories are not being written: ANTHROPIC_API_KEY is not set.');
+      return;
+    }
+    // Let the API finish starting, then check hourly whether today's stories need writing.
     setTimeout(() => void this.refreshFromFeeds(), 25_000);
-    const timer = setInterval(() => void this.refreshFromFeeds(), REFRESH_EVERY);
+    const timer = setInterval(() => void this.refreshFromFeeds(), CHECK_EVERY);
     // Never keep a dev process alive just for this timer
     (timer as any).unref?.();
   }
@@ -97,7 +105,7 @@ export class TrendsService implements OnModuleInit {
       for (const item of group.items) {
         data.push({
           slug: item.slug,
-          category: group.category,
+          category: MERGED_CATEGORIES[group.category] || group.category,
           title: item.title,
           summary: item.summary,
           imageUrl: group.images?.[itemIndex] || group.image,
@@ -120,7 +128,23 @@ export class TrendsService implements OnModuleInit {
     return { created: result.count };
   }
 
-  /** One story from every category, in the order the tabs are shown. */
+  /**
+   * Old tabs were merged into new ones, and the old Google News items had no
+   * real story (only a generic description). Move the merged tabs and hide the
+   * filler. Safe to run on every start.
+   */
+  async tidyOldStories() {
+    for (const [from, to] of Object.entries(MERGED_CATEGORIES)) {
+      await this.prisma.trend.updateMany({ where: { category: from }, data: { category: to } });
+    }
+    const hidden = await this.prisma.trend.updateMany({
+      where: { sourceUrl: { not: null }, aiWritten: false, status: 'published' },
+      data: { status: 'hidden' },
+    });
+    if (hidden.count) this.logger.log(`Hid ${hidden.count} old filler trend stories.`);
+  }
+
+  /** One story from every category (today's first), in the order the tabs are shown. */
   async getForYou() {
     const rows = await Promise.all(
       TREND_CATEGORIES.map((meta) =>
@@ -134,12 +158,13 @@ export class TrendsService implements OnModuleInit {
     return rows.filter(Boolean).map((row) => this.formatTrend(row));
   }
 
-  /** The latest five (or `limit`) stories for one tab. */
-  async listByCategory(category: string, limit = 5) {
+  /** The latest stories for one tab (today's six first). */
+  async listByCategory(rawCategory: string, limit = STORIES_PER_DAY) {
+    const category = MERGED_CATEGORIES[rawCategory] || rawCategory;
     if (!TREND_CATEGORY_KEYS.includes(category)) {
       throw new BadRequestException('That trend category does not exist.');
     }
-    const take = Math.min(Math.max(Number(limit) || 5, 1), 20);
+    const take = Math.min(Math.max(Number(limit) || STORIES_PER_DAY, 1), 20);
     const rows = await this.prisma.trend.findMany({
       where: { category, status: 'published' },
       orderBy: [{ isFeatured: 'desc' }, { publishedAt: 'desc' }],
@@ -159,6 +184,55 @@ export class TrendsService implements OnModuleInit {
     });
     if (!trend) throw new NotFoundException('That trend is not available.');
     return this.formatTrend(trend);
+  }
+
+  /**
+   * Trend conversations for the home feed: the trends members commented on most
+   * recently, each with its latest comment, so the feed leads people to Explore.
+   */
+  async getActivity(viewerId?: string, limit = 6) {
+    if (!viewerId) return [];
+    const hidden = await this.safety.hiddenUserIds(viewerId);
+    const recent = await this.prisma.trendComment.findMany({
+      where: {
+        status: 'visible',
+        createdAt: { gte: new Date(Date.now() - 3 * DAY) },
+        trend: { status: 'published' },
+        ...(hidden.length ? { authorId: { notIn: hidden } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 80,
+      include: {
+        author: { select: { id: true, profile: true } },
+        trend: { include: { _count: { select: { comments: { where: { status: 'visible' } } } } } },
+      },
+    });
+
+    const byTrend = new Map<string, any>();
+    for (const c of recent) {
+      const entry = byTrend.get(c.trendId);
+      if (!entry) {
+        byTrend.set(c.trendId, { trend: c.trend, latest: c, people: new Set([c.authorId]) });
+      } else {
+        entry.people.add(c.authorId);
+      }
+    }
+    return [...byTrend.values()].slice(0, Math.min(Math.max(Number(limit) || 6, 1), 12)).map((e) => ({
+      trend: this.formatTrend(e.trend),
+      latestComment: {
+        id: e.latest.id,
+        content: e.latest.content,
+        hasPhoto: Boolean(e.latest.mediaUrl),
+        createdAt: e.latest.createdAt,
+        author: {
+          id: e.latest.author?.id,
+          displayName: e.latest.author?.profile?.displayName || 'A member',
+          username: e.latest.author?.profile?.username || 'member',
+          avatarUrl: e.latest.author?.profile?.avatarUrl || null,
+        },
+      },
+      othersTalking: Math.max(0, e.people.size - 1),
+    }));
   }
 
   async getComments(trendId: string, viewerId?: string) {
@@ -329,80 +403,107 @@ export class TrendsService implements OnModuleInit {
     return { hidden: true };
   }
 
-  /** Fill any category that has fewer than five stories from the last day. */
+  /**
+   * Write today's stories for every category that doesn't have them yet.
+   * `force` writes a fresh set even if today's are already there.
+   */
   async refreshFromFeeds(force = false) {
     if (this.refreshing) return { skipped: true, created: 0 };
+    if (!this.writer.enabled) return { skipped: true, created: 0, reason: 'ANTHROPIC_API_KEY is not set' };
     this.refreshing = true;
     let created = 0;
+    const today = lagosDay();
     try {
-      // Keep the table tidy: auto-ingested stories fade out after 10 days.
-      // Editorial pieces (no sourceUrl) are never pruned.
+      // Written stories fade out after 10 days. Team-written pieces are never pruned.
       await this.prisma.trend
-        .deleteMany({
-          where: {
-            sourceUrl: { not: null },
-            publishedAt: { lt: new Date(Date.now() - 10 * DAY) },
-          },
-        })
-        .catch((err: any) =>
-          this.logger.warn(`Trend cleanup skipped: ${err?.message || err}`),
-        );
+        .deleteMany({ where: { aiWritten: true, publishedAt: { lt: new Date(Date.now() - 10 * DAY) } } })
+        .catch((err: any) => this.logger.warn(`Trend cleanup skipped: ${err?.message || err}`));
 
       for (const meta of TREND_CATEGORIES) {
         try {
-          const fresh = await this.prisma.trend.count({
-            where: {
-              category: meta.key,
-              status: 'published',
-              publishedAt: { gte: new Date(Date.now() - DAY) },
-            },
+          const todays = await this.prisma.trend.count({
+            where: { category: meta.key, storyDate: today, aiWritten: true, status: 'published' },
           });
-          if (!force && fresh >= 5) continue;
+          if (!force && todays >= STORIES_PER_DAY - 1) continue;
+          const wanted = force ? STORIES_PER_DAY : STORIES_PER_DAY - todays;
 
-          const items = await this.fetchGoogleNews(meta.feedQuery);
-          let imageIndex = 0;
-          for (const item of items.slice(0, 8)) {
-            const exists = await this.prisma.trend.findUnique({
-              where: { sourceUrl: item.link },
-              select: { id: true },
-            });
-            if (exists) continue;
+          // Some sources feed more than one tab, so links and photos are checked across every tab
+          const recent = await this.prisma.trend.findMany({
+            where: { aiWritten: true, publishedAt: { gte: new Date(Date.now() - 4 * DAY) } },
+            select: { title: true, category: true, sourceUrl: true, imageUrl: true },
+          });
+          const usedLinks = new Set(recent.map((r) => r.sourceUrl).filter(Boolean) as string[]);
+          const usedImages = new Set(recent.map((r) => r.imageUrl).filter(Boolean) as string[]);
+          const recentTitles = recent.filter((r) => r.category === meta.key).map((r) => r.title);
 
-            const excerpt = await this.articleDescription(item.link);
-            const title = item.title || 'What everyone is talking about today';
-            const summary = this.writeSummary(title, excerpt, item.sourceName);
-            const fallbackImage =
-              meta.fallbackImages[imageIndex % meta.fallbackImages.length] ||
-              meta.fallbackImages[0];
-            imageIndex += 1;
+          const candidates = await this.writer.gather(meta, usedLinks);
+          const stories = await this.writer.write(meta, candidates, recentTitles, wanted);
+
+          for (const story of stories) {
+            if (usedLinks.has(story.firstLink)) continue;
+            const taken = await this.prisma.trend.findUnique({ where: { sourceUrl: story.firstLink }, select: { id: true } });
+            if (taken) continue;
+            const image =
+              (await this.writer.findImage(story.imageQuery || meta.fallbackImageQuery, usedImages)) ||
+              (await this.writer.findImage(meta.fallbackImageQuery, usedImages));
+            if (image) usedImages.add(image.url);
+            usedLinks.add(story.firstLink);
             await this.prisma.trend.create({
               data: {
-                slug: await this.uniqueSlug(this.slugify(title)),
+                slug: await this.uniqueSlug(this.slugify(story.title)),
                 category: meta.key,
-                title: title.slice(0, 180),
-                summary,
-                // Never hotlink a publisher's photo (copyright). Use the
-                // category's licensed Unsplash images, credited in the app.
-                imageUrl: fallbackImage,
-                imageCredit: 'Unsplash',
-                imageCreditUrl: 'https://unsplash.com',
-                sourceName: item.sourceName || null,
-                sourceUrl: item.link,
-                sourcePublishedAt: item.publishedAt,
+                title: story.title,
+                summary: story.summary,
+                imageUrl: image?.url || null,
+                imageCredit: image?.credit || null,
+                imageCreditUrl: image?.landingUrl || null,
+                imageLicense: image?.license || null,
+                sourceName: story.sourceNames[0] || null,
+                sourceNames: story.sourceNames,
+                // Kept privately so the same news isn't written twice; never sent to the app
+                sourceUrl: story.firstLink,
+                isNigerian: story.isNigerian,
+                storyDate: today,
+                aiWritten: true,
                 publishedAt: new Date(),
                 status: 'published',
               },
             });
             created += 1;
           }
+          this.logger.log(`Wrote ${stories.length} ${meta.label} stories for ${today}.`);
         } catch (err: any) {
-          this.logger.warn(`Trend refresh skipped ${meta.key}: ${err?.message || err}`);
+          this.logger.warn(`Trend writing skipped ${meta.key}: ${String(err?.message || err).trim().split('\n').pop()}`);
         }
       }
+      await this.addMissingPhotos(today);
     } finally {
       this.refreshing = false;
     }
     return { skipped: false, created };
+  }
+
+  /** Photo sites are sometimes slow; try again for today's stories that came out without a photo. */
+  private async addMissingPhotos(today: string) {
+    const missing = await this.prisma.trend.findMany({
+      where: { aiWritten: true, storyDate: today, imageUrl: null, status: 'published' },
+      take: 20,
+    });
+    if (missing.length === 0) return;
+    const used = new Set(
+      (await this.prisma.trend.findMany({ where: { aiWritten: true, imageUrl: { not: null } }, select: { imageUrl: true } }))
+        .map((r) => r.imageUrl as string),
+    );
+    for (const t of missing) {
+      const meta = trendCategory(t.category);
+      const image = await this.writer.findImage(meta.fallbackImageQuery, used);
+      if (!image) continue;
+      used.add(image.url);
+      await this.prisma.trend.update({
+        where: { id: t.id },
+        data: { imageUrl: image.url, imageCredit: image.credit, imageCreditUrl: image.landingUrl || null, imageLicense: image.license },
+      });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -420,9 +521,10 @@ export class TrendsService implements OnModuleInit {
       summary: trend.summary,
       imageUrl: trend.imageUrl,
       imageCredit: trend.imageCredit,
-      imageCreditUrl: trend.imageCreditUrl,
-      sourceName: trend.sourceName,
-      sourceUrl: trend.sourceUrl,
+      imageLicense: trend.imageLicense ?? null,
+      // Outlets are credited by name only; members are never sent off the app
+      sourceNames: trend.sourceNames?.length ? trend.sourceNames : trend.sourceName ? [trend.sourceName] : [],
+      isNigerian: Boolean(trend.isNigerian),
       sourcePublishedAt: trend.sourcePublishedAt,
       publishedAt: trend.publishedAt,
       isFeatured: trend.isFeatured,
@@ -470,103 +572,5 @@ export class TrendsService implements OnModuleInit {
     return slug;
   }
 
-  private writeSummary(title: string, excerpt: string, sourceName: string) {
-    const source = sourceName || 'the original source';
-    const clean = excerpt.replace(/\s+/g, ' ').trim();
-    if (clean && clean.length > 60) {
-      const short = clean.length > 300 ? `${clean.slice(0, 297)}…` : clean;
-      return `${short}\n\nRead the full story at ${source}, then tell us what you think, Bloomer — we always love hearing your take.`;
-    }
-    return `${title}. This is the story catching our eye today, and ${source} has the full picture. Take a look, then tell us what you think, Bloomer — we always love hearing your take.`;
-  }
 
-  private async fetchGoogleNews(query: string): Promise<FeedItem[]> {
-    if (!query) return [];
-    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(
-      query,
-    )}&hl=en-NG&gl=NG&ceid=NG:en`;
-    const xml = await this.fetchText(url, 8000);
-    const blocks = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]);
-    const items: FeedItem[] = [];
-    for (const block of blocks) {
-      const rawTitle = this.tag(block, 'title');
-      const link = this.tag(block, 'link');
-      if (!rawTitle || !link) continue;
-      const sourceBlock = block.match(/<source[^>]*url=["']([^"']+)["'][^>]*>([\s\S]*?)<\/source>/i);
-      const sourceName = sourceBlock ? this.decode(sourceBlock[2]) : '';
-      const sourceUrl = sourceBlock ? sourceBlock[1] : '';
-      const title = sourceName && rawTitle.endsWith(` - ${sourceName}`)
-        ? rawTitle.slice(0, -(sourceName.length + 3))
-        : rawTitle;
-      const description = this.decode(this.tag(block, 'description'));
-      const dateText = this.tag(block, 'pubDate');
-      const publishedAt = dateText ? new Date(dateText) : new Date();
-      items.push({
-        title: title.trim(),
-        link: link.trim(),
-        description,
-        sourceName: sourceName.trim(),
-        sourceUrl: sourceUrl.trim(),
-        publishedAt: Number.isNaN(publishedAt.getTime()) ? new Date() : publishedAt,
-      });
-    }
-    return items;
-  }
-
-  /** A short, attributed excerpt from the article itself (best effort). */
-  private async articleDescription(url: string): Promise<string> {
-    try {
-      const html = await this.fetchText(url, 5000);
-      const patterns = [
-        /<meta[^>]+(?:property|name)=["'](?:og:description|twitter:description|description)["'][^>]*content=["']([^"']+)["']/i,
-        /<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:description|twitter:description|description)["']/i,
-      ];
-      for (const pattern of patterns) {
-        const match = html.match(pattern);
-        if (match?.[1]) return this.decode(match[1]).slice(0, 300);
-      }
-    } catch {
-      // Publishers block bots all the time; the headline still works as a trend.
-    }
-    return '';
-  }
-
-  private async fetchText(url: string, timeoutMs: number): Promise<string> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await (globalThis as any).fetch(url, {
-        signal: controller.signal,
-        redirect: 'follow',
-        headers: {
-          'User-Agent': 'EaseAndBloom/1.0 (+https://easeandbloom.org)',
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.text();
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  private tag(block: string, name: string): string {
-    const match = block.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)<\\/${name}>`, 'i'));
-    return match ? this.decode(match[1]) : '';
-  }
-
-  private decode(value: string): string {
-    return value
-      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"')
-      .replace(/&#39;|&apos;/gi, "'")
-      .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
 }
