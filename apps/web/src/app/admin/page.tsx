@@ -253,11 +253,11 @@ export default function AdminDashboardPage() {
       });
 
       const tierLabels: Record<number, string> = {
-        0: 'Tier 0 — Clean',
-        1: 'Tier 1 — Auto-hide & review',
-        2: 'Tier 2 — Flag for review',
-        3: 'Tier 3 — Crisis escalation',
-        4: 'Tier 4 — Redirect',
+        0: 'Tier 0: Clean',
+        1: 'Tier 1: Auto-hide & review',
+        2: 'Tier 2: Flag for review',
+        3: 'Tier 3: Crisis escalation',
+        4: 'Tier 4: Redirect',
       };
 
       setSimResult({
@@ -490,7 +490,7 @@ export default function AdminDashboardPage() {
                 <div key={card.label} className="p-5 rounded-2xl bg-white border border-[#EBE5DF] shadow-sm">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#78716C]">{card.label}</p>
                   <p className="mt-2 font-serif text-3xl font-bold text-[#292524]">
-                    {card.value === undefined ? (overviewLoading ? '…' : '—') : card.value.toLocaleString()}
+                    {card.value === undefined ? (overviewLoading ? '…' : '-') : card.value.toLocaleString()}
                   </p>
                 </div>
               ))}
@@ -504,7 +504,7 @@ export default function AdminDashboardPage() {
                   <p className="text-[11px] text-[#78716C]">Each bar is one day. Weekend dips are normal.</p>
                 </div>
                 <span className="text-xs font-semibold text-[#C86D51]">
-                  {overview ? `${overview.signups.last30Days} total` : '—'}
+                  {overview ? `${overview.signups.last30Days} total` : '-'}
                 </span>
               </div>
               {overview ? (
@@ -612,7 +612,7 @@ export default function AdminDashboardPage() {
                       <div key={row.label} className="flex items-center justify-between text-xs">
                         <span className="text-[#78716C]">{row.label}</span>
                         <span className="font-bold text-[#292524]">
-                          {row.value === undefined ? '—' : row.value.toLocaleString()}
+                          {row.value === undefined ? '-' : row.value.toLocaleString()}
                         </span>
                       </div>
                     ))}
@@ -630,7 +630,7 @@ export default function AdminDashboardPage() {
                   <p className="text-[11px] text-[#78716C] mt-1 leading-relaxed">
                     {overview?.mailConfigured
                       ? 'Email delivery is connected. “Forgot password” links will reach members.'
-                      : 'Email is not connected yet. Add RESEND_API_KEY (and a verified MAIL_FROM) to the server, then redeploy — reset emails will start working.'}
+                      : 'Email is not connected yet. Add RESEND_API_KEY (and a verified MAIL_FROM) to the server, then redeploy. Reset emails will start working.'}
                   </p>
                   <button
                     type="button"
@@ -660,7 +660,7 @@ export default function AdminDashboardPage() {
                   Tier 3 Protocol: Compassionate Support SLA
                 </h2>
                 <p className="text-xs text-[#78716C] mt-1 leading-relaxed">
-                  Ease & Bloom never auto-deletes public crisis disclosures—doing so isolates members in distress. 
+                  Ease & Bloom never auto-deletes public crisis disclosures, because doing so isolates members in distress. 
                   When a post or reply shows signs of distress, the founder and crisis leads get an email (with no
                   private details) and a warm check-in message is ready here, with a 45-minute target to reach out.
                 </p>

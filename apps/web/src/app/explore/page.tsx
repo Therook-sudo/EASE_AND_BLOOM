@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Compass, Search, Sparkles, Hash } from 'lucide-react';
+import { ArrowLeft, Compass, Search, Hash } from 'lucide-react';
 import { Post, Trend, TrendingHashtag } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import PostCard from '../../components/feed/PostCard';
@@ -25,9 +25,8 @@ const TABS = [
 /**
  * Explore — two layers of discovery.
  *
- * "Trends for you" is the editorial side: one warm, short read from every
- * corner (skincare, beauty, hair, nails, fashion, bags, celebrity, music,
- * food) plus five fresh stories per tab, refreshed daily.
+ * "Trends for you" is the editorial side: the top story from every tab, and
+ * six new stories per tab each day, written in the Ease & Bloom voice.
  *
  * Below it, "Happening in the community" keeps the real, chronological pulse:
  * the posts sisters are loving this week, filtered by a community hashtag.
@@ -70,7 +69,7 @@ export default function ExplorePage() {
           setTrends(Array.isArray(res) ? res : []);
         } else {
           const res = await apiRequest<{ items: Trend[] }>(
-            `/trends?category=${encodeURIComponent(activeTab)}&limit=5`,
+            `/trends?category=${encodeURIComponent(activeTab)}&limit=6`,
           );
           setTrends(res?.items || []);
         }
@@ -147,10 +146,7 @@ export default function ExplorePage() {
               Explore
             </span>
           </div>
-          <span className="flex items-center space-x-1 text-[10px] text-stone-400">
-            <Sparkles className="w-3.5 h-3.5 text-[#FE6CC5]" />
-            Fresh stories, every day
-          </span>
+          <span className="text-[10px] text-stone-400">New stories every day</span>
         </header>
 
         {/* Find sisters — the visible username search entry */}
@@ -194,14 +190,13 @@ export default function ExplorePage() {
         {/* Trends for you */}
         <section className="bg-[#FFFBFE] border-b border-[#F0ECE7] px-4 py-4">
           <div className="pb-3">
-            <h2 className="flex items-center space-x-1.5 font-sans text-base font-bold tracking-tight text-[#1A1A1A]">
-              <Sparkles className="w-4 h-4 text-[#FE6CC5]" />
-              <span>Trends for you</span>
+            <h2 className="font-sans text-base font-bold tracking-tight text-[#1A1A1A]">
+              {activeTab === FOR_YOU_KEY ? 'Trends for you' : `Today in ${activeMeta.label}`}
             </h2>
             <p className="pt-0.5 text-[11px] text-stone-400">
               {activeTab === FOR_YOU_KEY
-                ? 'One story from every corner of the world, chosen for today'
-                : `The ${activeMeta.label.toLowerCase()} stories everyone is talking about today`}
+                ? 'The top story from every tab today'
+                : `What everyone is talking about in ${activeMeta.label.toLowerCase()} today`}
             </p>
           </div>
 
@@ -214,7 +209,7 @@ export default function ExplorePage() {
               </p>
               <p className="mx-auto max-w-xs pt-1 text-xs leading-relaxed text-stone-500">
                 Bunny is reading the news and warming up the next batch. Check back in a little
-                while — there is always something new here.
+                while. There is always something new here.
               </p>
             </div>
           ) : (

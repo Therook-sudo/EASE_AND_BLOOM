@@ -332,7 +332,7 @@ model Trend {
   id                String          @id @default(uuid())
   // Stable key for the seed and for the team's editorial pieces
   slug              String          @unique
-  // SKINCARE | BEAUTY | HAIR_WIGS | NAILS | FASHION | BAGS | CELEBRITY | MUSIC | FOOD
+  // NEWS | ENTERTAINMENT | SKINCARE | BEAUTY | HAIR_WIGS | FASHION | FOOD | HEALTH | MONEY
   category          String
   title             String
   summary           String
@@ -344,6 +344,16 @@ model Trend {
   sourceName        String?
   sourceUrl         String?         @unique
   sourcePublishedAt DateTime?
+  // Every outlet the story was written from (names only: members are never sent off the app)
+  sourceNames       String[]        @default([])
+  // A Nigerian story (at least one a day per category when there is Nigerian news)
+  isNigerian        Boolean         @default(false)
+  // The Lagos day this story belongs to, e.g. "2026-11-25"
+  storyDate         String?
+  // Licence of the photo, e.g. "CC BY 2.0"
+  imageLicense      String?
+  // Written by the daily story writer (not by the team)
+  aiWritten         Boolean         @default(false)
   publishedAt       DateTime        @default(now())
   status            String          @default("published") // published | hidden
   isFeatured        Boolean         @default(false)
@@ -353,6 +363,7 @@ model Trend {
   comments          TrendComment[]
 
   @@index([category, status, publishedAt])
+  @@index([category, storyDate])
 }
 
 model TrendComment {

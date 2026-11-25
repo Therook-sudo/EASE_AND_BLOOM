@@ -110,10 +110,13 @@ export interface Trend {
   title: string;
   summary: string;
   imageUrl?: string | null;
+  /** "Photographer / Flickr" */
   imageCredit?: string | null;
-  imageCreditUrl?: string | null;
-  sourceName?: string | null;
-  sourceUrl?: string | null;
+  /** "CC BY 2.0" */
+  imageLicense?: string | null;
+  /** Outlets the story was written from (names only, never links) */
+  sourceNames?: string[];
+  isNigerian?: boolean;
   sourcePublishedAt?: string | null;
   publishedAt: string;
   isFeatured: boolean;

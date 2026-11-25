@@ -21,49 +21,18 @@ function CategoryPill({ trend, onImage = false }: { trend: Trend; onImage?: bool
   );
 }
 
+/** Photo credit as plain text (creator, site and licence). Never a link: members stay in the app. */
 function ImageCredit({ trend, overlay = false }: { trend: Trend; overlay?: boolean }) {
   if (!trend.imageCredit) return null;
-  const label = `Photo: ${trend.imageCredit}`;
+  const label = `Photo: ${trend.imageCredit}${trend.imageLicense ? ` · ${trend.imageLicense}` : ''}`;
   if (overlay) {
     return (
-      <span className="absolute bottom-2 right-2 rounded-full bg-black/35 px-2 py-0.5 text-[9px] font-medium text-white/90 backdrop-blur-sm">
-        {trend.imageCreditUrl ? (
-          <a href={trend.imageCreditUrl} target="_blank" rel="noopener noreferrer">
-            {label}
-          </a>
-        ) : (
-          label
-        )}
+      <span className="absolute bottom-2 right-2 max-w-[85%] truncate rounded-full bg-black/45 px-2 py-0.5 text-[9px] font-medium text-white/90 backdrop-blur-sm">
+        {label}
       </span>
     );
   }
-  return (
-    <span className="text-[10px] text-stone-400">
-      {trend.imageCreditUrl ? (
-        <a
-          href={trend.imageCreditUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-stone-600"
-        >
-          {label}
-        </a>
-      ) : (
-        label
-      )}
-    </span>
-  );
-}
-
-function placeholder(title: string) {
-  return (
-    <div className="flex h-full min-h-[180px] w-full items-center justify-center bg-gradient-to-br from-[#FFF0F7] to-[#FAF7F5]">
-      <span className="text-3xl" aria-hidden="true">
-        🌸
-      </span>
-      <span className="sr-only">{title}</span>
-    </div>
-  );
+  return <span className="text-[10px] text-stone-400">{label}</span>;
 }
 
 /**
@@ -76,35 +45,32 @@ export function TrendHero({ trend }: { trend: Trend }) {
       href={`/trends/${trend.id}`}
       className="group block overflow-hidden rounded-3xl border border-[#EBE5DF] bg-white shadow-sm transition-shadow hover:shadow-md"
     >
-      <div className="relative w-full overflow-hidden bg-[#FAF5F0]">
-        {trend.imageUrl ? (
+      {/* Only a photo of exactly what the story is about; otherwise the story stands on its words */}
+      {trend.imageUrl && (
+        <div className="relative w-full overflow-hidden bg-[#FAF5F0]">
           <img
             src={trend.imageUrl}
             alt={trend.title}
             className="block h-auto max-h-[420px] w-full object-contain transition-transform duration-500 group-hover:scale-[1.01]"
           />
-        ) : (
-          placeholder(trend.title)
-        )}
-        <div className="absolute left-3 top-3">
-          <CategoryPill trend={trend} onImage />
+          <div className="absolute left-3 top-3">
+            <CategoryPill trend={trend} onImage />
+          </div>
+          <ImageCredit trend={trend} overlay />
         </div>
-        <ImageCredit trend={trend} overlay />
-      </div>
-      <div className="space-y-2 p-4">
+      )}
+      <div className={`space-y-2 p-4 ${trend.imageUrl ? '' : 'pt-5'}`}>
+        {!trend.imageUrl && <CategoryPill trend={trend} />}
         <h3 className="font-serif text-lg font-bold leading-snug text-[#2C2623] group-hover:text-[#5B103F]">
           {trend.title}
         </h3>
-        <p className="line-clamp-3 text-xs leading-relaxed text-stone-600">{trend.summary}</p>
+        <p className={`${trend.imageUrl ? 'line-clamp-3' : 'line-clamp-5'} text-xs leading-relaxed text-stone-600`}>{trend.summary}</p>
         <div className="flex items-center space-x-3 pt-1 text-[10px] text-stone-400">
           <span>{timeAgo(trend.publishedAt)}</span>
           <span className="flex items-center space-x-1">
             <MessageCircle className="h-3 w-3" />
             <span>{trend.commentsCount}</span>
           </span>
-          {trend.sourceUrl && trend.sourceName && (
-            <span className="truncate">Source: {trend.sourceName}</span>
-          )}
         </div>
       </div>
     </Link>
@@ -133,18 +99,16 @@ export function TrendRow({ trend }: { trend: Trend }) {
           {trend.imageCredit && <ImageCredit trend={trend} />}
         </div>
       </div>
-      <div className="relative h-[92px] w-[92px] shrink-0 overflow-hidden rounded-xl bg-[#FAF5F0] sm:h-24 sm:w-24">
-        {trend.imageUrl ? (
+      {trend.imageUrl && (
+        <div className="relative h-[92px] w-[92px] shrink-0 overflow-hidden rounded-xl bg-[#FAF5F0] sm:h-24 sm:w-24">
           <img
             src={trend.imageUrl}
             alt={trend.title}
             loading="lazy"
             className="h-full w-full object-contain transition-transform duration-500 group-hover:scale-[1.02]"
           />
-        ) : (
-          placeholder(trend.title)
-        )}
-      </div>
+        </div>
+      )}
     </Link>
   );
 }

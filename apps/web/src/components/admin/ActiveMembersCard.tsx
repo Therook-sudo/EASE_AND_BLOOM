@@ -62,7 +62,7 @@ export function ActiveMembersCard({ activity, loading }: { activity?: ActivitySt
               {card.value === undefined || card.value === null
                 ? loading
                   ? '…'
-                  : '—'
+                  : '-'
                 : `${card.value.toLocaleString()}${card.suffix || ''}`}
             </p>
             <p className="mt-1 text-[10px] text-[#A8A29E]">{card.hint}</p>

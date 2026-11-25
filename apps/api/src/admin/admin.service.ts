@@ -502,7 +502,7 @@ export class AdminService {
       error: sent ? null : this.mail.lastSendError,
       to: user.email,
       message: sent
-        ? 'Test email sent — check the inbox (and spam folder).'
+        ? 'Test email sent, check the inbox (and spam folder).'
         : this.mail.isConfigured
           ? `The email service rejected the message. ${this.mail.lastSendError || 'Check the API logs for details.'}`
           : 'Email is not configured on the server yet. Add RESEND_API_KEY (and MAIL_FROM) to the API environment, then redeploy.',

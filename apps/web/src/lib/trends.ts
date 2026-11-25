@@ -10,15 +10,15 @@ export interface TrendCategoryMeta {
 }
 
 export const TREND_CATEGORIES: TrendCategoryMeta[] = [
+  { key: 'NEWS', label: 'News', emoji: '📰', accent: '#D7DDEA' },
+  { key: 'ENTERTAINMENT', label: 'Entertainment', emoji: '🎬', accent: '#D9D2EA' },
   { key: 'SKINCARE', label: 'Skincare', emoji: '🧴', accent: '#F3B8D4' },
   { key: 'BEAUTY', label: 'Beauty', emoji: '💄', accent: '#F7C6DA' },
   { key: 'HAIR_WIGS', label: 'Hair & Wigs', emoji: '💇🏽‍♀️', accent: '#E8C8B8' },
-  { key: 'NAILS', label: 'Nails', emoji: '💅', accent: '#F4C4D8' },
-  { key: 'FASHION', label: 'Fashion', emoji: '👗', accent: '#E3D3C4' },
-  { key: 'BAGS', label: 'Bags', emoji: '👜', accent: '#DCCBB8' },
-  { key: 'CELEBRITY', label: 'Celebrity', emoji: '✨', accent: '#EAD6E6' },
-  { key: 'MUSIC', label: 'Music', emoji: '🎵', accent: '#D9D2EA' },
-  { key: 'FOOD', label: 'Food', emoji: '🍲', accent: '#F1D9B8' },
+  { key: 'FASHION', label: 'Fashion & Bags', emoji: '👗', accent: '#E3D3C4' },
+  { key: 'FOOD', label: 'Food & Recipes', emoji: '🍲', accent: '#F1D9B8' },
+  { key: 'HEALTH', label: 'Health & Wellness', emoji: '🩺', accent: '#CFE3D8' },
+  { key: 'MONEY', label: 'Money & Career', emoji: '💼', accent: '#E6E1C8' },
 ];
 
 export const FOR_YOU_KEY = 'FOR_YOU';
@@ -28,7 +28,7 @@ export function trendCategory(key: string): TrendCategoryMeta {
     TREND_CATEGORIES.find((c) => c.key === key) || {
       key,
       label: 'Trend',
-      emoji: '🌸',
+      emoji: '📰',
       accent: '#F3B8D4',
     }
   );
