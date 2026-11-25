@@ -99,6 +99,46 @@ export interface Post {
   editedAt?: string | null;
 }
 
+/** A short editorial story in Explore — "Trends for you". */
+export interface Trend {
+  id: string;
+  slug: string;
+  category: string;
+  categoryLabel: string;
+  categoryEmoji: string;
+  categoryAccent: string;
+  title: string;
+  summary: string;
+  imageUrl?: string | null;
+  imageCredit?: string | null;
+  imageCreditUrl?: string | null;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  sourcePublishedAt?: string | null;
+  publishedAt: string;
+  isFeatured: boolean;
+  commentsCount: number;
+}
+
+export interface TrendComment {
+  id: string;
+  trendId: string;
+  parentCommentId?: string | null;
+  content: string;
+  mediaUrl?: string | null;
+  isMine?: boolean;
+  editedAt?: string | null;
+  createdAt: string;
+  author: {
+    id?: string;
+    displayName: string;
+    username: string;
+    avatarUrl?: string | null;
+    quizVerified: boolean;
+  };
+  replies?: TrendComment[];
+}
+
 export interface TrendingHashtag {
   name: string;
   slug: string;

@@ -1,0 +1,150 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { MessageCircle } from 'lucide-react';
+import { Trend } from '../../lib/types';
+import { timeAgo } from '../../lib/time';
+
+function CategoryPill({ trend, onImage = false }: { trend: Trend; onImage?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center space-x-1 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide ${
+        onImage
+          ? 'bg-white/90 text-[#5B103F] backdrop-blur-sm shadow-sm'
+          : 'bg-[#FFF0F7] text-[#B5176F]'
+      }`}
+    >
+      <span aria-hidden="true">{trend.categoryEmoji}</span>
+      <span>{trend.categoryLabel}</span>
+    </span>
+  );
+}
+
+function ImageCredit({ trend, overlay = false }: { trend: Trend; overlay?: boolean }) {
+  if (!trend.imageCredit) return null;
+  const label = `Photo: ${trend.imageCredit}`;
+  if (overlay) {
+    return (
+      <span className="absolute bottom-2 right-2 rounded-full bg-black/35 px-2 py-0.5 text-[9px] font-medium text-white/90 backdrop-blur-sm">
+        {trend.imageCreditUrl ? (
+          <a href={trend.imageCreditUrl} target="_blank" rel="noopener noreferrer">
+            {label}
+          </a>
+        ) : (
+          label
+        )}
+      </span>
+    );
+  }
+  return (
+    <span className="text-[10px] text-stone-400">
+      {trend.imageCreditUrl ? (
+        <a
+          href={trend.imageCreditUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-stone-600"
+        >
+          {label}
+        </a>
+      ) : (
+        label
+      )}
+    </span>
+  );
+}
+
+function placeholder(title: string) {
+  return (
+    <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-[#FFF0F7] to-[#FAF7F5]">
+      <span className="text-3xl" aria-hidden="true">
+        🌸
+      </span>
+      <span className="sr-only">{title}</span>
+    </div>
+  );
+}
+
+/**
+ * The big lead story at the top of a tab, laid out like a magazine cover:
+ * photo, category, headline, a taste of the write-up.
+ */
+export function TrendHero({ trend }: { trend: Trend }) {
+  return (
+    <Link
+      href={`/trends/${trend.id}`}
+      className="group block overflow-hidden rounded-3xl border border-[#EBE5DF] bg-white shadow-sm transition-shadow hover:shadow-md"
+    >
+      <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#FAF5F0]">
+        {trend.imageUrl ? (
+          <img
+            src={trend.imageUrl}
+            alt={trend.title}
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+          />
+        ) : (
+          placeholder(trend.title)
+        )}
+        <div className="absolute left-3 top-3">
+          <CategoryPill trend={trend} onImage />
+        </div>
+        <ImageCredit trend={trend} overlay />
+      </div>
+      <div className="space-y-2 p-4">
+        <h3 className="font-serif text-lg font-bold leading-snug text-[#2C2623] group-hover:text-[#5B103F]">
+          {trend.title}
+        </h3>
+        <p className="line-clamp-3 text-xs leading-relaxed text-stone-600">{trend.summary}</p>
+        <div className="flex items-center space-x-3 pt-1 text-[10px] text-stone-400">
+          <span>{timeAgo(trend.publishedAt)}</span>
+          <span className="flex items-center space-x-1">
+            <MessageCircle className="h-3 w-3" />
+            <span>{trend.commentsCount}</span>
+          </span>
+          {trend.sourceUrl && trend.sourceName && (
+            <span className="truncate">Source: {trend.sourceName}</span>
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+/** Compact row used for the rest of a tab and for the For You mix. */
+export function TrendRow({ trend }: { trend: Trend }) {
+  return (
+    <Link
+      href={`/trends/${trend.id}`}
+      className="group flex items-start space-x-3 rounded-2xl border border-[#EBE5DF] bg-white p-3 shadow-sm transition-colors hover:border-[#F3B8D4] hover:bg-[#FFFBFE]"
+    >
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <CategoryPill trend={trend} />
+        <h4 className="line-clamp-2 font-sans text-sm font-bold leading-snug text-[#2C2623] group-hover:text-[#5B103F]">
+          {trend.title}
+        </h4>
+        <p className="line-clamp-2 text-[11px] leading-relaxed text-stone-500">{trend.summary}</p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-[10px] text-stone-400">
+          <span>{timeAgo(trend.publishedAt)}</span>
+          <span className="flex items-center space-x-1">
+            <MessageCircle className="h-3 w-3" />
+            <span>{trend.commentsCount}</span>
+          </span>
+          {trend.imageCredit && <ImageCredit trend={trend} />}
+        </div>
+      </div>
+      <div className="relative h-[92px] w-[92px] shrink-0 overflow-hidden rounded-xl bg-[#FAF5F0] sm:h-24 sm:w-24">
+        {trend.imageUrl ? (
+          <img
+            src={trend.imageUrl}
+            alt={trend.title}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          />
+        ) : (
+          placeholder(trend.title)
+        )}
+      </div>
+    </Link>
+  );
+}

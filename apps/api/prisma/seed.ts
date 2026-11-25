@@ -1,5 +1,6 @@
 import { PrismaClient, Role, NoteClassification, NoteStatus, NoteRatingValue } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { TREND_SEEDS } from '../src/trends/trend-seed';
 
 const prisma = new PrismaClient();
 
@@ -204,6 +205,33 @@ async function main() {
       },
     },
   });
+
+  // 9. Explore "Trends for you" — five editorial stories per category.
+  // The API also creates these on boot, so production starts with the curated
+  // voice even when this script is not run there.
+  let trendOrder = 0;
+  for (const group of TREND_SEEDS) {
+    let itemIndex = 0;
+    for (const item of group.items) {
+      await prisma.trend.upsert({
+        where: { slug: item.slug },
+        update: {},
+        create: {
+          slug: item.slug,
+          category: group.category,
+          title: item.title,
+          summary: item.summary,
+          imageUrl: group.images?.[itemIndex] || group.image,
+          imageCredit: 'Unsplash',
+          imageCreditUrl: 'https://unsplash.com',
+          publishedAt: new Date(Date.now() - trendOrder * 60 * 60 * 1000),
+          status: 'published',
+        },
+      });
+      trendOrder += 1;
+      itemIndex += 1;
+    }
+  }
 
   console.log('✅ [Ease & Bloom] Seed completed successfully with founder, sisters, and Community Notes!');
 }

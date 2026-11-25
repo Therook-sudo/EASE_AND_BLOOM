@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Compass, TrendingUp, Search, Flame } from 'lucide-react';
-import { Post, TrendingHashtag } from '../../lib/types';
+import { ArrowLeft, Compass, Search, Sparkles, Hash } from 'lucide-react';
+import { Post, Trend, TrendingHashtag } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
 import PostCard from '../../components/feed/PostCard';
 import { GuestGate } from '../../components/auth/GuestGate';
@@ -13,28 +13,41 @@ import { ReportContentModal, BlockSisterModal } from '../../components/modals/Sa
 import AuthModal from '../../components/auth/AuthModal';
 import { AppSidebar } from '../../components/layout/AppSidebar';
 import { BunnyLoader } from '../../components/ui/BunnyLoader';
+import { TrendHero, TrendRow } from '../../components/trends/TrendCard';
+import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
+import { FOR_YOU_KEY, TREND_CATEGORIES, trendCategory } from '../../lib/trends';
+
+const TABS = [
+  { key: FOR_YOU_KEY, label: 'For you', emoji: '💖', accent: '#FE6CC5' },
+  ...TREND_CATEGORIES,
+];
 
 /**
- * Explore — X-style discovery surface.
- * Home = chronological conversations. Explore = what the community is loving
- * right now (trending sort, 7-day window, engagement-scored on the API).
+ * Explore — two layers of discovery.
+ *
+ * "Trends for you" is the editorial side: one warm, short read from every
+ * corner (skincare, beauty, hair, nails, fashion, bags, celebrity, music,
+ * food) plus five fresh stories per tab, refreshed daily.
+ *
+ * Below it, "Happening in the community" keeps the real, chronological pulse:
+ * the posts sisters are loving this week, filtered by a community hashtag.
  */
 export default function ExplorePage() {
+  const [activeTab, setActiveTab] = useState(FOR_YOU_KEY);
+  const [trends, setTrends] = useState<Trend[]>([]);
+  const [loadingTrends, setLoadingTrends] = useState(true);
+
   const [activeTag, setActiveTag] = useState('all');
   const [trendingTags, setTrendingTags] = useState<TrendingHashtag[]>([]);
   const [loadingTags, setLoadingTags] = useState(true);
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [activeThreadPost, setActiveThreadPost] = useState<Post | null>(null);
   const [reportPost, setReportPost] = useState<Post | null>(null);
   const [blockSister, setBlockSister] = useState<{ id: string; name: string } | null>(null);
 
-  useEffect(() => {
-    loadTrending();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTag]);
-
-  // The hashtag trends engine — real usage only, nothing hardcoded.
+  // Hashtags are created by the community itself, so this panel can be empty.
   useEffect(() => {
     (async () => {
       try {
@@ -48,7 +61,36 @@ export default function ExplorePage() {
     })();
   }, []);
 
-  const loadTrending = async () => {
+  const loadTrends = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoadingTrends(true);
+      try {
+        if (activeTab === FOR_YOU_KEY) {
+          const res = await apiRequest<Trend[]>('/trends/for-you');
+          setTrends(Array.isArray(res) ? res : []);
+        } else {
+          const res = await apiRequest<{ items: Trend[] }>(
+            `/trends?category=${encodeURIComponent(activeTab)}&limit=5`,
+          );
+          setTrends(res?.items || []);
+        }
+      } catch {
+        if (!silent) setTrends([]);
+      } finally {
+        if (!silent) setLoadingTrends(false);
+      }
+    },
+    [activeTab],
+  );
+
+  useEffect(() => {
+    void loadTrends();
+  }, [loadTrends]);
+
+  // iPhone resumes the app from memory, so today's stories could be stale.
+  useRefreshOnReturn(() => loadTrends(true));
+
+  const loadTrendingPosts = useCallback(async () => {
     setLoading(true);
     try {
       const query = new URLSearchParams({ sort: 'trending', limit: '25' });
@@ -60,7 +102,24 @@ export default function ExplorePage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeTag]);
+
+  useEffect(() => {
+    void loadTrendingPosts();
+  }, [loadTrendingPosts]);
+
+  const activeMeta =
+    activeTab === FOR_YOU_KEY
+      ? { label: 'For you', emoji: '💖' }
+      : trendCategory(activeTab);
+  // Lead with the freshest story in the mix, then keep the rest in tab order.
+  const orderedTrends =
+    activeTab === FOR_YOU_KEY
+      ? [...trends].sort(
+          (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+        )
+      : trends;
+  const [hero, ...rest] = orderedTrends;
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex justify-center">
@@ -89,8 +148,8 @@ export default function ExplorePage() {
             </span>
           </div>
           <span className="flex items-center space-x-1 text-[10px] text-stone-400">
-            <TrendingUp className="w-3.5 h-3.5 text-[#FE6CC5]" />
-            Most-loved this week
+            <Sparkles className="w-3.5 h-3.5 text-[#FE6CC5]" />
+            Fresh stories, every day
           </span>
         </header>
 
@@ -105,69 +164,107 @@ export default function ExplorePage() {
           </Link>
         </div>
 
-        {/* Trends for you — user-created hashtags ranked by the trending engine */}
-        <div className="border-b border-[#F0ECE7] bg-[#FAF7F5]/60">
-          <div className="px-4 pt-3 pb-2">
-            <h2 className="font-sans font-bold text-base text-[#1A1A1A] tracking-tight flex items-center space-x-1.5">
-              <Flame className="w-4 h-4 text-[#FE6CC5]" />
-              Trends for you
-            </h2>
+        {/* The trend tabs — one per industry, plus the For You mix */}
+        <div className="border-b border-[#F0ECE7] bg-white">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-4 pb-3 pt-1">
+            {TABS.map((tab) => {
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setActiveTab(tab.key)}
+                  aria-pressed={isActive}
+                  className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                    isActive
+                      ? 'border-[#5B103F] bg-[#5B103F] text-white shadow-sm'
+                      : 'border-[#EBE5DF] bg-[#FAF7F5] text-stone-600 hover:border-[#F3B8D4] hover:text-[#5B103F]'
+                  }`}
+                >
+                  <span aria-hidden="true" className="mr-1">
+                    {tab.emoji}
+                  </span>
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-          {loadingTags ? (
-            <BunnyLoader compact label="Bunny is checking what's trending…" />
-          ) : trendingTags.length === 0 ? (
-            <div className="px-4 py-4 text-xs text-stone-500 leading-relaxed">
-              <p className="font-semibold text-[#2C2623] text-xs pb-1">No hashtags trending yet</p>
-              Hashtags are created by the community itself — just add <span className="font-bold">#YourHashtag</span>{' '}
-              inside a post and it can start trending.
+        </div>
+
+        {/* Trends for you */}
+        <section className="bg-[#FFFBFE] border-b border-[#F0ECE7] px-4 py-4">
+          <div className="pb-3">
+            <h2 className="flex items-center space-x-1.5 font-sans text-base font-bold tracking-tight text-[#1A1A1A]">
+              <Sparkles className="w-4 h-4 text-[#FE6CC5]" />
+              <span>Trends for you</span>
+            </h2>
+            <p className="pt-0.5 text-[11px] text-stone-400">
+              {activeTab === FOR_YOU_KEY
+                ? 'One story from every corner of the world, chosen for today'
+                : `The ${activeMeta.label.toLowerCase()} stories everyone is talking about today`}
+            </p>
+          </div>
+
+          {loadingTrends ? (
+            <BunnyLoader compact label="Bunny is gathering today's stories…" />
+          ) : trends.length === 0 ? (
+            <div className="rounded-3xl border border-[#EBE5DF] bg-white px-5 py-8 text-center">
+              <p className="font-serif text-sm font-bold text-[#2C2623]">
+                Today's stories are still being written
+              </p>
+              <p className="mx-auto max-w-xs pt-1 text-xs leading-relaxed text-stone-500">
+                Bunny is reading the news and warming up the next batch. Check back in a little
+                while — there is always something new here.
+              </p>
             </div>
           ) : (
-            <ul className="divide-y divide-[#F0ECE7] pb-1">
-              {trendingTags.map((t, i) => (
-                <li key={t.slug}>
-                  <button
-                    onClick={() => setActiveTag(t.slug)}
-                    className={`w-full px-4 py-2.5 flex items-center justify-between text-left transition-colors ${
-                      activeTag === t.slug ? 'bg-[#FFF0F7]' : 'hover:bg-white'
-                    }`}
-                  >
-                    <div className="flex items-start space-x-3 min-w-0">
-                      <span className="text-xs font-bold text-stone-300 w-4 pt-0.5">{i + 1}</span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#2C2623] truncate">#{t.name}</p>
-                        <p className="text-[10px] text-stone-400">
-                          {t.postsCount} {t.postsCount === 1 ? 'post' : 'posts'} ·{' '}
-                          {t.likesCount} likes this week
-                        </p>
-                      </div>
-                    </div>
-                    <span
-                      className={`text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full shrink-0 ${
-                        t.trend === 'hot'
-                          ? 'bg-rose-100 text-rose-700'
-                          : t.trend === 'rising'
-                          ? 'bg-amber-100 text-amber-700'
-                          : 'bg-stone-100 text-stone-500'
-                      }`}
-                    >
-                      {t.trend}
-                    </span>
-                  </button>
-                </li>
+            <div className="space-y-3">
+              {hero && <TrendHero trend={hero} />}
+              {rest.map((trend) => (
+                <TrendRow key={trend.id} trend={trend} />
               ))}
-            </ul>
-          )}
-          {activeTag !== 'all' && (
-            <div className="px-4 pb-3">
-              <button
-                onClick={() => setActiveTag('all')}
-                className="text-[11px] font-semibold text-[#FE6CC5] hover:text-[#e855b0]"
-              >
-                Clear filter — show everything
-              </button>
             </div>
           )}
-        </div>
+        </section>
+
+        {/* Community hashtag chips — real usage, as a light secondary filter */}
+        {!loadingTags && trendingTags.length > 0 && (
+          <div className="border-b border-[#F0ECE7] px-4 py-3">
+            <div className="flex items-center space-x-1.5 pb-2">
+              <Hash className="w-3.5 h-3.5 text-[#FE6CC5]" />
+              <h3 className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
+                Community buzz
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setActiveTag('all')}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  activeTag === 'all'
+                    ? 'border-[#FE6CC5] bg-[#FFF0F7] text-[#B5176F]'
+                    : 'border-[#EBE5DF] bg-white text-stone-500 hover:border-[#F3B8D4]'
+                }`}
+              >
+                All
+              </button>
+              {trendingTags.slice(0, 8).map((t) => (
+                <button
+                  key={t.slug}
+                  type="button"
+                  onClick={() => setActiveTag(t.slug)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    activeTag === t.slug
+                      ? 'border-[#FE6CC5] bg-[#FFF0F7] text-[#B5176F]'
+                      : 'border-[#EBE5DF] bg-white text-stone-500 hover:border-[#F3B8D4]'
+                  }`}
+                >
+                  #{t.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Trending posts */}
         <div className="px-4 py-3 space-y-4">

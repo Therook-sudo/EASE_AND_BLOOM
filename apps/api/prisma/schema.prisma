@@ -81,6 +81,7 @@ model User {
   posts             Post[]
   comments          Comment[]
   commentLikes      CommentLike[]
+  trendComments     TrendComment[]
   reactions         Reaction[]
   notesSubmitted    CommunityNote[]
   noteRatings       CommunityNoteRating[]
@@ -321,6 +322,54 @@ model CommunityNoteRating {
   createdAt         DateTime        @default(now())
 
   @@unique([noteId, raterId])
+}
+
+///
+/// A short, editorially written story in Explore — "Trends for you".
+/// Categories keep the big industries (skincare, beauty) separate, while
+/// lifestyle stories (celebrity, music, food) sit on their own tabs.
+model Trend {
+  id                String          @id @default(uuid())
+  // Stable key for the seed and for the team's editorial pieces
+  slug              String          @unique
+  // SKINCARE | BEAUTY | HAIR_WIGS | NAILS | FASHION | BAGS | CELEBRITY | MUSIC | FOOD
+  category          String
+  title             String
+  summary           String
+  // A licensed / owned image. Credit is shown under the picture.
+  imageUrl          String?
+  imageCredit       String?
+  imageCreditUrl    String?
+  // Where the story came from, so the original is always one tap away
+  sourceName        String?
+  sourceUrl         String?         @unique
+  sourcePublishedAt DateTime?
+  publishedAt       DateTime        @default(now())
+  status            String          @default("published") // published | hidden
+  isFeatured        Boolean         @default(false)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  comments          TrendComment[]
+
+  @@index([category, status, publishedAt])
+}
+
+model TrendComment {
+  id                String      @id @default(uuid())
+  trendId           String
+  authorId          String
+  parentCommentId   String?
+  trend             Trend       @relation(fields: [trendId], references: [id], onDelete: Cascade)
+  author            User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  content           String
+  mediaUrl          String?
+  status            String      @default("visible") // visible | under_review | deleted
+  createdAt         DateTime    @default(now())
+  editedAt          DateTime?
+
+  @@index([trendId, createdAt])
 }
 
 model Conversation {

@@ -21,6 +21,15 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Hide the scrollbar on the horizontal Explore trend tabs while keeping swipe */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* The loading bunny: a soft hop with a shadow that shrinks as she jumps */
 @keyframes bunny-hop {
   0%, 100% { transform: translateY(0) scale(1, 1); }
