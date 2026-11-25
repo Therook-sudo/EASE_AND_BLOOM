@@ -23,6 +23,7 @@ import { AppSidebar } from '../../../components/layout/AppSidebar';
 import AuthModal from '../../../components/auth/AuthModal';
 import { BunnyLoader } from '../../../components/ui/BunnyLoader';
 import { toast } from '../../../components/ui/Toast';
+import { ModBadge } from '../../../components/ui/ModBadge';
 
 /** Walk the one-level reply tree and update a single comment. */
 function updateCommentInTree(
@@ -226,6 +227,7 @@ export default function TrendDetailPage() {
             <p className={`${isReply ? 'text-[11px]' : 'text-xs'} font-bold text-[#2C2623]`}>
               {c.author.displayName}
             </p>
+            <ModBadge role={c.author.role} />
             <p className="truncate text-[10px] text-stone-400">@{c.author.username}</p>
           </div>
           <p className="text-[10px] text-stone-400">
@@ -298,7 +300,7 @@ export default function TrendDetailPage() {
           <button
             type="button"
             onClick={() => startEditing(c)}
-            className="flex items-center space-x-1 font-medium hover:text-[#5B103F]"
+            className="flex items-center space-x-1 font-medium hover:text-[#B5176F]"
           >
             <Pencil className="h-3 w-3" />
             <span>Edit</span>
@@ -323,7 +325,7 @@ export default function TrendDetailPage() {
         <header className="sticky top-0 z-30 bg-white border-b border-[#EBE5DF] px-4 py-3 flex items-center space-x-3">
           <Link
             href="/explore"
-            className="rounded-full p-1.5 text-stone-600 transition-colors hover:bg-stone-100 hover:text-[#5B103F]"
+            className="rounded-full p-1.5 text-stone-600 transition-colors hover:bg-stone-100 hover:text-[#B5176F]"
             aria-label="Back to Explore"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -370,7 +372,6 @@ export default function TrendDetailPage() {
                   href="/explore"
                   className="inline-flex items-center space-x-1 rounded-full bg-[#FFF0F7] px-2.5 py-1 text-[10px] font-bold tracking-wide text-[#B5176F]"
                 >
-                  <span aria-hidden="true">{trend.categoryEmoji}</span>
                   <span>{trend.categoryLabel}</span>
                 </Link>
                 <span className="text-[10px] text-stone-400">{timeAgo(trend.publishedAt)}</span>
@@ -396,7 +397,7 @@ export default function TrendDetailPage() {
                     return isQuestion ? (
                       <p
                         key={index}
-                        className="rounded-2xl border border-[#FCE7F3] bg-[#FFF0F7] px-4 py-3 text-sm font-semibold leading-relaxed text-[#5B103F]"
+                        className="rounded-2xl border border-[#FCE7F3] bg-[#FFF0F7] px-4 py-3 text-sm font-semibold leading-relaxed text-[#B5176F]"
                       >
                         {paragraph}
                       </p>
@@ -461,7 +462,7 @@ export default function TrendDetailPage() {
                       <button
                         type="button"
                         onClick={() => setReplyingTo(null)}
-                        className="font-bold hover:text-[#5B103F]"
+                        className="font-bold hover:text-[#B5176F]"
                         aria-label="Cancel reply"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -479,7 +480,7 @@ export default function TrendDetailPage() {
                       <button
                         type="button"
                         onClick={clearReplyPhoto}
-                        className="absolute -right-1.5 -top-1.5 rounded-full bg-[#5B103F] p-1 text-white shadow-sm"
+                        className="absolute -right-1.5 -top-1.5 rounded-full bg-[#B5176F] p-1 text-white shadow-sm"
                         aria-label="Remove photo"
                       >
                         <X className="h-3 w-3" />
@@ -511,7 +512,7 @@ export default function TrendDetailPage() {
                       <button
                         type="button"
                         onClick={() => photoInputRef.current?.click()}
-                        className="flex items-center space-x-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-stone-500 transition-colors hover:bg-[#FAF5F0] hover:text-[#5B103F]"
+                        className="flex items-center space-x-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-stone-500 transition-colors hover:bg-[#FAF5F0] hover:text-[#B5176F]"
                       >
                         <ImageIcon className="h-4 w-4" />
                         <span>Photo</span>

@@ -22,7 +22,7 @@ export class ModerationController {
   @Post('test-scan')
   @ApiOperation({ summary: 'Test the 2-Stage Contextual Classifier on sample text' })
   testScan(@Body() dto: TestScanDto) {
-    return this.moderationService.evaluateContent(dto.text, dto.isAnonymous);
+    return this.moderationService.assess(dto.text, dto.isAnonymous);
   }
 
   @Get('queue')

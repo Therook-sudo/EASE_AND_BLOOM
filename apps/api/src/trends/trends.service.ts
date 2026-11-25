@@ -266,7 +266,7 @@ export class TrendsService implements OnModuleInit {
       orderBy: { createdAt: 'desc' },
       take: 80,
       include: {
-        author: { select: { id: true, profile: true } },
+        author: { select: { id: true, role: true, profile: true } },
         trend: { include: { _count: { select: { comments: { where: { status: 'visible' } } } } } },
       },
     });
@@ -309,7 +309,7 @@ export class TrendsService implements OnModuleInit {
       where: { trendId, status: 'visible' },
       orderBy: { createdAt: 'asc' },
       include: {
-        author: { select: { id: true, quizVerified: true, profile: true } },
+        author: { select: { id: true, role: true, quizVerified: true, profile: true } },
       },
     });
 
@@ -352,7 +352,7 @@ export class TrendsService implements OnModuleInit {
 
     // The same safety classifier as community replies. Tier 1 stays hidden
     // until a moderator looks; gentle flags stay visible.
-    const moderation = content ? this.moderation.evaluateContent(content) : null;
+    const moderation = content ? await this.moderation.assess(content) : null;
     const hidden = moderation?.tier === ModerationTier.TIER_1_AUTO_HIDE;
 
     const comment = await this.prisma.trendComment.create({
@@ -365,7 +365,7 @@ export class TrendsService implements OnModuleInit {
         status: hidden ? 'under_review' : 'visible',
       },
       include: {
-        author: { select: { id: true, quizVerified: true, profile: true } },
+        author: { select: { id: true, role: true, quizVerified: true, profile: true } },
       },
     });
 
@@ -387,7 +387,7 @@ export class TrendsService implements OnModuleInit {
     }
 
     await this.links.assertSafe(dto.content, userId, 'comment');
-    const moderation = this.moderation.evaluateContent(dto.content);
+    const moderation = await this.moderation.assess(dto.content);
     const hidden = moderation.tier === ModerationTier.TIER_1_AUTO_HIDE;
 
     const updated = await this.prisma.trendComment.update({
@@ -398,7 +398,7 @@ export class TrendsService implements OnModuleInit {
         ...(hidden ? { status: 'under_review' } : {}),
       },
       include: {
-        author: { select: { id: true, quizVerified: true, profile: true } },
+        author: { select: { id: true, role: true, quizVerified: true, profile: true } },
       },
     });
 
@@ -586,6 +586,7 @@ export class TrendsService implements OnModuleInit {
         username: comment.author?.profile?.username || 'sister',
         avatarUrl: comment.author?.profile?.avatarUrl,
         quizVerified: comment.author?.quizVerified ?? false,
+        role: comment.author?.role,
       },
     };
   }

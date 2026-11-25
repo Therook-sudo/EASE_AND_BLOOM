@@ -10,44 +10,40 @@ import { toast } from '../ui/Toast';
 
 const KEY = 'eb_notification_nudge';
 const DAY = 24 * 60 * 60 * 1000;
-/** Never in her first couple of days */
-const WAIT_AFTER_FIRST_VISIT = 2 * DAY;
-/** At most once a fortnight */
-const MIN_GAP = 14 * DAY;
-/** And never more than this many times in total */
-const MAX_TIMES = 4;
-/** Only on some eligible visits, so it feels occasional rather than scheduled */
-const CHANCE = 0.35;
-const DELAY_MS = 20_000;
+/** If she only closes it (X), ask again the next day, not every time she opens the app */
+const AFTER_CLOSE = DAY;
+/** Give her a moment to land before asking */
+const DELAY_MS = 6_000;
 
 interface NudgeState {
-  firstSeenAt: number;
   lastShownAt: number;
-  timesShown: number;
+  /** She tapped "Don't allow": never ask again on this device */
   stopped?: boolean;
 }
 
 function readState(): NudgeState {
   try {
     const raw = window.localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return { lastShownAt: 0, ...JSON.parse(raw) };
   } catch {
     // fall through to a fresh state
   }
-  const fresh = { firstSeenAt: Date.now(), lastShownAt: 0, timesShown: 0 };
-  window.localStorage.setItem(KEY, JSON.stringify(fresh));
-  return fresh;
+  return { lastShownAt: 0 };
 }
 
 function writeState(s: NudgeState) {
-  window.localStorage.setItem(KEY, JSON.stringify(s));
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // private mode: nothing to remember
+  }
 }
 
 /**
- * A gentle, rare reminder (like Snapchat's) to turn on notifications, or on
- * iPhone to add the app to the Home Screen first. It never shows in the first
- * two days, at most once every two weeks, at most four times, and can be
- * switched off for good.
+ * Asks members who haven't turned on notifications whether they'd like to
+ * (on iPhone, to add the app to the Home Screen first, since that's the only
+ * way alerts work there). "Allow" turns them on; "Don't allow" means we never
+ * ask again. Closing it with the X asks again the next day.
  */
 export function NotificationNudge() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -60,11 +56,8 @@ export function NotificationNudge() {
     let cancelled = false;
     const timer = setTimeout(async () => {
       const s = readState();
-      const now = Date.now();
-      if (s.stopped || s.timesShown >= MAX_TIMES) return;
-      if (now - s.firstSeenAt < WAIT_AFTER_FIRST_VISIT) return;
-      if (now - s.lastShownAt < MIN_GAP) return;
-      if (Math.random() > CHANCE) return;
+      if (s.stopped) return;
+      if (Date.now() - s.lastShownAt < AFTER_CLOSE) return;
 
       let state: PushState;
       try {
@@ -74,7 +67,6 @@ export function NotificationNudge() {
       }
       const next = state === 'off' ? 'notifications' : state === 'needs-install' ? 'install' : null;
       if (!next || cancelled) return;
-      writeState({ ...s, lastShownAt: now, timesShown: s.timesShown + 1 });
       setMode(next);
     }, DELAY_MS);
     return () => {
@@ -87,7 +79,10 @@ export function NotificationNudge() {
 
   if (!mode) return null;
 
-  const close = () => setMode(null);
+  const close = () => {
+    writeState({ ...readState(), lastShownAt: Date.now() });
+    setMode(null);
+  };
   const stopForGood = () => {
     writeState({ ...readState(), stopped: true });
     close();
@@ -102,6 +97,8 @@ export function NotificationNudge() {
     setBusy(true);
     try {
       const result = await enablePush();
+      // Said no in the phone's own prompt: the phone won't ask again, so neither do we
+      if (result === 'blocked') writeState({ ...readState(), stopped: true });
       if (result === 'on') toast('Notifications are on. We’ll only nudge you for things that matter.', 'success');
       close();
     } catch {
@@ -130,21 +127,21 @@ export function NotificationNudge() {
           <Bell className="w-5 h-5" />
         </div>
         <div>
-          <p className="text-sm font-bold text-[#2C2623]">Don’t miss your sisters 🌸</p>
+          <p className="text-sm font-bold text-[#2C2623]">Turn on notifications? 🌸</p>
           <p className="text-[12px] text-stone-600 mt-0.5 leading-relaxed">
             {mode === 'install'
               ? 'Add Ease & Bloom to your Home Screen to get a gentle alert when someone messages or replies to you.'
-              : 'Get a gentle alert and a pink dot on the app when someone messages or replies to you. No spam, and never during your quiet hours.'}
+              : 'Get an alert on your screen when someone messages you or replies to your post. No spam, and never during your quiet hours.'}
           </p>
         </div>
       </div>
       <div className="flex gap-2 mt-3">
         <button
           type="button"
-          onClick={close}
+          onClick={stopForGood}
           className="flex-1 py-2.5 rounded-full border border-[#EBE5DF] text-xs font-bold text-[#2C2623] hover:bg-[#FAF7F5]"
         >
-          Not now
+          Don’t allow
         </button>
         <button
           type="button"
@@ -152,16 +149,9 @@ export function NotificationNudge() {
           disabled={busy}
           className="flex-1 py-2.5 rounded-full bg-[#FE6CC5] hover:bg-[#e855b0] text-white text-xs font-bold disabled:opacity-60"
         >
-          {mode === 'install' ? 'Show me how' : busy ? 'Turning on…' : 'Turn on'}
+          {mode === 'install' ? 'Show me how' : busy ? 'Turning on…' : 'Allow'}
         </button>
       </div>
-      <button
-        type="button"
-        onClick={stopForGood}
-        className="block mx-auto mt-2 text-[11px] text-stone-400 hover:text-stone-600 underline"
-      >
-        Don’t ask again
-      </button>
     </div>
   );
 }

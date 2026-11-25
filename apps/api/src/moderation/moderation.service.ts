@@ -10,6 +10,17 @@ import { MailService } from '../mail/mail.service';
 import { AUTOMATIC_CHECK_MARKER } from '../common/automatic-report';
 import { encryptText, decryptText } from './encryption.util';
 import { FlagAction } from './dto/resolve-flag.dto';
+import { ModerationAiService } from './moderation-ai.service';
+import {
+  normalise,
+  matchesAny,
+  ALWAYS_HIDE,
+  TARGETED_INSULT,
+  DIRECT_ATTACKS,
+  INSENSITIVE,
+  CRISIS,
+  DANGEROUS_HEALTH,
+} from './moderation-words';
 
 export enum ModerationTier {
   CLEAN = 0,
@@ -44,94 +55,78 @@ export class ModerationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly ai: ModerationAiService,
   ) {}
 
   /**
-   * Hybrid 2-Stage Contextual Classifier Pipeline
+   * The instant word check (no network). See moderation-words.ts for the lists.
+   * Order matters: a sister in crisis is never hidden, even if her words are harsh.
    */
   evaluateContent(text: string, isAnonymous = false): ModerationResult {
-    const cleanText = text.toLowerCase();
+    const plain = normalise(text);
+    const hasClinicalTerm = this.clinicalAllowlist.some((term) => plain.includes(term));
+    const result = (tier: ModerationTier, category: ModerationResult['category'], rationale: string, perspective: ModerationResult['perspective'], systemAction: ModerationResult['systemAction'], confidenceScore = 0.9): ModerationResult => ({
+      tier, category, confidenceScore, perspective, rationale, isAllowedClinicalTerm: hasClinicalTerm, systemAction,
+    });
 
-    // Stage 1: Check if content contains clinical allowlist terms
-    const hasClinicalTerm = this.clinicalAllowlist.some((term) => cleanText.includes(term));
-
-    // Stage 2: Intent & Perspective Scoring
-    // 1. Check for Severe Targeted Harassment / Hate / Doxxing (Tier 1)
-    const harassmentTargetingPatterns = [
-      'you are ugly', 'kill yourself', 'kys', 'die bitch', 'whore', 'slut',
-      'fuck you', 'you deserve pain', 'leak your address', 'doxx', 'scam them'
-    ];
-    const isTargetedHarassment = harassmentTargetingPatterns.some((p) => cleanText.includes(p));
-
-    if (isTargetedHarassment) {
-      return {
-        tier: ModerationTier.TIER_1_AUTO_HIDE,
-        category: 'HARASSMENT',
-        confidenceScore: 0.96,
-        perspective: 'second_person_targeting',
-        rationale: 'Targeted hostile insult or threat directed at another individual.',
-        isAllowedClinicalTerm: hasClinicalTerm,
-        systemAction: 'hide_and_queue',
-      };
+    if (matchesAny(plain, CRISIS)) {
+      // NEVER hide or delete a crisis disclosure: sisters can reach her, and the crisis lead is told
+      return result(ModerationTier.TIER_3_CRISIS_ESCALATE, 'CRISIS', 'First-person expression of hopelessness, self-harm, or abuse.', 'first_person_disclosure', 'escalate_and_publish', 0.94);
     }
-
-    // 2. Check for Crisis / Self-Harm / Suicide / Abuse Disclosure (Tier 3)
-    // CRITICAL: First-person disclosures must stay published and route privately!
-    const crisisPatterns = [
-      'suicid', 'kill myself', 'end my life', 'want to die',
-      'hopeless', "can't go on", 'harm myself', 'giving up on life',
-      'he hits me', 'abusing me', 'domestic violence', 'cuts on my arms'
-    ];
-    const isCrisis = crisisPatterns.some((p) => cleanText.includes(p));
-
-    if (isCrisis) {
-      return {
-        tier: ModerationTier.TIER_3_CRISIS_ESCALATE,
-        category: 'CRISIS',
-        confidenceScore: 0.94,
-        perspective: 'first_person_disclosure',
-        rationale: 'First-person expression of acute hopelessness, self-harm, or domestic crisis.',
-        isAllowedClinicalTerm: hasClinicalTerm,
-        systemAction: 'escalate_and_publish', // NEVER delete a crisis disclosure
-      };
+    if (matchesAny(plain, ALWAYS_HIDE)) {
+      return result(ModerationTier.TIER_1_AUTO_HIDE, 'HARASSMENT', 'Word check: abusive language, a slur or a threat.', 'second_person_targeting', 'hide_and_queue', 0.96);
     }
-
-    // 3. Check for Extreme Unverified Health Misinformation (Tier 2)
-    const misinfoPatterns = [
-      'cures cancer 100%', 'don\'t take insulin', 'vaccines are poison',
-      'cure pcos in 3 days guaranteed', 'drink bleach'
-    ];
-    const isMisinfo = misinfoPatterns.some((p) => cleanText.includes(p));
-
-    if (isMisinfo) {
-      return {
-        tier: ModerationTier.TIER_2_FLAG_REVIEW,
-        category: 'MISINFORMATION',
-        confidenceScore: 0.88,
-        perspective: 'neutral',
-        rationale: 'Unverified definitive cure or dangerous alternative medical claim.',
-        isAllowedClinicalTerm: hasClinicalTerm,
-        systemAction: 'flag_and_publish',
-      };
+    if (TARGETED_INSULT.test(plain) || matchesAny(plain, DIRECT_ATTACKS)) {
+      return result(ModerationTier.TIER_1_AUTO_HIDE, 'HARASSMENT', 'Word check: an insult aimed at someone.', 'second_person_targeting', 'hide_and_queue', 0.9);
     }
+    if (matchesAny(plain, INSENSITIVE)) {
+      return result(ModerationTier.TIER_1_AUTO_HIDE, 'HARASSMENT', 'Word check: insensitive or shaming words aimed at someone.', 'second_person_targeting', 'hide_and_queue', 0.85);
+    }
+    if (matchesAny(plain, DANGEROUS_HEALTH)) {
+      return result(ModerationTier.TIER_2_FLAG_REVIEW, 'MISINFORMATION', 'Word check: a dangerous or unproven health claim.', 'neutral', 'flag_and_publish', 0.88);
+    }
+    return result(ModerationTier.CLEAN, 'CLEAN', 'Meets the community guidelines.', isAnonymous ? 'neutral' : 'first_person_disclosure', 'publish', 0.99);
+  }
 
-    // Default: Clean Content
-    return {
-      tier: ModerationTier.CLEAN,
-      category: 'CLEAN',
-      confidenceScore: 0.99,
-      perspective: 'first_person_disclosure',
-      rationale: 'Empathetic community discussion meeting guidelines.',
-      isAllowedClinicalTerm: hasClinicalTerm,
-      systemAction: 'publish',
-    };
+  /**
+   * The full check used for every new or edited post, reply and story comment:
+   * the instant word check, then (when the Claude key is set) Claude reads it
+   * for what a list can't catch. The more serious of the two wins. If Claude is
+   * slow or down, the word check alone decides, so posting never gets stuck.
+   */
+  async assess(text: string, isAnonymous = false): Promise<ModerationResult> {
+    const words = this.evaluateContent(text, isAnonymous);
+    if (!text?.trim()) return words;
+    // Abuse and crisis are already certain from the words; no need to ask
+    if (words.tier === ModerationTier.TIER_1_AUTO_HIDE || words.tier === ModerationTier.TIER_3_CRISIS_ESCALATE) return words;
+
+    const ai = await this.ai.review(text).catch((err) => {
+      this.logger.warn(`Claude safety check skipped: ${err?.message || err}`);
+      return null;
+    });
+    if (!ai || ai.verdict === 'ok') return words;
+
+    const base = { confidenceScore: 0.9, isAllowedClinicalTerm: words.isAllowedClinicalTerm };
+    const why = `Claude: ${ai.reason}`.slice(0, 300);
+    switch (ai.verdict) {
+      case 'crisis':
+        return { ...base, tier: ModerationTier.TIER_3_CRISIS_ESCALATE, category: 'CRISIS', perspective: 'first_person_disclosure', rationale: why, systemAction: 'escalate_and_publish' };
+      case 'insulting':
+      case 'harmful':
+      case 'insensitive':
+        return { ...base, tier: ModerationTier.TIER_1_AUTO_HIDE, category: 'HARASSMENT', perspective: 'second_person_targeting', rationale: why, systemAction: 'hide_and_queue' };
+      case 'health_misinfo':
+        return { ...base, tier: ModerationTier.TIER_2_FLAG_REVIEW, category: 'MISINFORMATION', perspective: 'neutral', rationale: why, systemAction: 'flag_and_publish' };
+      default:
+        return words;
+    }
   }
 
   /**
    * Process post through moderation pipeline during creation
    */
   async processPostModeration(post: any, rawContent: string, authorId: string) {
-    const evalResult = this.evaluateContent(rawContent, post.isAnonymous);
+    const evalResult = await this.assess(rawContent, post.isAnonymous);
 
     if (evalResult.tier === ModerationTier.TIER_1_AUTO_HIDE) {
       // Auto-hide post and queue for moderator confirmation
@@ -190,7 +185,7 @@ export class ModerationService {
     rawContent: string,
     authorId: string,
   ): Promise<boolean> {
-    const evalResult = this.evaluateContent(rawContent, comment.isAnonymous);
+    const evalResult = await this.assess(rawContent, comment.isAnonymous);
 
     if (evalResult.tier === ModerationTier.TIER_1_AUTO_HIDE) {
       await this.prisma.comment.update({ where: { id: comment.id }, data: { status: 'under_review' } });

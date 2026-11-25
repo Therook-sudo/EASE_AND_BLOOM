@@ -32,24 +32,22 @@ export function TrendActivityCard({ activity }: { activity: TrendActivity }) {
 
   return (
     <div className="rounded-3xl border border-[#EBE5DF] bg-white p-4 shadow-sm space-y-3">
-      <div className="flex items-center gap-2 text-[11px] font-semibold text-[#5B103F]">
+      <div className="flex items-center gap-2 text-[11px] font-semibold text-[#B5176F]">
         <MessageCircle className="h-3.5 w-3.5" />
         <span className="truncate">{who} a trend</span>
       </div>
 
       <Link href={`/trends/${trend.id}`} className="group flex items-start gap-3">
-        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#FAF5F0]">
-          {trend.imageUrl ? (
+        {trend.imageUrl && (
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#FAF5F0]">
             <img src={trend.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-xl">{trend.categoryEmoji}</div>
-          )}
-        </div>
+          </div>
+        )}
         <div className="min-w-0 flex-1">
           <span className="text-[10px] font-bold text-[#B5176F]">
-            {trend.categoryEmoji} {trend.categoryLabel}
+            {trend.categoryLabel}
           </span>
-          <p className="line-clamp-2 text-sm font-bold leading-snug text-[#2C2623] group-hover:text-[#5B103F]">
+          <p className="line-clamp-2 text-sm font-bold leading-snug text-[#2C2623] group-hover:text-[#B5176F]">
             {trend.title}
           </p>
         </div>
@@ -82,7 +80,7 @@ export function TrendActivityCard({ activity }: { activity: TrendActivity }) {
         </Link>
         <Link
           href="/explore"
-          className="flex items-center gap-1 rounded-full border border-[#EBE5DF] px-3.5 py-2 text-xs font-bold text-[#5B103F] transition-colors hover:bg-[#FAF7F5]"
+          className="flex items-center gap-1 rounded-full border border-[#EBE5DF] px-3.5 py-2 text-xs font-bold text-[#B5176F] transition-colors hover:bg-[#FAF7F5]"
         >
           <Compass className="h-3.5 w-3.5" />
           More trends

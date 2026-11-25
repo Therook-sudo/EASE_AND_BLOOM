@@ -27,6 +27,7 @@ import { timeAgo } from '../../lib/time';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 import { BunnyLoader } from '../ui/BunnyLoader';
 import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
+import { ModBadge } from '../ui/ModBadge';
 
 interface DiscussionThreadModalProps {
   post: Post | null;
@@ -383,6 +384,7 @@ export function DiscussionThreadModal({
               <p className={`${isReply ? 'text-[11px]' : 'text-xs'} font-bold text-[#2C2623]`}>
                 {c.author.displayName}
               </p>
+              {!c.isAnonymous && <ModBadge role={c.author.role} />}
               {!c.isAnonymous && (
                 <p className="text-[10px] text-stone-400">@{c.author.username}</p>
               )}
@@ -538,8 +540,9 @@ export function DiscussionThreadModal({
                 )}
               </div>
               <div>
-                <p className="text-xs font-bold text-[#2C2623]">
+                <p className="flex items-center gap-1 text-xs font-bold text-[#2C2623]">
                   {post.isAnonymous ? 'Anonymous' : post.author.displayName}
+                  {!post.isAnonymous && <ModBadge role={post.author.role} />}
                 </p>
                 <p className="text-[11px] text-stone-500">
                   {!post.isAnonymous && `@${post.author.username} · `}

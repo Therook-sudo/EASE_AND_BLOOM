@@ -472,7 +472,7 @@ export class PostsService {
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: {
-        author: { select: { id: true, quizVerified: true, profile: true } },
+        author: { select: { id: true, role: true, quizVerified: true, profile: true } },
         post: {
           select: {
             id: true,
@@ -855,6 +855,7 @@ export class PostsService {
         author: {
           select: {
             id: true,
+            role: true,
             quizVerified: true,
             profile: true,
           },
@@ -928,6 +929,7 @@ export class PostsService {
         author: {
           select: {
             id: true,
+            role: true,
             quizVerified: true,
             profile: true,
           },
@@ -994,6 +996,7 @@ export class PostsService {
         author: {
           select: {
             id: true,
+            role: true,
             quizVerified: true,
             profile: true,
           },
@@ -1085,6 +1088,7 @@ export class PostsService {
           avatarUrl: comment.author?.profile?.avatarUrl,
           isAnonymous: false,
           quizVerified: comment.author?.quizVerified ?? false,
+          role: comment.author?.role,
         };
 
     return {

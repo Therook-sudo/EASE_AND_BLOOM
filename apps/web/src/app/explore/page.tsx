@@ -18,7 +18,7 @@ import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
 import { FOR_YOU_KEY, TREND_CATEGORIES, trendCategory } from '../../lib/trends';
 
 const TABS = [
-  { key: FOR_YOU_KEY, label: 'For you', emoji: '💖', accent: '#FE6CC5' },
+  { key: FOR_YOU_KEY, label: 'For you', accent: '#FE6CC5' },
   ...TREND_CATEGORIES,
 ];
 
@@ -109,7 +109,7 @@ export default function ExplorePage() {
 
   const activeMeta =
     activeTab === FOR_YOU_KEY
-      ? { label: 'For you', emoji: '💖' }
+      ? { label: 'For you' }
       : trendCategory(activeTab);
   // Lead with the freshest story in the mix, then keep the rest in tab order.
   const orderedTrends =
@@ -133,7 +133,7 @@ export default function ExplorePage() {
           <div className="flex items-center space-x-3">
             <Link
               href="/"
-              className="p-1.5 text-stone-600 hover:text-[#5B103F] rounded-full hover:bg-stone-100 transition-colors lg:hidden"
+              className="p-1.5 text-stone-600 hover:text-[#B5176F] rounded-full hover:bg-stone-100 transition-colors lg:hidden"
               aria-label="Back to home"
             >
               <ArrowLeft className="w-5 h-5" />
@@ -141,7 +141,7 @@ export default function ExplorePage() {
             <div className="lg:hidden">
               <BrandLogo variant="header" />
             </div>
-            <span className="hidden lg:flex items-center space-x-1.5 text-[#5B103F] font-serif text-sm font-bold">
+            <span className="hidden lg:flex items-center space-x-1.5 text-[#B5176F] font-serif text-sm font-bold">
               <Compass className="w-4 h-4" />
               Explore
             </span>
@@ -173,13 +173,10 @@ export default function ExplorePage() {
                   aria-pressed={isActive}
                   className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${
                     isActive
-                      ? 'border-[#5B103F] bg-[#5B103F] text-white shadow-sm'
-                      : 'border-[#EBE5DF] bg-[#FAF7F5] text-stone-600 hover:border-[#F3B8D4] hover:text-[#5B103F]'
+                      ? 'border-[#FE6CC5] bg-[#FE6CC5] text-white shadow-sm'
+                      : 'border-[#EBE5DF] bg-[#FAF7F5] text-stone-600 hover:border-[#F3B8D4] hover:text-[#B5176F]'
                   }`}
                 >
-                  <span aria-hidden="true" className="mr-1">
-                    {tab.emoji}
-                  </span>
                   {tab.label}
                 </button>
               );

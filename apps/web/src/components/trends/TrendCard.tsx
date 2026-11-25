@@ -11,11 +11,10 @@ function CategoryPill({ trend, onImage = false }: { trend: Trend; onImage?: bool
     <span
       className={`inline-flex items-center space-x-1 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide ${
         onImage
-          ? 'bg-white/90 text-[#5B103F] backdrop-blur-sm shadow-sm'
+          ? 'bg-white/90 text-[#B5176F] backdrop-blur-sm shadow-sm'
           : 'bg-[#FFF0F7] text-[#B5176F]'
       }`}
     >
-      <span aria-hidden="true">{trend.categoryEmoji}</span>
       <span>{trend.categoryLabel}</span>
     </span>
   );
@@ -61,7 +60,7 @@ export function TrendHero({ trend }: { trend: Trend }) {
       )}
       <div className={`space-y-2 p-4 ${trend.imageUrl ? '' : 'pt-5'}`}>
         {!trend.imageUrl && <CategoryPill trend={trend} />}
-        <h3 className="font-serif text-lg font-bold leading-snug text-[#2C2623] group-hover:text-[#5B103F]">
+        <h3 className="font-serif text-lg font-bold leading-snug text-[#2C2623] group-hover:text-[#B5176F]">
           {trend.title}
         </h3>
         <p className={`${trend.imageUrl ? 'line-clamp-3' : 'line-clamp-5'} text-xs leading-relaxed text-stone-600`}>{trend.summary}</p>
@@ -86,7 +85,7 @@ export function TrendRow({ trend }: { trend: Trend }) {
     >
       <div className="min-w-0 flex-1 space-y-1.5">
         <CategoryPill trend={trend} />
-        <h4 className="line-clamp-2 font-sans text-sm font-bold leading-snug text-[#2C2623] group-hover:text-[#5B103F]">
+        <h4 className="line-clamp-2 font-sans text-sm font-bold leading-snug text-[#2C2623] group-hover:text-[#B5176F]">
           {trend.title}
         </h4>
         <p className="line-clamp-2 text-[11px] leading-relaxed text-stone-500">{trend.summary}</p>

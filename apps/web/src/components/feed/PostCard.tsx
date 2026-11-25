@@ -38,6 +38,7 @@ import CommunityNoteCard from '../notes/CommunityNoteCard';
 import { RichText } from './RichText';
 import EditPostModal from './EditPostModal';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { ModBadge } from '../ui/ModBadge';
 
 const BOOK_EXTENSIONS = ['pdf', 'epub', 'mobi', 'azw3'];
 
@@ -359,6 +360,7 @@ export default function PostCard({
                     post.author.displayName
                   )}
                 </span>
+                {!post.isAnonymous && !hiddenAuthor && <ModBadge role={post.author.role} />}
                 {!post.isAnonymous && (post.author as any).isVerified && (
                   <span className="text-[#FE6CC5] text-xs" title="Verified Member">
                     ●

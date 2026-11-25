@@ -20,6 +20,7 @@ import {
 import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '@/components/modals/SafetyModals';
 import { useAuthStore } from '@/lib/auth-store';
 import { apiRequest } from '@/lib/api';
+import { ModBadge } from '@/components/ui/ModBadge';
 import { toast } from '@/components/ui/Toast';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { timeAgo } from '@/lib/time';
@@ -36,6 +37,7 @@ interface PublicProfile {
   displayName: string;
   bio?: string | null;
   avatarUrl?: string | null;
+  role?: string;
   joinedAt: string;
 }
 
@@ -308,7 +310,10 @@ export default function PublicProfilePage() {
               </div>
 
               {/* Name, @handle, bio, joined */}
-              <h1 className="font-serif text-xl font-bold text-[#2C2623]">{profile.displayName}</h1>
+              <h1 className="flex items-center gap-1.5 font-serif text-xl font-bold text-[#2C2623]">
+                {profile.displayName}
+                <ModBadge role={profile.role} className="font-sans" />
+              </h1>
               <p className="text-xs text-stone-500 font-medium">@{profile.username}</p>
               {profile.bio && (
                 <p className="text-sm text-stone-700 pt-2 leading-relaxed whitespace-pre-line">

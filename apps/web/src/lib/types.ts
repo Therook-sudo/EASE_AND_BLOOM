@@ -138,6 +138,7 @@ export interface TrendComment {
     username: string;
     avatarUrl?: string | null;
     quizVerified: boolean;
+    role?: string;
   };
   replies?: TrendComment[];
 }
