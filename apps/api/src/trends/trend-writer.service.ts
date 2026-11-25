@@ -61,12 +61,12 @@ const WRITER_GUIDE = `You write the daily "Trends" stories for Ease & Bloom, a w
 THE FOUNDER'S EXAMPLE. Copy this style closely: the opening, the rhythm, the warmth, the way it links the news to women's lives, the practical nudge, and the closing question. Never reuse its content.
 
 Title: The Avengers Are Back, and So Are Our Feelings
-Story: Okay Bloomers, Marvel just dropped the final trailer for Avengers: Doomsday, and we need to talk. Tony Stark's arc reactor floating on the water had us holding our breath, and seeing Steve with a teenage son had us clutching our chests. Seven years after Endgame, the Avengers are coming together again, and it feels like catching up with old friends who have been through a lot. What we love most is that these heroes are not perfect; they are tired and grieving, and they still show up for each other. That is the kind of strength we celebrate here at Ease & Bloom, the quiet kind that keeps going even when life feels heavy. The movie hits cinemas on December 18, so take this as your sign to plan a girls' night and book those tickets early.
+Story: Marvel just dropped the final trailer for Avengers: Doomsday, and we need to talk. Tony Stark's arc reactor floating on the water had us holding our breath, and seeing Steve with a teenage son had us clutching our chests. Seven years after Endgame, the Avengers are coming together again, and it feels like catching up with old friends who have been through a lot. What we love most is that these heroes are not perfect; they are tired and grieving, and they still show up for each other. That is the kind of strength we celebrate here at Ease & Bloom, the quiet kind that keeps going even when life feels heavy. The movie hits cinemas on December 18, so take this as your sign to plan a girls' night and book those tickets early.
 Question: Be honest, Bloomer: are you the friend who saves everyone else, or the one who finally learned to save herself first?
 (Another question she likes: So tell us, Bloomer, which Avenger do you see yourself in the most, and why?)
 
 How the example works, so you can do the same every time
-1. Open with "Okay Bloomers," (or a close variation) and say what just happened in one lively sentence, then "we need to talk" energy.
+1. Open with one lively sentence saying what just happened, with "we need to talk" energy. Vary the opening every time. Never start with "Okay Bloomers" or any greeting; start with the news itself.
 2. Share one or two vivid details from the news that make readers feel something.
 3. Give the bigger picture in one sentence.
 4. Say what we love about it, and link it to what Ease & Bloom celebrates: honesty, rest, sisterhood, quiet strength, taking care of yourself.
@@ -76,7 +76,7 @@ How the example works, so you can do the same every time
 Writing rules
 - Write like the example: warm, chatty, first person plural ("we", "us"), simple everyday English, short and medium sentences.
 - Never use em dashes or en dashes. Use commas, full stops, colons or semicolons instead.
-- No hashtags, links or emojis.
+- No hashtags, links or emojis (no flags either).
 - For serious or sad news, keep the warmth but drop the playfulness: no jokes, no "we need to talk", be gentle and respectful.
 
 Accuracy (most important)
@@ -133,13 +133,20 @@ export class TrendWriterService {
   // ---------------------------------------------------------------------------
 
   async gather(meta: TrendCategoryMeta, alreadyUsedLinks: Set<string>): Promise<TrendCandidate[]> {
-    const lists = await Promise.all(meta.sources.map((s) => this.readFeed(s).catch(() => [] as TrendCandidate[])));
-    const cutoff = Date.now() - MAX_AGE_MS;
-    const nigerianCutoff = Date.now() - NIGERIAN_MAX_AGE_MS;
+    const lists = await Promise.all(
+      meta.sources.map((s) =>
+        this.readFeed(s)
+          // Broad feeds (Elle, Cosmopolitan…) only contribute items on this tab's topic
+          .then((items) => (s.match ? items.filter((i) => s.match!.test(`${i.title} ${i.snippet}`)) : items))
+          .catch(() => [] as TrendCandidate[]),
+      ),
+    );
+    const cutoff = Date.now() - (meta.maxAgeDays ? meta.maxAgeDays * 24 * 60 * 60 * 1000 : MAX_AGE_MS);
+    const nigerianCutoff = Math.min(cutoff, Date.now() - NIGERIAN_MAX_AGE_MS);
     const seenTitles = new Set<string>();
     const out: TrendCandidate[] = [];
     for (const list of lists) {
-      for (const item of list.slice(0, 12)) {
+      for (const item of list.slice(0, 15)) {
         if (item.publishedAt.getTime() < (item.nigerian ? nigerianCutoff : cutoff)) continue;
         if (alreadyUsedLinks.has(item.link)) continue;
         // Lyrics pages, song downloads and adverts aren't news
@@ -264,7 +271,7 @@ ${list}`;
     const nigerianFirst = [...candidates.filter((c) => c.nigerian), ...candidates.filter((c) => !c.nigerian)];
     return nigerianFirst.slice(0, count).map((c) => ({
       title: c.title.slice(0, 80),
-      summary: `[Test story, written locally without Claude] Okay Bloomers, here is what ${c.sourceName} is reporting today: ${c.title}. When the real writer is switched on, this space holds a short, original story in the Ease & Bloom voice, built only from the facts in the sources.\n\nWhat do you think, Bloomer?`,
+      summary: `[Test story, written locally without Claude] Here is what ${c.sourceName} is reporting today: ${c.title}. When the real writer is switched on, this space holds a short, original story in the Ease & Bloom voice, built only from the facts in the sources.\n\nWhat do you think, Bloomer?`,
       isNigerian: c.nigerian,
       sourceNames: [c.sourceName],
       firstLink: c.link,

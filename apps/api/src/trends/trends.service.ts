@@ -21,6 +21,7 @@ import {
   trendCategory,
 } from './trend-categories';
 import { TREND_SEEDS } from './trend-seed';
+import { EDITORIAL_BATCH } from './trend-editorial-batch';
 import { TrendWriterService } from './trend-writer.service';
 import { SafetyService } from '../safety/safety.service';
 
@@ -64,6 +65,7 @@ export class TrendsService implements OnModuleInit {
     // which keeps any edits the team makes in the admin API.
     void this.ensureEditorialSeeds()
       .then(() => this.tidyOldStories())
+      .then(() => this.ensureEditorialBatch())
       .catch((err: any) => this.logger.warn(`Editorial trend seeds skipped: ${err?.message || err}`));
 
     if (process.env.TRENDS_AUTO_REFRESH === 'false') return;
@@ -142,6 +144,63 @@ export class TrendsService implements OnModuleInit {
       data: { status: 'hidden' },
     });
     if (hidden.count) this.logger.log(`Hid ${hidden.count} old filler trend stories.`);
+  }
+
+  /**
+   * Add the team-written stories in trend-editorial-batch.ts that are not in
+   * the database yet, each with a credited, openly licensed photo. They count
+   * as today's stories, so the automatic writer (when switched on) won't
+   * double up, and they fade out after 10 days like written stories.
+   */
+  async ensureEditorialBatch() {
+    const existing = new Set(
+      (
+        await this.prisma.trend.findMany({
+          where: { slug: { in: EDITORIAL_BATCH.map((s) => s.slug) } },
+          select: { slug: true },
+        })
+      ).map((r) => r.slug),
+    );
+    const missing = EDITORIAL_BATCH.filter((s) => !existing.has(s.slug));
+    if (missing.length === 0) return;
+
+    const used = new Set(
+      (await this.prisma.trend.findMany({ where: { imageUrl: { not: null } }, select: { imageUrl: true } })).map(
+        (r) => r.imageUrl as string,
+      ),
+    );
+    const today = lagosDay();
+    const now = Date.now();
+    let created = 0;
+    for (const [index, item] of missing.entries()) {
+      const meta = trendCategory(item.category);
+      const image =
+        (await this.writer.findImage(item.imageQuery, used).catch(() => null)) ||
+        (await this.writer.findImage(meta.fallbackImageQuery, used).catch(() => null));
+      if (image) used.add(image.url);
+      await this.prisma.trend.create({
+        data: {
+          slug: item.slug,
+          category: item.category,
+          title: item.title,
+          summary: `${item.story}\n\n${item.question}`,
+          imageUrl: image?.url || null,
+          imageCredit: image?.credit || null,
+          imageCreditUrl: image?.landingUrl || null,
+          imageLicense: image?.license || null,
+          sourceName: item.sources[0] || null,
+          sourceNames: item.sources,
+          storyDate: today,
+          aiWritten: true,
+          // Keep the order in the file: the first story in each tab leads it
+          publishedAt: new Date(now - index * 60 * 1000),
+          status: 'published',
+        },
+      });
+      created += 1;
+    }
+    this.logger.log(`Added ${created} team-written Explore stories.`);
+    await this.addMissingPhotos(today);
   }
 
   /** One story from every category (today's first), in the order the tabs are shown. */
