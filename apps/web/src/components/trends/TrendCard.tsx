@@ -35,13 +35,6 @@ function ImageCredit({ trend, overlay = false }: { trend: Trend; overlay?: boole
   return <span className="text-[10px] text-stone-400">{label}</span>;
 }
 
-/** "From Punch, BBC News" */
-function Sources({ trend }: { trend: Trend }) {
-  const names = trend.sourceNames || [];
-  if (names.length === 0) return null;
-  return <span className="truncate">From {names.slice(0, 2).join(', ')}{names.length > 2 ? ' and more' : ''}</span>;
-}
-
 /**
  * The big lead story at the top of a tab, laid out like a magazine cover:
  * photo, category, headline, a taste of the write-up.
@@ -78,7 +71,6 @@ export function TrendHero({ trend }: { trend: Trend }) {
             <MessageCircle className="h-3 w-3" />
             <span>{trend.commentsCount}</span>
           </span>
-          <Sources trend={trend} />
         </div>
       </div>
     </Link>
@@ -104,7 +96,6 @@ export function TrendRow({ trend }: { trend: Trend }) {
             <MessageCircle className="h-3 w-3" />
             <span>{trend.commentsCount}</span>
           </span>
-          <Sources trend={trend} />
           {trend.imageCredit && <ImageCredit trend={trend} />}
         </div>
       </div>
