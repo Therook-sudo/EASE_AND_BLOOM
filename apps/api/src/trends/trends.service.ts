@@ -60,13 +60,11 @@ export class TrendsService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    // Production does not run the seed script, so make sure the curated
-    // stories exist before the first refresh. Existing rows are never touched,
-    // which keeps any edits the team makes in the admin API.
-    void this.ensureEditorialSeeds()
-      .then(() => this.tidyOldStories())
+    // Hide old filler, then add any team-written stories that are missing.
+    // The old sample stories (Unsplash stand-in photos) are no longer added; real stories replace them
+    void this.tidyOldStories()
       .then(() => this.ensureEditorialBatch())
-      .catch((err: any) => this.logger.warn(`Editorial trend seeds skipped: ${err?.message || err}`));
+      .catch((err: any) => this.logger.warn(`Team-written Explore stories skipped: ${err?.message || err}`));
 
     if (process.env.TRENDS_AUTO_REFRESH === 'false') return;
     if (!this.writer.enabled) {
@@ -144,6 +142,12 @@ export class TrendsService implements OnModuleInit {
       data: { status: 'hidden' },
     });
     if (hidden.count) this.logger.log(`Hid ${hidden.count} old filler trend stories.`);
+    // The early sample stories used stand-in photos that didn't show what the story was about
+    const samples = await this.prisma.trend.updateMany({
+      where: { slug: { in: TREND_SEEDS.flatMap((g) => g.items.map((i) => i.slug)) }, status: 'published' },
+      data: { status: 'hidden' },
+    });
+    if (samples.count) this.logger.log(`Hid ${samples.count} old sample trend stories.`);
   }
 
   /**
@@ -173,10 +177,8 @@ export class TrendsService implements OnModuleInit {
     const now = Date.now();
     let created = 0;
     for (const [index, item] of missing.entries()) {
-      const meta = trendCategory(item.category);
-      const image =
-        (await this.writer.findImage(item.imageQuery, used).catch(() => null)) ||
-        (await this.writer.findImage(meta.fallbackImageQuery, used).catch(() => null));
+      // Exactly the story's subject, or no photo (never a random stand-in)
+      const image = await this.writer.findImage(item.imageQuery, used).catch(() => null);
       if (image) used.add(image.url);
       await this.prisma.trend.create({
         data: {
@@ -200,7 +202,6 @@ export class TrendsService implements OnModuleInit {
       created += 1;
     }
     this.logger.log(`Added ${created} team-written Explore stories.`);
-    await this.addMissingPhotos(today);
   }
 
   /** One story from every category (today's first), in the order the tabs are shown. */
@@ -502,9 +503,8 @@ export class TrendsService implements OnModuleInit {
             if (usedLinks.has(story.firstLink)) continue;
             const taken = await this.prisma.trend.findUnique({ where: { sourceUrl: story.firstLink }, select: { id: true } });
             if (taken) continue;
-            const image =
-              (await this.writer.findImage(story.imageQuery || meta.fallbackImageQuery, usedImages)) ||
-              (await this.writer.findImage(meta.fallbackImageQuery, usedImages));
+            // Exactly the story's subject, or no photo (never a random stand-in)
+            const image = await this.writer.findImage(story.imageQuery, usedImages);
             if (image) usedImages.add(image.url);
             usedLinks.add(story.firstLink);
             await this.prisma.trend.create({
@@ -535,34 +535,10 @@ export class TrendsService implements OnModuleInit {
           this.logger.warn(`Trend writing skipped ${meta.key}: ${String(err?.message || err).trim().split('\n').pop()}`);
         }
       }
-      await this.addMissingPhotos(today);
     } finally {
       this.refreshing = false;
     }
     return { skipped: false, created };
-  }
-
-  /** Photo sites are sometimes slow; try again for today's stories that came out without a photo. */
-  private async addMissingPhotos(today: string) {
-    const missing = await this.prisma.trend.findMany({
-      where: { aiWritten: true, storyDate: today, imageUrl: null, status: 'published' },
-      take: 20,
-    });
-    if (missing.length === 0) return;
-    const used = new Set(
-      (await this.prisma.trend.findMany({ where: { aiWritten: true, imageUrl: { not: null } }, select: { imageUrl: true } }))
-        .map((r) => r.imageUrl as string),
-    );
-    for (const t of missing) {
-      const meta = trendCategory(t.category);
-      const image = await this.writer.findImage(meta.fallbackImageQuery, used);
-      if (!image) continue;
-      used.add(image.url);
-      await this.prisma.trend.update({
-        where: { id: t.id },
-        data: { imageUrl: image.url, imageCredit: image.credit, imageCreditUrl: image.landingUrl || null, imageLicense: image.license },
-      });
-    }
   }
 
   // ---------------------------------------------------------------------------

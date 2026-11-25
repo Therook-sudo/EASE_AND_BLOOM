@@ -411,14 +411,8 @@ export default function TrendDetailPage() {
                 })()}
               </div>
 
-              {(trend.sourceNames?.length || trend.imageCredit) && (
+              {trend.imageCredit && (
                 <div className="space-y-1 rounded-2xl border border-[#EBE5DF] bg-[#FAF7F5] px-4 py-3 text-[10px] leading-relaxed text-stone-500">
-                  {trend.sourceNames && trend.sourceNames.length > 0 && (
-                    <p>
-                      Written by Ease &amp; Bloom from reporting by{' '}
-                      <span className="font-semibold text-stone-600">{joinNames(trend.sourceNames)}</span>.
-                    </p>
-                  )}
                   {trend.imageCredit && (
                     <p>
                       Photo: <span className="font-semibold text-stone-600">{trend.imageCredit}</span>
@@ -560,8 +554,3 @@ export default function TrendDetailPage() {
   );
 }
 
-/** "A", "A and B", "A, B and C" */
-function joinNames(names: string[]) {
-  if (names.length <= 1) return names[0] || '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}

@@ -91,7 +91,7 @@ Each story you return
 - question: one question in the style of the example's question.
 - sourceIds: the numbers of every source item the story is based on.
 - isNigerian: true if the story is about Nigeria or Nigerians.
-- imageQuery: two to four words describing a generic photo that would suit the story (objects, places, food, activities). Never a specific real person, brand logo, film, artwork or event.`;
+- imageQuery: the exact person, place, dish or object the story is about, written the way it would appear in a photo's title (for example "Sadio Mane", "Sam Mbakwe Airport", "jollof rice", "box braids", "gua sha"). A photo is only used if it shows exactly that, so never describe a mood or a stand-in. Leave it empty when no photo could show exactly what the story is about (for example a private couple's wedding or a product launch).`;
 
 /** Em and en dashes become commas (the founder doesn't want them in the stories) */
 function noDashes(text: string) {
@@ -260,7 +260,8 @@ ${list}`;
         isNigerian: s.isNigerian,
         sourceNames: [...new Set(used.map((u) => u.sourceName))],
         firstLink: used[0].link,
-        imageQuery: s.imageQuery.trim() || meta.fallbackImageQuery,
+        // No generic stand-in photos: a story shows exactly its subject or no photo at all
+        imageQuery: s.imageQuery.trim(),
       });
     }
     return stories;
@@ -283,7 +284,12 @@ ${list}`;
   // 3. Photos (freely licensed, credited)
   // ---------------------------------------------------------------------------
 
-  /** A freely licensed photo: Wikimedia Commons first, then Openverse (Flickr and others). */
+  /**
+   * A freely licensed photo of exactly `query`: Wikimedia Commons first, then
+   * Openverse (Flickr and others). A photo only counts if its own title or
+   * description names every word of the search, so a story about one person
+   * never shows someone else.
+   */
   async findImage(query: string, usedUrls: Set<string>): Promise<LicensedImage | null> {
     if (!query.trim()) return null;
     return (await this.fromWikimediaCommons(query, usedUrls)) || (await this.fromOpenverse(query, usedUrls));
@@ -311,6 +317,8 @@ ${list}`;
         const license: string = (meta.LicenseShortName?.value || '').trim();
         // Only licences that allow reuse with credit (no "non-commercial" or "no derivatives")
         if (!url || usedUrls.has(url) || !/^(CC BY|CC0|Public domain|PD)/i.test(license) || /NC|ND/.test(license)) continue;
+        const about = `${page.title || ''} ${this.decode(meta.ObjectName?.value || '')} ${this.decode(meta.ImageDescription?.value || '')}`;
+        if (!namesEveryWord(about, query)) continue;
         const artist = this.decode(meta.Artist?.value || '').slice(0, 60) || 'Unknown creator';
         return {
           url,
@@ -338,6 +346,7 @@ ${list}`;
         const url: string = r.url;
         if (!url || usedUrls.has(url) || !/^https:\/\//.test(url)) continue;
         if (r.width && r.width < 500) continue;
+        if (!namesEveryWord(`${r.title || ''} ${(r.tags || []).map((t: any) => t.name).join(' ')}`, query)) continue;
         const license = String(r.license || '').toLowerCase();
         const licenseLabel =
           license === 'cc0' ? 'CC0' : license === 'pdm' ? 'Public domain' : `CC ${license.toUpperCase()} ${r.license_version || ''}`.trim();
@@ -399,4 +408,16 @@ ${list}`;
       .replace(/\s+/g, ' ')
       .trim();
   }
+}
+
+/** Lower case, no accents, underscores and punctuation as spaces */
+function plain(text: string) {
+  return ` ${text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+}
+
+/** True when `text` contains every meaningful word of `query` ("Sadio Mane" needs both "sadio" and "mane"). */
+export function namesEveryWord(text: string, query: string) {
+  const haystack = plain(text);
+  const words = plain(query).trim().split(' ').filter((w) => w.length > 2 && !['the', 'and', 'with', 'for'].includes(w));
+  return words.length > 0 && words.every((w) => haystack.includes(` ${w}`));
 }
