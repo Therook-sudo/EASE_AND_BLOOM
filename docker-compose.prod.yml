@@ -28,6 +28,9 @@ services:
       GOOGLE_SAFE_BROWSING_KEY: ${GOOGLE_SAFE_BROWSING_KEY:-}
       # Writes the daily Explore stories (Claude). Without it, no stories are written.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # AI checking of members' posts (Claude). Off unless set to "true", even when the key
+      # above is set. Update the privacy policy (section 5) and tell members before turning it on.
+      MODERATION_AI: ${MODERATION_AI:-false}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}

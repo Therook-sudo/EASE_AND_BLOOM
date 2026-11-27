@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
@@ -27,15 +27,30 @@ When in doubt between "ok" and a problem, choose "ok": a person reviews every fl
 
 /**
  * Asks Claude whether a post or reply is insulting, harmful, insensitive, a
- * crisis or a dangerous health claim. Off (returns null) until
- * ANTHROPIC_API_KEY is set, the same key the Explore story writer uses.
+ * crisis or a dangerous health claim.
+ *
+ * Off unless BOTH are set: MODERATION_AI=true and ANTHROPIC_API_KEY. The key
+ * alone is not enough, because the same key powers the Explore story writer,
+ * and sending members' posts to an outside AI needs its own decision: the
+ * privacy policy (section 5) promises members we don't use AI to check posts
+ * and that we'll update the policy and tell them before we start.
  */
 @Injectable()
-export class ModerationAiService {
+export class ModerationAiService implements OnModuleInit {
   private readonly logger = new Logger(ModerationAiService.name);
   private client: Anthropic | null = null;
 
+  onModuleInit() {
+    const switchedOn = (process.env.MODERATION_AI || '').trim().toLowerCase() === 'true';
+    const hasKey = Boolean((process.env.ANTHROPIC_API_KEY || '').trim());
+    if (switchedOn && hasKey) this.logger.log('AI post checking is ON (MODERATION_AI=true).');
+    else if (switchedOn) this.logger.warn('MODERATION_AI=true but ANTHROPIC_API_KEY is not set, so AI post checking is off.');
+    else this.logger.log('AI post checking is off (set MODERATION_AI=true to turn it on). The word check still runs.');
+  }
+
   get enabled() {
+    // Its own switch, separate from the Explore story writer's key
+    if ((process.env.MODERATION_AI || '').trim().toLowerCase() !== 'true') return false;
     return Boolean((process.env.ANTHROPIC_API_KEY || '').trim());
   }
 
