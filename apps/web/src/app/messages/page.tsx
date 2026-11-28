@@ -31,6 +31,7 @@ import { uploadMediaAsset } from '../../lib/upload';
 import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
 import { BunnyLoader } from '../../components/ui/BunnyLoader';
 import { notifyMessagesRead } from '../../lib/useUnreadMessages';
+import { RichText } from '../../components/feed/RichText';
 
 // Layout effect in the browser (scroll before paint, no flicker), plain effect during SSR
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -860,13 +861,16 @@ function MessagesContent() {
                           />
                         )}
                         {m.content && (
-                          <span
-                            className={`block whitespace-pre-wrap break-words ${
-                              m.mediaUrl ? 'mt-1.5' : ''
-                            }`}
-                          >
-                            {m.content}
-                          </span>
+                          <RichText
+                            as="span"
+                            text={m.content}
+                            className={`block whitespace-pre-wrap ${m.mediaUrl ? 'mt-1.5' : ''}`}
+                            linkClassName={
+                              m.isMine
+                                ? 'text-white underline underline-offset-2'
+                                : 'text-[#C2187A] underline underline-offset-2'
+                            }
+                          />
                         )}
                       </div>
                       <span className="text-[9px] text-stone-400 mt-1 px-1">{m.createdAt}</span>

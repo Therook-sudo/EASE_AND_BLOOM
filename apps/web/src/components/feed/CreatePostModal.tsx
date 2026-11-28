@@ -25,6 +25,9 @@ import { EmojiPicker } from '../ui/EmojiPicker';
 import { pickAudioMimeType, buildRecordingBlob, audioExtension } from '../../lib/audio';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 
+/** Matches the server limit (and the edit form). Ndidi asked for more than 500. */
+const POST_MAX_LENGTH = 2000;
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
@@ -103,7 +106,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
     if (mentionStart === null) return;
     const el = textareaRef.current;
     const caret = el?.selectionStart ?? content.length;
-    const next = `${content.slice(0, mentionStart)}@${sister.username} ${content.slice(caret)}`.slice(0, 500);
+    const next = `${content.slice(0, mentionStart)}@${sister.username} ${content.slice(caret)}`.slice(0, POST_MAX_LENGTH);
     setContent(next);
     setMentionStart(null);
     setMentionQuery(null);
@@ -459,7 +462,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
             ref={textareaRef}
             value={content}
             onChange={(e) => {
-              const value = e.target.value.slice(0, 500);
+              const value = e.target.value.slice(0, POST_MAX_LENGTH);
               setContent(value);
               syncMention(value, e.target.selectionStart);
             }}
@@ -521,7 +524,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
               <AtSign className="w-3 h-3" />
               <span>Type @username to tag a sister</span>
             </span>
-            <span>{content.length} / 500</span>
+            <span>{content.length.toLocaleString()} / {POST_MAX_LENGTH.toLocaleString()}</span>
           </div>
         </div>
 

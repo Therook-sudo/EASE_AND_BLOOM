@@ -46,3 +46,13 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-bunny-hop, .animate-bunny-shadow { animation: none; }
 }
+
+/* Safety net: nothing (a long link, a wide image) can make the page scroll
+   sideways on a phone, which made the feed wobble. "clip" rather than
+   "hidden" so sticky headers keep working. */
+@supports (overflow: clip) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}

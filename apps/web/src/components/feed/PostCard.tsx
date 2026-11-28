@@ -315,7 +315,10 @@ export default function PostCard({
         username={post.author.username}
         onMuted={() => setHiddenByMe(true)}
       />
-      <article className="bg-white rounded-3xl p-5 border border-[#EBE5DF] shadow-sm relative transition-shadow hover:shadow-md">
+      <article
+        className="bg-white rounded-3xl p-5 border border-[#EBE5DF] shadow-sm relative transition-shadow hover:shadow-md min-w-0"
+        style={{ overflowWrap: "anywhere" }}
+      >
         {/* Post Header */}
         <div className="flex items-start justify-between">
           <div className="flex items-center space-x-3">
