@@ -25,6 +25,8 @@ interface Props {
   linkClassName?: string;
   onClick?: () => void;
   as?: 'p' | 'span';
+  /** Extra inline styles, e.g. the line clamp used by "Show more" */
+  style?: React.CSSProperties;
 }
 
 /** Split off trailing punctuation, and a closing bracket that isn't part of the link. */
@@ -71,7 +73,10 @@ function renderMentions(text: string, keyPrefix: string): React.ReactNode[] {
   return nodes;
 }
 
-export function RichText({ text, className = '', linkClassName, onClick, as = 'p' }: Props) {
+export const RichText = React.forwardRef<HTMLElement, Props>(function RichText(
+  { text, className = '', linkClassName, onClick, as = 'p', style },
+  ref,
+) {
   const source = text || '';
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -104,11 +109,16 @@ export function RichText({ text, className = '', linkClassName, onClick, as = 'p
   }
   if (lastIndex < source.length) nodes.push(...renderMentions(source.slice(lastIndex), `t${key++}`));
 
-  const Tag = as;
+  const Tag = as as any;
   return (
     // min-w-0 + overflow-wrap:anywhere keep any long word or link inside the card
-    <Tag className={`min-w-0 break-words ${className}`} style={{ overflowWrap: 'anywhere' }} onClick={onClick}>
+    <Tag
+      ref={ref}
+      className={`min-w-0 break-words ${className}`}
+      style={{ overflowWrap: 'anywhere', ...style }}
+      onClick={onClick}
+    >
       {nodes.length > 0 ? nodes : source}
     </Tag>
   );
-}
+});

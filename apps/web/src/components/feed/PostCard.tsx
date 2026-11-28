@@ -35,7 +35,7 @@ import { isAudioMediaUrl } from '../../lib/audio';
 import { timeAgo, pollTimeLeft } from '../../lib/time';
 import { ReportContentModal, BlockSisterModal, MuteSisterModal } from '../modals/SafetyModals';
 import CommunityNoteCard from '../notes/CommunityNoteCard';
-import { RichText } from './RichText';
+import { ExpandableText } from './ExpandableText';
 import EditPostModal from './EditPostModal';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 import { ModBadge } from '../ui/ModBadge';
@@ -440,8 +440,8 @@ export default function PostCard({
         ) : (
           /* Normal Post Content */
           <>
-            {/* Post text */}
-            <RichText
+            {/* Post text: long posts show 8 lines with "Show more" */}
+            <ExpandableText
               text={post.content}
               onClick={openThread}
               className="mt-3 text-xs sm:text-sm text-[#2C2623] leading-relaxed whitespace-pre-line cursor-pointer"
