@@ -11,6 +11,7 @@ import { SafetyService } from '../safety/safety.service';
 import { LinkSafetyService } from '../safety/link-safety.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MediaService } from '../media/media.service';
+import { ChallengeService } from '../challenge/challenge.service';
 
 /** How many posts a signed-out visitor can see before being asked to sign up */
 export const GUEST_PREVIEW_LIMIT = 5;
@@ -27,6 +28,7 @@ export class PostsService {
     private readonly links: LinkSafetyService,
     private readonly notifications: NotificationsService,
     private readonly media: MediaService,
+    private readonly challenge: ChallengeService,
   ) {}
 
   async create(userId: string, dto: CreatePostDto) {
@@ -152,6 +154,9 @@ export class PostsService {
     if (moderation.tier !== ModerationTier.TIER_1_AUTO_HIDE) {
       await this.notifyMentions(post, userId, dto.content || '');
     }
+
+    // December Challenge: did this post complete today's task?
+    this.challenge.onActivity(userId);
 
     return this.formatPostForClient(post, userId);
   }
@@ -280,6 +285,10 @@ export class PostsService {
       ];
     }
 
+    // The home feed (first page) starts with pinned posts, e.g. the challenge question
+    const homeFeed = !trending && !query.communityId && !(query.tag && query.tag !== 'all');
+    if (homeFeed) whereClause.isPinned = false;
+
     const posts = await this.prisma.post.findMany({
       where: whereClause,
       take: trending ? 100 : limit,
@@ -339,6 +348,22 @@ export class PostsService {
         .slice(0, limit);
     } else {
       nextCursor = posts.length === limit ? posts[posts.length - 1].id : null;
+    }
+
+    if (homeFeed && !query.cursor) {
+      const pinned = await this.prisma.post.findMany({
+        where: { ...whereClause, isPinned: true },
+        orderBy: { createdAt: 'desc' },
+        take: 2,
+        select: { id: true },
+      });
+      if (pinned.length) {
+        const full = await Promise.all(pinned.map((p) => this.getPostById(p.id, currentUserId).catch(() => null)));
+        const pinnedItems = full.filter(Boolean).map((p: any) => ({ ...p, isPinned: true }));
+        const items = [...pinnedItems, ...resultPosts.map((p) => this.formatPostForClient(p, currentUserId))];
+        if (isGuest) return { items: items.slice(0, limit), nextCursor: null, guestPreview: true };
+        return { items, nextCursor };
+      }
     }
 
     const items = resultPosts.map((p) => this.formatPostForClient(p, currentUserId));
@@ -675,6 +700,7 @@ export class PostsService {
       }
     }
 
+    this.challenge.onActivity(userId);
     return this.getPostById(postId, userId);
   }
 
@@ -698,6 +724,8 @@ export class PostsService {
       where: { id: postId },
       data: { status: 'deleted' },
     });
+    // A deleted post no longer completes today's challenge task
+    this.challenge.onActivity(post.authorId);
 
     return { message: 'Post removed successfully.' };
   }
@@ -873,6 +901,8 @@ export class PostsService {
       where: { id: postId },
       data: { commentsCount: { increment: 1 } },
     });
+    // December Challenge: her reply, and replies her Day 19 post receives
+    this.challenge.onActivity(userId, post.authorId);
     if (hidden) return this.formatComment(comment, userId);
 
     // Gentle notifications: tell the post author (and the parent reply's author) they got a reply

@@ -24,6 +24,7 @@ import { TREND_SEEDS } from './trend-seed';
 import { EDITORIAL_BATCH, EDITORIAL_BATCH_LAST_DAY } from './trend-editorial-batch';
 import { TrendWriterService } from './trend-writer.service';
 import { SafetyService } from '../safety/safety.service';
+import { ChallengeService } from '../challenge/challenge.service';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** How often to check whether today's stories still need writing */
@@ -57,6 +58,7 @@ export class TrendsService implements OnModuleInit {
     private readonly moderation: ModerationService,
     private readonly writer: TrendWriterService,
     private readonly safety: SafetyService,
+    private readonly challenge: ChallengeService,
   ) {}
 
   onModuleInit() {
@@ -368,6 +370,9 @@ export class TrendsService implements OnModuleInit {
         author: { select: { id: true, role: true, quizVerified: true, profile: true } },
       },
     });
+
+    // December Challenge Day 9: comments on Explore stories
+    this.challenge.onActivity(userId);
 
     return {
       ...this.formatComment(comment, userId),

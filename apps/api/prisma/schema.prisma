@@ -108,6 +108,8 @@ model User {
   hiddenCommunities CommunityHide[]
   activeDays        UserActiveDay[]
   pushSubscriptions PushSubscription[]
+  challengeEntries  ChallengeParticipant[]
+  challengePoints   ChallengePoint[] @relation("ChallengePointOwner")
 
   @@index([lastSeenAt])
 }
@@ -601,4 +603,54 @@ model MediaBlob {
   size              Int
   data              Bytes
   createdAt         DateTime    @default(now())
+}
+
+/// A member who tapped "Join the challenge". Only participants earn points and
+/// get the daily reminders.
+model ChallengeParticipant {
+  challengeId       String
+  userId            String
+  joinedAt          DateTime    @default(now())
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([challengeId, userId])
+}
+
+/// The points ledger. Totals are always added up from these rows, never stored.
+/// One task row per member per day (so points can never be given twice), and
+/// each invited account can be claimed by only one member, ever.
+model ChallengePoint {
+  id                String      @id @default(uuid())
+  challengeId       String
+  userId            String
+  amount            Int
+  source            String      // task | invite
+  day               Int?        // the task's day (task rows only)
+  invitedUserId     String?     // the friend she invited (invite rows only)
+  createdAt         DateTime    @default(now())
+  // When the "Day 6 done! +3 points" message was shown to her
+  celebratedAt      DateTime?
+  user              User        @relation("ChallengePointOwner", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId, day])
+  @@unique([challengeId, invitedUserId])
+  @@index([challengeId, userId])
+}
+
+/// The posts the challenge pins on Day 7 and Day 24, so replies can be checked.
+model ChallengePin {
+  challengeId       String
+  day               Int
+  postId            String
+  unpinnedAt        DateTime?
+  createdAt         DateTime    @default(now())
+
+  @@id([challengeId, day])
+}
+
+/// One row per scheduled job run (reminder, nudge, pin...), so a restart never
+/// sends the same reminder twice.
+model ChallengeJobRun {
+  key               String      @id
+  ranAt             DateTime    @default(now())
 }

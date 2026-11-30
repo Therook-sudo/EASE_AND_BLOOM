@@ -11,6 +11,9 @@ const getBaseUrl = () => {
 /** Fired when the server rejects the saved sign-in */
 export const SESSION_EXPIRED_EVENT = 'eb:session-expired';
 
+/** Fired after she saves something (post, reply, profile...), so the challenge can check for points */
+export const ACTIVITY_EVENT = 'eb:activity';
+
 const rawBaseUrl = getBaseUrl();
 const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
@@ -21,10 +24,12 @@ function formatFriendlyErrorMessage(rawMsg: string, status: number): string {
     return 'Incorrect email or password. Please double-check your details and try again.';
   }
 
-  if (status === 409 || lower.includes('already exists') || lower.includes('taken')) {
-    if (lower.includes('username')) {
-      return 'That username is already taken. Please choose another gentle handle.';
-    }
+  // Only sign-up clashes get the sign-up wording; other messages (e.g. "You have
+  // already voted in this poll") are shown as the server wrote them.
+  if (lower.includes('username') && (lower.includes('taken') || lower.includes('already exists'))) {
+    return 'That username is already taken. Please choose another gentle handle.';
+  }
+  if (lower.includes('email') && lower.includes('already exists')) {
     return 'An account with this email already exists. Please sign in instead.';
   }
 
@@ -96,6 +101,11 @@ export async function apiRequest<T>(
       const rawError = data?.message || data?.error || `Server responded with status ${response.status}`;
       const messageString = Array.isArray(rawError) ? rawError.join(', ') : String(rawError);
       throw new Error(formatFriendlyErrorMessage(messageString, response.status));
+    }
+
+    const method = (options.method || 'GET').toUpperCase();
+    if (method !== 'GET' && typeof window !== 'undefined' && !cleanEndpoint.startsWith('/challenge')) {
+      window.dispatchEvent(new Event(ACTIVITY_EVENT));
     }
 
     return data as T;

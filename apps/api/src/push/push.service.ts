@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import * as webpush from 'web-push';
 import { PrismaService, CreatedNotification } from '../prisma/prisma.service';
+import { CHALLENGE, taskFor } from '../challenge/challenge-config';
 
 /** Only these interrupt her with a phone alert. Likes and hugs stay in the app. */
 const PUSH_EVENTS = new Set([
@@ -10,6 +11,8 @@ const PUSH_EVENTS = new Set([
   'follow_request',
   'connect_request',
   'follow_received',
+  // December Challenge reminders reach phones only when CHALLENGE_PUSH_REMINDERS=true
+  ...(CHALLENGE.pushReminders ? ['challenge_day', 'challenge_nudge'] : []),
 ]);
 
 interface SubscriptionInput {
@@ -115,6 +118,11 @@ export class PushService implements OnModuleInit {
       follow_request: { title: 'New request', body: `${name} would like to connect` },
       connect_request: { title: 'New request', body: `${name} would like to connect` },
       follow_received: { title: 'New follower', body: `${name} followed you` },
+      challenge_day: {
+        title: `Day ${n.entityId} is live`,
+        body: taskFor(Number(n.entityId))?.title || "Today's challenge task is ready",
+      },
+      challenge_nudge: { title: 'December Challenge', body: `There's still time to finish Day ${n.entityId} today.` },
     };
     const { title, body } = text[n.eventType] || { title: 'Ease & Bloom', body: 'You have something new' };
 
@@ -142,6 +150,7 @@ export class PushService implements OnModuleInit {
 
   /** Where tapping the alert should take her. */
   private async urlFor(n: CreatedNotification): Promise<string> {
+    if (n.entityType === 'challenge') return '/challenge';
     if (n.eventType === 'new_message') return n.actorId ? `/messages?user=${n.actorId}` : '/messages';
     if (n.eventType === 'follow_request' || n.eventType === 'connect_request') return '/messages?tab=requests';
     if (n.eventType === 'follow_received' && n.actorId) {

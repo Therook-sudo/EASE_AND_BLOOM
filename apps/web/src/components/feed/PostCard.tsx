@@ -25,7 +25,8 @@ import {
   Download,
   Volume2,
   Trash2,
-  Pencil
+  Pencil,
+  Pin
 } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
@@ -371,6 +372,12 @@ export default function PostCard({
                 )}
               </div>
               <p className="text-xs text-stone-500">
+                {post.isPinned && (
+                  <span className="mr-1 inline-flex items-center gap-0.5 font-semibold text-[#B5176F]">
+                    <Pin className="w-3 h-3" aria-hidden="true" />
+                    Pinned ·
+                  </span>
+                )}
                 {hiddenAuthor ? (
                   <span className="blur-[4px] select-none mr-1" aria-hidden="true">@membername</span>
                 ) : (

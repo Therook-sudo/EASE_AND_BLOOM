@@ -15,6 +15,7 @@ import {
   Sparkles,
   Search,
   Users as UsersIcon,
+  Trophy,
 } from 'lucide-react';
 import { useAuthStore } from '../lib/auth-store';
 import { Post, CommunityNote, CommunitySummary } from '../lib/types';
@@ -37,6 +38,7 @@ import { AppSidebar } from '../components/layout/AppSidebar';
 import { useRefreshOnReturn } from '../lib/useRefreshOnReturn';
 import { BunnyLoader } from '../components/ui/BunnyLoader';
 import { useUnreadMessages } from '../lib/useUnreadMessages';
+import { CHALLENGE_UPDATED_EVENT } from '../components/challenge/ChallengeWatcher';
 
 export default function HomeFeed() {
   const router = useRouter();
@@ -57,6 +59,23 @@ export default function HomeFeed() {
   const [reportPost, setReportPost] = useState<Post | null>(null);
   const [blockSister, setBlockSister] = useState<{ id: string; name: string } | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
+  const [challengeDot, setChallengeDot] = useState(false);
+
+  // The trophy's pink dot: the challenge is live and today's task isn't done yet
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const check = () =>
+      apiRequest<{ live: boolean; todayDone: boolean }>('/challenge/badge')
+        .then((r) => setChallengeDot(Boolean(r?.live && !r.todayDone)))
+        .catch(() => {});
+    check();
+    const t = setInterval(check, 5 * 60 * 1000);
+    window.addEventListener(CHALLENGE_UPDATED_EVENT, check);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener(CHALLENGE_UPDATED_EVENT, check);
+    };
+  }, [isAuthenticated]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -281,6 +300,18 @@ export default function HomeFeed() {
               aria-label="Search sisters"
             >
               <Search className="w-5 h-5 text-stone-700" />
+            </Link>
+
+            <Link
+              href="/challenge"
+              className="p-1.5 text-stone-600 hover:text-[#5B103F] hover:bg-[#FAF7F5] rounded-full transition-colors relative"
+              aria-label="December Challenge"
+            >
+              <Trophy className="w-5 h-5 text-stone-700" />
+              {/* Pink dot while today's challenge task is still to do */}
+              {challengeDot && (
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#FE6CC5] ring-2 ring-white" />
+              )}
             </Link>
 
             <button

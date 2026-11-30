@@ -10,6 +10,7 @@ import { AppBadgeSync } from '../pwa/AppBadgeSync';
 import { AdCookieConsent } from '../consent/AdCookieConsent';
 import { NotificationNudge } from '../pwa/NotificationNudge';
 import { FollowSuggestions } from '../onboarding/FollowSuggestions';
+import { ChallengeWatcher } from '../challenge/ChallengeWatcher';
 
 const FALLBACK_DUMMY_ID = '1234567890-dummyclientidforbuild.apps.googleusercontent.com';
 
@@ -65,6 +66,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         <AppBadgeSync />
         <AdCookieConsent />
         <NotificationNudge />
+        <ChallengeWatcher />
       </ToastProvider>
     </GoogleOAuthProvider>
   );

@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { taskFor } from '../challenge/challenge-config';
 
 export type NotificationEventType =
   | 'like_received'
@@ -22,6 +23,8 @@ const INDIVIDUAL_EVENTS = new Set([
   'connect_request',
   'connect_accepted',
   'mention',
+  'challenge_day',
+  'challenge_nudge',
 ]);
 
 /**
@@ -141,6 +144,7 @@ export class NotificationsService {
         const postId = postIdFor(row);
         return postId ? `/p/${postId}` : undefined;
       }
+      if (row.entityType === 'challenge') return '/challenge';
       if (row.actorId) return `/messages?user=${row.actorId}`;
       return undefined;
     };
@@ -190,10 +194,14 @@ export class NotificationsService {
         connect_request: `${actorName} wants to connect with you`,
         connect_accepted: `${actorName} accepted your request. You can message her now`,
         mention: `${actorName} tagged you in a post`,
+        challenge_day: `Day ${row.entityId} is live: ${taskFor(Number(row.entityId))?.title || 'see today\'s task'}`,
+        challenge_nudge: `There's still time to finish Day ${row.entityId} today.`,
       };
       const bodies: Record<string, string> = {
         follow_request: 'Accept to connect and message each other.',
         mention: 'Tap to open the post.',
+        challenge_day: 'Tap to open your challenge page.',
+        challenge_nudge: 'Tap to open your challenge page.',
         reply_received: 'Tap to open the conversation.',
         like_received: 'Tap to open the post.',
       };

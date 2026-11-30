@@ -4,6 +4,7 @@ import { SafetyService } from '../safety/safety.service';
 import { LinkSafetyService } from '../safety/link-safety.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { MediaService } from '../media/media.service';
+import { ChallengeService } from '../challenge/challenge.service';
 
 @Injectable()
 export class UsersService {
@@ -12,6 +13,7 @@ export class UsersService {
     private readonly safety: SafetyService,
     private readonly links: LinkSafetyService,
     private readonly media: MediaService,
+    private readonly challenge: ChallengeService,
   ) {}
 
   async getMyProfile(userId: string) {
@@ -79,6 +81,8 @@ export class UsersService {
       },
     });
 
+    // December Challenge Day 1: profile photo and bio
+    this.challenge.onActivity(userId);
     return updated;
   }
 

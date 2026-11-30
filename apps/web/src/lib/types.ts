@@ -97,6 +97,8 @@ export interface Post {
   hasBookmarked?: boolean;
   createdAt: string;
   editedAt?: string | null;
+  /** Pinned to the top of the home feed (e.g. the December Challenge question) */
+  isPinned?: boolean;
 }
 
 /** A short editorial story in Explore — "Trends for you". */
