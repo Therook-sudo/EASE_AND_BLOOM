@@ -8,6 +8,8 @@ const __dirname = path.dirname(__filename);
 const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
+  // Monorepo root for standalone output tracing (top-level since Next.js 15)
+  outputFileTracingRoot: path.join(__dirname, '../../'),
   typescript: {
     // Typecheck is strictly enforced in GitHub Actions CI workflow (ci.yml)
     // Skipping redundant re-check inside Docker on 1-core EC2 cuts build time by 70%
@@ -15,9 +17,6 @@ const nextConfig = {
   },
   eslint: {
     ignoreDuringBuilds: true,
-  },
-  experimental: {
-    outputFileTracingRoot: path.join(__dirname, '../../'),
   },
 };
 

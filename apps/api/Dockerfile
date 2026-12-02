@@ -45,6 +45,9 @@ COPY --from=builder /app/apps/api/prisma ./prisma
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 
+# Run as the unprivileged user shipped with the Node image
+USER node
+
 EXPOSE 4000
 
 CMD ["node", "apps/api/dist/main"]
