@@ -87,8 +87,14 @@ services:
       - "443:443"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro
       - /var/www/certbot:/var/www/certbot:ro
+    # TLS certificates are mounted as read-only secrets instead of exposing the
+    # whole /etc/letsencrypt directory to the container.
+    # After `certbot renew`, recreate nginx so the new files are mounted:
+    #   docker compose -f docker-compose.prod.yml up -d --force-recreate nginx
+    secrets:
+      - tls_fullchain
+      - tls_privkey
     depends_on:
       - web
       - api
@@ -98,3 +104,9 @@ services:
 networks:
   app-network:
     driver: bridge
+
+secrets:
+  tls_fullchain:
+    file: /etc/letsencrypt/live/easeandbloom.org/fullchain.pem
+  tls_privkey:
+    file: /etc/letsencrypt/live/easeandbloom.org/privkey.pem
