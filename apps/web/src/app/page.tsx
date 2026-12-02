@@ -38,6 +38,8 @@ import { AppSidebar } from '../components/layout/AppSidebar';
 import { useRefreshOnReturn } from '../lib/useRefreshOnReturn';
 import { BunnyLoader } from '../components/ui/BunnyLoader';
 import { useUnreadMessages } from '../lib/useUnreadMessages';
+import { usePagedFeed } from '../lib/usePagedFeed';
+import { FeedEnd } from '../components/feed/FeedEnd';
 import { CHALLENGE_UPDATED_EVENT } from '../components/challenge/ChallengeWatcher';
 
 export default function HomeFeed() {
@@ -84,9 +86,15 @@ export default function HomeFeed() {
 
   // Hashtags moved to Explore — the home feed is the general timeline,
   // optionally scoped to one community via the strip below.
+  const feed = usePagedFeed({
+    endpoint: activeCommunityId ? `/posts?communityId=${encodeURIComponent(activeCommunityId)}` : '/posts',
+    setPosts,
+    setLoading,
+  });
+  const loadFeed = feed.load;
   useEffect(() => {
-    loadFeed(activeCommunityId);
-  }, [activeCommunityId]);
+    loadFeed();
+  }, [loadFeed]);
 
   // Pink dot only when there is something genuinely unread
   // Refreshes every minute so new follows and follow requests show without a reload
@@ -134,25 +142,12 @@ export default function HomeFeed() {
   };
   useEffect(loadTrendActivity, [isAuthenticated]);
 
-  const loadFeed = async (communityId?: string | null, silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const endpoint = communityId ? `/posts?communityId=${communityId}` : '/posts';
-      const res = await apiRequest<{ items: Post[] }>(endpoint);
-      setPosts(res.items || []);
-    } catch {
-      if (!silent) setPosts([]);
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  };
-
   // iPhone resumes the home-screen app instead of reloading it: pull fresh
   // posts when she comes back, and gently while she is reading.
   // Story conversations from Explore refresh with them, so a new comment shows up too.
   useRefreshOnReturn(
     () => {
-      loadFeed(activeCommunityId, true);
+      loadFeed(true);
       loadTrendActivity();
     },
     { intervalMs: 30_000 },
@@ -185,7 +180,7 @@ export default function HomeFeed() {
     if (newPost && newPost.id) {
       setPosts((prev) => [newPost, ...prev.filter((p) => p && p.id !== newPost.id)]);
     } else {
-      loadFeed(activeCommunityId);
+      loadFeed();
     }
   };
 
@@ -428,6 +423,15 @@ export default function HomeFeed() {
           {/* A short feed (one or two posts) still shows the latest story conversation, at the end */}
           {!loading && trendActivity.length > 0 && posts.length > 0 && posts.length < 3 && (
             <TrendActivityCard activity={trendActivity[0]} />
+          )}
+          {!loading && posts.length > 0 && isAuthenticated && (
+            <FeedEnd
+              sentinelRef={feed.sentinelRef}
+              hasMore={feed.hasMore}
+              loadingMore={feed.loadingMore}
+              failed={feed.loadMoreFailed}
+              onRetry={feed.loadMore}
+            />
           )}
           {posts.length > 0 && <GuestGate />}
         </div>

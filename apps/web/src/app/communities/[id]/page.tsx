@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Check, EyeOff, Plus } from 'lucide-react';
@@ -18,6 +18,8 @@ import { ReportContentModal, BlockSisterModal } from '../../../components/modals
 import { useRefreshOnReturn } from '../../../lib/useRefreshOnReturn';
 import { useBodyScrollLock } from '../../../lib/useBodyScrollLock';
 import { BunnyLoader } from '../../../components/ui/BunnyLoader';
+import { usePagedFeed } from '../../../lib/usePagedFeed';
+import { FeedEnd } from '../../../components/feed/FeedEnd';
 
 type Sort = 'popular' | 'newest';
 
@@ -81,20 +83,15 @@ function CommunityContent() {
   }, [community?.id]);
 
   // Its posts, popular or newest
-  const loadPosts = useCallback(async (silent = false) => {
-    if (!community) return;
-    if (!silent) setLoadingPosts(true);
-    try {
-      const feed = await apiRequest<{ items: Post[] }>(
-        `/posts?communityId=${encodeURIComponent(community.id)}&sort=${sort === 'popular' ? 'trending' : 'recent'}&limit=50`,
-      );
-      setPosts(Array.isArray(feed?.items) ? feed.items.filter((p) => p && p.id) : []);
-    } catch {
-      if (!silent) setPosts([]);
-    } finally {
-      if (!silent) setLoadingPosts(false);
-    }
-  }, [community, sort]);
+  // Newest keeps loading older posts as she scrolls; Popular is the top 50
+  const feed = usePagedFeed({
+    endpoint: community
+      ? `/posts?communityId=${encodeURIComponent(community.id)}&sort=${sort === 'popular' ? 'trending&limit=50' : 'recent'}`
+      : null,
+    setPosts,
+    setLoading: setLoadingPosts,
+  });
+  const loadPosts = feed.load;
 
   useEffect(() => {
     loadPosts();
@@ -304,6 +301,15 @@ function CommunityContent() {
                     onOpenBlock={(id, name) => setBlockSister({ id, name })}
                   />
                 ))
+              )}
+              {!loadingPosts && posts.length > 0 && isAuthenticated && (
+                <FeedEnd
+                  sentinelRef={feed.sentinelRef}
+                  hasMore={feed.hasMore}
+                  loadingMore={feed.loadingMore}
+                  failed={feed.loadMoreFailed}
+                  onRetry={feed.loadMore}
+                />
               )}
               {posts.length > 0 && <GuestGate />}
             </div>

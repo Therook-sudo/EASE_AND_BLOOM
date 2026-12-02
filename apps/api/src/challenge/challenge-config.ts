@@ -123,6 +123,15 @@ export function dayWindow(day: number) {
   return { start, end };
 }
 
+/**
+ * What to store on a post or comment: the day, when she started it from that
+ * day's challenge button today; otherwise 0 (doesn't count for the challenge).
+ */
+export function challengeDayFrom(requested?: number | null): number {
+  const today = dayAt();
+  return requested && today && requested === today ? today : 0;
+}
+
 export function taskFor(day: number): ChallengeTask | undefined {
   return TASKS.find((t) => t.day === day);
 }

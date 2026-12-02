@@ -24,6 +24,7 @@ import AuthModal from '../../../components/auth/AuthModal';
 import { BunnyLoader } from '../../../components/ui/BunnyLoader';
 import { toast } from '../../../components/ui/Toast';
 import { ModBadge } from '../../../components/ui/ModBadge';
+import { challengeDayFor } from '../../../lib/challengeTask';
 
 /** Walk the one-level reply tree and update a single comment. */
 function updateCommentInTree(
@@ -148,6 +149,8 @@ export default function TrendDetailPage() {
             content: commentText.trim(),
             mediaUrl,
             parentCommentId: replyingTo?.id || undefined,
+            // Counts for today's challenge only when she started from the challenge page
+            challengeDay: challengeDayFor('storyComment'),
           }),
         },
       );

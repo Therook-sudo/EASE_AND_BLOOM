@@ -67,6 +67,14 @@ export class CreatePostDto {
   @IsString()
   topic?: string;
 
+  @ApiPropertyOptional({ example: 2, description: "Set when written from the challenge's Write my post button" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(25)
+  challengeDay?: number;
+
   @ApiPropertyOptional({ example: ['https://images.unsplash.com/photo-1506126613408-eca07ce68773'] })
   @IsOptional()
   @IsArray()

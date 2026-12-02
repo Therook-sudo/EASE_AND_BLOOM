@@ -25,6 +25,7 @@ import { EDITORIAL_BATCH, EDITORIAL_BATCH_LAST_DAY } from './trend-editorial-bat
 import { TrendWriterService } from './trend-writer.service';
 import { SafetyService } from '../safety/safety.service';
 import { ChallengeService } from '../challenge/challenge.service';
+import { challengeDayFrom } from '../challenge/challenge-config';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** How often to check whether today's stories still need writing */
@@ -365,6 +366,7 @@ export class TrendsService implements OnModuleInit {
         content,
         mediaUrl,
         status: hidden ? 'under_review' : 'visible',
+        challengeDay: challengeDayFrom(dto.challengeDay),
       },
       include: {
         author: { select: { id: true, role: true, quizVerified: true, profile: true } },

@@ -28,6 +28,7 @@ import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
 import { BunnyLoader } from '../ui/BunnyLoader';
 import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
 import { ModBadge } from '../ui/ModBadge';
+import { challengeDayFor } from '../../lib/challengeTask';
 
 interface DiscussionThreadModalProps {
   post: Post | null;
@@ -233,6 +234,8 @@ export function DiscussionThreadModal({
           content: text,
           mediaUrl,
           parentCommentId: replyingTo?.id || undefined,
+          // Counts for today's challenge only when she started from the challenge page
+          challengeDay: challengeDayFor('comment'),
         }),
       });
 

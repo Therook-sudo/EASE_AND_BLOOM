@@ -1,4 +1,5 @@
-import { IsString, MaxLength, IsOptional, IsBoolean, Matches } from 'class-validator';
+import { IsString, MaxLength, IsOptional, IsBoolean, Matches, IsInt, Min, Max } from 'class-validator';
+import { Type } from 'class-transformer';
 import { SAFE_MEDIA_URL, SAFE_MEDIA_URL_MESSAGE } from '../../common/safe-media-url';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -32,4 +33,12 @@ export class CreateCommentDto {
   @IsOptional()
   @IsBoolean()
   isAnonymous?: boolean;
+
+  @ApiPropertyOptional({ example: 6, description: "Set when she started from the challenge page's button today" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(25)
+  challengeDay?: number;
 }

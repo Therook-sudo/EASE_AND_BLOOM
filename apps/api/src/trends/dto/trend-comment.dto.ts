@@ -1,4 +1,8 @@
+import { Type } from 'class-transformer';
 import {
+  IsInt,
+  Min,
+  Max,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -23,6 +27,14 @@ export class CreateTrendCommentDto {
   @IsOptional()
   @IsString()
   mediaUrl?: string;
+
+  @ApiPropertyOptional({ example: 6, description: "Set when she started from the challenge page's button today" })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(25)
+  challengeDay?: number;
 }
 
 export class UpdateTrendCommentDto {

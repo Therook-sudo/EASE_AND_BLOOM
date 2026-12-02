@@ -12,9 +12,25 @@ import { LinkSafetyService } from '../safety/link-safety.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MediaService } from '../media/media.service';
 import { ChallengeService } from '../challenge/challenge.service';
+import { challengeDayFrom } from '../challenge/challenge-config';
 
 /** How many posts a signed-out visitor can see before being asked to sign up */
 export const GUEST_PREVIEW_LIMIT = 5;
+
+/** Page marker for the feed: the last post's time and id, e.g. "2026-11-30T09:15:00.000Z_ckx..." */
+function encodeFeedCursor(createdAt: Date, id: string) {
+  return `${createdAt.toISOString()}_${id}`;
+}
+
+function decodeFeedCursor(cursor: string): { createdAt: Date; id: string } {
+  const split = cursor.indexOf('_');
+  const createdAt = new Date(split > 0 ? cursor.slice(0, split) : '');
+  const id = split > 0 ? cursor.slice(split + 1) : '';
+  if (Number.isNaN(createdAt.getTime()) || !/^[A-Za-z0-9-]{1,64}$/.test(id)) {
+    throw new BadRequestException('Invalid feed cursor');
+  }
+  return { createdAt, id };
+}
 
 /** @username mentions: letters, numbers and underscores (matches the username rules). */
 const MENTION_PATTERN = /(?:^|[^\w@])@([a-zA-Z0-9_]{2,30})\b/g;
@@ -97,6 +113,8 @@ export class PostsService {
         mediaUrls: await this.media.externalizeAll(dto.mediaUrls),
         status: 'published',
         communityId,
+        // Only a post written from the challenge, on that same day, counts for the challenge
+        challengeDay: challengeDayFrom(dto.challengeDay),
         tags: {
           create: tagConnects.map((t) => ({ tagId: t.tagId })),
         },
@@ -289,12 +307,25 @@ export class PostsService {
     const homeFeed = !trending && !query.communityId && !(query.tag && query.tag !== 'all');
     if (homeFeed) whereClause.isPinned = false;
 
+    // Older pages start just after the last post she saw ("time_id" marker).
+    // Filtering by time instead of a row lookup means a deleted post can't break paging.
+    const after = !trending && query.cursor ? decodeFeedCursor(query.cursor) : null;
+    if (after) {
+      whereClause.AND = [
+        {
+          OR: [
+            { createdAt: { lt: after.createdAt } },
+            { createdAt: after.createdAt, id: { lt: after.id } },
+          ],
+        },
+      ];
+    }
+
     const posts = await this.prisma.post.findMany({
       where: whereClause,
       take: trending ? 100 : limit,
-      skip: !trending && query.cursor ? 1 : 0,
-      cursor: !trending && query.cursor ? { id: query.cursor } : undefined,
-      orderBy: trending ? { createdAt: 'desc' } : ({ createdAt: 'desc' } as const),
+      // id breaks ties between posts shared in the same instant, so none is skipped or repeated
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         author: {
           select: {
@@ -347,7 +378,8 @@ export class PostsService {
         })
         .slice(0, limit);
     } else {
-      nextCursor = posts.length === limit ? posts[posts.length - 1].id : null;
+      const last = posts[posts.length - 1];
+      nextCursor = posts.length === limit ? encodeFeedCursor(last.createdAt, last.id) : null;
     }
 
     if (homeFeed && !query.cursor) {
@@ -878,6 +910,7 @@ export class PostsService {
         content,
         // A photo sent inline (upload unavailable) is stored separately
         mediaUrl: rawMedia ? ((await this.media.externalize(rawMedia)) as string) : null,
+        challengeDay: challengeDayFrom(dto.challengeDay),
       },
       include: {
         author: {

@@ -24,6 +24,7 @@ import { uploadMediaAsset } from '../../lib/upload';
 import { EmojiPicker } from '../ui/EmojiPicker';
 import { pickAudioMimeType, buildRecordingBlob, audioExtension } from '../../lib/audio';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
+import { challengeDayFor } from '../../lib/challengeTask';
 
 /** Matches the server limit (and the edit form). Ndidi asked for more than 500. */
 const POST_MAX_LENGTH = 2000;
@@ -34,6 +35,8 @@ interface Props {
   onPostCreated: (newPost: any) => void;
   /** Post into this community (when the composer is opened from a community page). */
   communityId?: string;
+  /** Opened from the challenge's "Write my post": this post counts for that day's task. */
+  challenge?: { day: number; title: string };
 }
 
 interface MentionSister {
@@ -43,7 +46,7 @@ interface MentionSister {
   avatarUrl?: string | null;
 }
 
-export default function CreatePostModal({ isOpen, onClose, onPostCreated, communityId }: Props) {
+export default function CreatePostModal({ isOpen, onClose, onPostCreated, communityId, challenge }: Props) {
   const { user } = useAuthStore();
 
   const [content, setContent] = useState('');
@@ -350,6 +353,13 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
         payload.communityId = communityId;
       }
 
+      if (challenge) {
+        payload.challengeDay = challenge.day;
+      } else if (communityId) {
+        // A community post counts on Day 3 only when she came via "Find a community"
+        payload.challengeDay = challengeDayFor('communityPost');
+      }
+
       if (contentWarning) {
         payload.contentWarning = contentWarning.toUpperCase().replace(/\s+/g, '_');
       }
@@ -455,6 +465,13 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
             })}
           </div>
         </div>
+
+        {challenge && (
+          <div className="mt-2 rounded-2xl bg-[#FFF0FA] px-4 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5B103F]">Day {challenge.day} challenge</p>
+            <p className="mt-0.5 text-sm leading-snug text-[#330821]">{challenge.title}</p>
+          </div>
+        )}
 
         {/* Text Area */}
         <div className="pt-2">

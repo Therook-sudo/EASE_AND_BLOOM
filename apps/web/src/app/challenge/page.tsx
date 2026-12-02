@@ -16,6 +16,7 @@ import { toast } from '../../components/ui/Toast';
 import { CHALLENGE_CHECK_NOW_EVENT, CHALLENGE_UPDATED_EVENT } from '../../components/challenge/ChallengeWatcher';
 import { ChallengeBanner } from '../../components/challenge/ChallengeBanner';
 import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
+import { startChallengeTask } from '../../lib/challengeTask';
 
 type DayState = 'done' | 'missed' | 'today' | 'upcoming' | 'invite';
 
@@ -60,25 +61,45 @@ interface Match {
 const GO_LABEL: Record<string, string> = {
   profile_complete: 'Edit my profile',
   community_post: 'Find a community',
-  comments_on_posts: 'Open the feed',
-  comments_on_strangers: 'Open the feed',
-  explore_comments: 'Open Explore',
-  pinned_reply: 'Answer the question',
+  comments_on_posts: 'Comment now',
+  comments_on_strangers: 'Comment now',
+  explore_comments: 'Comment on stories',
+  pinned_reply: 'Answer now',
+};
+
+/** The button on each posting day, worded to match that day's task */
+const POST_LABEL: Record<number, string> = {
+  2: 'Say hi',
+  4: 'Share my motivation',
+  8: 'Share my tip',
+  10: 'Share my quote',
+  11: 'Give a shout-out',
+  12: 'Share my takeaway',
+  14: 'Share my hot take',
+  15: 'Share my advice',
+  17: 'Share my win',
+  18: 'Share what helps',
+  19: 'Start a conversation',
+  20: 'Post my photo',
+  21: 'Share my favourite',
+  22: 'Write my thank-you',
+  23: 'Share my goal',
+  25: 'Write my note',
 };
 
 /** What to say when she taps "Mark as done" but it doesn't count yet */
 const NOT_YET: Record<string, string> = {
   profile_complete: "We can't see a profile photo and a bio yet. Add both, then tap Mark as done again.",
-  post_created: "We can't see a post from you today yet. Share your post, then tap Mark as done again.",
-  community_post: "We can't see a post from you inside a community today yet. Join one, post there, then try again.",
-  comments_on_strangers: "Almost! You need comments on 3 different posts from women you don't follow yet.",
-  comments_on_posts: 'Almost! You need kind comments on 5 different posts by other Bloomers.',
-  explore_comments: 'Almost! You need a comment on 2 different stories in Explore.',
-  pinned_reply: "We can't see your answer yet. Reply to the pinned question with a few words, then try again.",
-  post_with_mentions: "We can't see a post that tags your friend yet. Type @ and her username in your post.",
+  post_created: "We can't see your challenge post yet. Tap the button above to share it, then tap Mark as done again.",
+  community_post: "We can't see your challenge post in a community yet. Tap Find a community here, join one and post there, then try again.",
+  comments_on_strangers: "Almost! Tap Comment now here first, then comment on 3 different posts from women you don't follow yet.",
+  comments_on_posts: 'Almost! Tap Comment now here first, then leave kind comments on 5 different posts by other Bloomers.',
+  explore_comments: 'Almost! Tap Comment on stories here first, then comment on 2 different stories in Explore.',
+  pinned_reply: "We can't see your answer yet. Tap Answer now here, reply to the question with a few words, then try again.",
+  post_with_mentions: "We can't see your challenge post that tags your friend yet. Tap the button above and type @ and her username.",
   post_gets_replies:
     'Your post needs replies from 5 different Bloomers. They can reply any time before 25th December, and your points are added when the 5th reply comes in.',
-  post_with_image: "We can't see a post with a photo from you today yet. Share your photo with a few words, then try again.",
+  post_with_image: "We can't see your challenge photo post yet. Tap Post my photo above, add your photo with a few words, then try again.",
 };
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -147,6 +168,8 @@ export default function ChallengePage() {
     const t = data?.today;
     if (!t) return;
     setNotYet('');
+    // From here, what she does for today's task counts (until midnight)
+    startChallengeTask(t.day, t.check);
     if (t.isInviteDay) return inviteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     if (t.needsPost) return setComposeOpen(true);
     if (t.check === 'community_post') return router.push('/communities');
@@ -187,6 +210,7 @@ export default function ChallengePage() {
       <CreatePostModal
         isOpen={composeOpen}
         onClose={() => setComposeOpen(false)}
+        challenge={t?.needsPost ? { day: t.day, title: t.title } : undefined}
         onPostCreated={() => {
           setComposeOpen(false);
           // Her post is on the feed straight away, and the "Day done!" pop-up follows
@@ -235,7 +259,7 @@ export default function ChallengePage() {
                   <Step n={2}>
                     Come back every day for that day's task. A new one opens at midnight.
                   </Step>
-                  <Step n={3}>Do the task, then tap Mark as done to collect your points.</Step>
+                  <Step n={3}>Start each task with the button on this page, then tap Mark as done to collect your points.</Step>
                 </ol>
                 <PrimaryButton onClick={join} disabled={joining}>
                   {joining ? 'Joining…' : 'Join the challenge'}
@@ -301,7 +325,7 @@ export default function ChallengePage() {
                           onClick={goDoIt}
                           className="rounded-full bg-[#FE6CC5] px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#E02885] transition-colors"
                         >
-                          {t.isInviteDay ? 'Add a friend' : t.needsPost ? 'Write my post' : GO_LABEL[t.check] || 'Start'}
+                          {t.isInviteDay ? 'Add a friend' : t.needsPost ? POST_LABEL[t.day] || 'Write my post' : GO_LABEL[t.check] || 'Start'}
                         </button>
                         {!t.isInviteDay && (
                           <button
@@ -496,7 +520,7 @@ function HowItWorks({ data }: { data: ChallengeData }) {
             Do the task, then tap Mark as done and your points are added straight away. Often we'll notice on our own
             and cheer you on before you even tap.
           </Step>
-          <Step n={3}>Each task only counts on its own day. Missed one? No stress, just pick up again tomorrow.</Step>
+          <Step n={3}>Always start the day's task from the button on this page. Only what you do from there counts, and only on its own day. Missed one? No stress, just pick up again tomorrow.</Step>
           <Step n={4}>
             Invite friends to Ease & Bloom and add them on this page. You get {c.invitePoints} points for each of your
             first {c.inviteFullPointsFor} friends, then {c.inviteExtraPoints} point for every friend after that. Your

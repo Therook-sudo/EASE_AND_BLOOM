@@ -43,6 +43,14 @@ const isUniqueClash = (err: unknown) =>
  * and if the post or reply that completed a task is deleted the same day, the
  * next check removes it again.
  */
+/**
+ * Posts and comments started from the challenge page for this day. Ones made
+ * before this was recorded (challengeDay empty) keep the old rule.
+ */
+function fromChallenge(day: number) {
+  return { OR: [{ challengeDay: day }, { challengeDay: null }] };
+}
+
 @Injectable()
 export class ChallengeService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ChallengeService.name);
@@ -134,8 +142,9 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
       case 'community_post':
       case 'post_with_image':
       case 'post_with_mentions': {
+        // Only posts started from the challenge page count ("Write my post", "Find a community")
         const posts = await this.prisma.post.findMany({
-          where: { authorId: userId, status: 'published', createdAt: inDay },
+          where: { authorId: userId, status: 'published', createdAt: inDay, ...fromChallenge(task.day) },
           select: { content: true, communityId: true, mediaUrls: true, isAnonymous: true },
         });
         if (task.check === 'post_created') {
@@ -174,6 +183,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
             authorId: userId,
             status: 'visible',
             createdAt: inDay,
+            ...fromChallenge(task.day),
             post: { authorId: { not: userId }, status: 'published' },
           },
           select: { postId: true, content: true, post: { select: { authorId: true } } },
@@ -197,7 +207,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
 
       case 'explore_comments': {
         const comments = await this.prisma.trendComment.findMany({
-          where: { authorId: userId, status: 'visible', createdAt: inDay },
+          where: { authorId: userId, status: 'visible', createdAt: inDay, ...fromChallenge(task.day) },
           select: { trendId: true, content: true },
         });
         const valid = comments.filter((c) => looksLikeRealWriting(c.content, MIN_COMMENT_CHARS));
@@ -210,7 +220,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
         });
         if (!pin) return false;
         const replies = await this.prisma.comment.findMany({
-          where: { postId: pin.postId, authorId: userId, status: 'visible', createdAt: inDay },
+          where: { postId: pin.postId, authorId: userId, status: 'visible', createdAt: inDay, ...fromChallenge(task.day) },
           select: { content: true },
         });
         return replies.some((r) => looksLikeRealWriting(r.content, MIN_COMMENT_CHARS));
@@ -218,7 +228,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
 
       case 'post_gets_replies': {
         const posts = await this.prisma.post.findMany({
-          where: { authorId: userId, status: 'published', createdAt: inDay },
+          where: { authorId: userId, status: 'published', createdAt: inDay, ...fromChallenge(task.day) },
           select: { id: true, content: true },
         });
         for (const p of posts) {
