@@ -17,7 +17,10 @@ export type CheckType =
   | 'post_with_mentions'
   | 'post_gets_replies'
   | 'post_with_image'
-  | 'invite_day';
+  | 'like_and_comment'
+  | 'invite_day'
+  /** A three-part day: the parts carry the real checks */
+  | 'parts';
 
 export interface ChallengeTask {
   day: number;
@@ -30,6 +33,23 @@ export interface ChallengeTask {
   pinnedQuestion?: string;
   /** True when the task is done by writing a post (shows "Do it now") */
   needsPost?: boolean;
+  /** Three-part days: each part is checked and awarded on its own */
+  parts?: ChallengePart[];
+}
+
+export interface ChallengePart {
+  /** 1-3 on a three-part day, 0 for a one-task day */
+  part: number;
+  title: string;
+  points: number;
+  check: CheckType;
+  count?: number;
+  needsPost?: boolean;
+  pinnedQuestion?: string;
+  /** The words on this part's button */
+  button?: string;
+  /** A quick question ("your mood in three words"): a short answer counts */
+  short?: boolean;
 }
 
 export const CHALLENGE = {
@@ -48,11 +68,34 @@ export const CHALLENGE = {
   pushReminders: process.env.CHALLENGE_PUSH_REMINDERS === 'true',
   /** The account that posts the pinned questions (username); falls back to the founder */
   hostUsername: (process.env.CHALLENGE_HOST_USERNAME || '').trim().replace(/^@/, ''),
+  /** Otherwise the team account with this name (or username, e.g. @SisiEko) posts them */
+  hostName: (process.env.CHALLENGE_HOST_NAME || 'Sisi Eko').trim(),
 };
 
 export const MIN_POST_CHARS = 20;
 export const MIN_IMAGE_POST_CHARS = 10;
 export const MIN_COMMENT_CHARS = 5;
+
+const P = (part: number, title: string, points: number, button: string, extra: Partial<ChallengePart> = {}): ChallengePart => ({
+  part,
+  title,
+  points,
+  button,
+  check: 'post_created',
+  needsPost: true,
+  ...extra,
+});
+
+/** A day with three parts: each is checked and awarded on its own. */
+function threeParts(day: number, parts: ChallengePart[]): ChallengeTask {
+  return {
+    day,
+    title: 'Three little tasks today. Do one, two or all three.',
+    points: parts.reduce((s, p) => s + p.points, 0),
+    check: 'parts',
+    parts,
+  };
+}
 
 export const TASKS: ChallengeTask[] = [
   { day: 1, title: 'Add a profile photo and bio.', points: 3, check: 'profile_complete' },
@@ -60,7 +103,11 @@ export const TASKS: ChallengeTask[] = [
   { day: 3, title: 'Join a community that interests you and make your first post there.', points: 4, check: 'community_post' },
   { day: 4, title: 'Share one small thing that motivates you every day.', points: 4, check: 'post_created', needsPost: true },
   { day: 5, title: 'Invite your friends and add their usernames on your challenge page.', points: 0, check: 'invite_day' },
-  { day: 6, title: "Comment on 3 posts from women you don't know yet.", points: 3, check: 'comments_on_strangers', count: 3 },
+  threeParts(6, [
+    P(1, 'Describe your mood today in three words.', 2, 'Share my mood', { short: true }),
+    P(2, "Comment on 3 posts from women you don't know yet.", 3, 'Comment now', { check: 'comments_on_strangers', count: 3, needsPost: false }),
+    P(3, "Ask the Bloomers one question you've always wanted other women's opinion on.", 3, 'Ask my question'),
+  ]),
   {
     day: 7,
     title: 'Reply to today’s pinned question: “What are you grateful for this year?”',
@@ -68,32 +115,90 @@ export const TASKS: ChallengeTask[] = [
     check: 'pinned_reply',
     pinnedQuestion: 'Day 7 of our December Challenge 🌸\n\nWhat are you grateful for this year? Reply below and tell us.',
   },
-  { day: 8, title: 'Share a wellness tip that has helped you live a healthier life.', points: 4, check: 'post_created', needsPost: true },
-  { day: 9, title: 'Find 2 stories on the Explore page and leave a comment on each.', points: 3, check: 'explore_comments', count: 2 },
-  { day: 10, title: 'Post a quote that inspires you.', points: 4, check: 'post_created', needsPost: true },
+  threeParts(8, [
+    P(1, 'What did you have for breakfast today?', 2, 'Share my breakfast', { short: true }),
+    P(2, 'Share a wellness tip that has helped you live a healthier life.', 4, 'Share my tip'),
+    P(3, "What's one healthy habit you struggle to keep? Ask the Bloomers how they stick to it.", 3, 'Ask the Bloomers'),
+  ]),
+  { day: 9, title: 'Find 2 posts on the explore page, then like them and leave a comment on each.', points: 3, check: 'like_and_comment', count: 2 },
+  threeParts(10, [
+    P(1, 'What song is on repeat for you right now?', 2, 'Share my song', { short: true }),
+    P(2, 'Post a quote that inspires you.', 4, 'Share my quote'),
+    P(3, 'Share a moment this year when you really needed those words.', 3, 'Share my moment'),
+  ]),
   { day: 11, title: 'Give a friend on the app a shout-out and tag her.', points: 4, check: 'post_with_mentions', count: 1, needsPost: true },
-  { day: 12, title: 'Listen to the “Sisterhood and Why We Need It” episode and post your biggest takeaway.', points: 4, check: 'post_created', needsPost: true },
+  threeParts(12, [
+    P(1, 'Who was your best friend growing up, and what did you love doing together?', 2, 'Share my memory', { short: true }),
+    P(2, 'Listen to the “Sisterhood and Why We Need It” episode and post your biggest takeaway.', 4, 'Share my takeaway'),
+    P(3, 'What do you look for in a true friend?', 3, 'Share my answer'),
+  ]),
   { day: 13, title: 'Invite more friends and add their usernames on your challenge page.', points: 0, check: 'invite_day' },
-  { day: 14, title: "Post one hot take you'll always stand on.", points: 4, check: 'post_created', needsPost: true },
+  threeParts(14, [
+    P(1, "What's your comfort drink, and when do you reach for it?", 2, 'Share my drink', { short: true }),
+    P(2, "Post one hot take you'll always stand on.", 4, 'Share my hot take'),
+    P(3, "Ask the Bloomers for their take on something you've been wondering about.", 3, 'Ask the Bloomers'),
+  ]),
   { day: 15, title: 'Share one piece of advice that has always helped you.', points: 4, check: 'post_created', needsPost: true },
-  { day: 16, title: 'Spread the love by leaving encouraging comments on 5 different posts.', points: 4, check: 'comments_on_posts', count: 5 },
+  threeParts(16, [
+    P(1, "Share one thing you're proud of yourself for this week.", 2, 'Share my proud moment', { short: true }),
+    P(2, 'Spread the love by leaving encouraging comments on 5 different posts.', 4, 'Comment now', { check: 'comments_on_posts', count: 5, needsPost: false }),
+    P(3, "What's one thing you wish people told you more often?", 3, 'Share my answer'),
+  ]),
   { day: 17, title: 'Post one win from this year that you want to celebrate, big or small.', points: 4, check: 'post_created', needsPost: true },
-  { day: 18, title: 'Share what you do to lift your mood on a hard day.', points: 4, check: 'post_created', needsPost: true },
+  threeParts(18, [
+    P(1, 'How is your day starting?', 2, 'Share my morning', { short: true }),
+    P(2, 'Share what you do to lift your mood on a hard day.', 4, 'Share what helps'),
+    P(3, "Is there something on your mind you'd like advice on? Share it with the Bloomers.", 3, 'Ask for advice'),
+  ]),
   { day: 19, title: 'Start a conversation that gets 5 replies on one of your posts.', points: 4, check: 'post_gets_replies', count: 5, needsPost: true },
-  { day: 20, title: 'Post a favourite photo from your gallery.', points: 4, check: 'post_with_image', needsPost: true },
+  threeParts(20, [
+    P(1, 'Describe your perfect lazy day.', 2, 'Share my lazy day', { short: true }),
+    P(2, 'Post a favourite photo from your gallery and tell us the story behind it.', 4, 'Post my photo', { check: 'post_with_image' }),
+    P(3, 'Share a place you dream of visiting one day, and why.', 3, 'Share my dream place'),
+  ]),
   { day: 21, title: 'Post your favourite thing about this time of year.', points: 4, check: 'post_created', needsPost: true },
-  { day: 22, title: 'Tag a Bloomer who made your month better in a thank-you post.', points: 4, check: 'post_with_mentions', count: 1, needsPost: true },
+  threeParts(22, [
+    P(1, "What's one small thing that made you smile today?", 2, 'Share my smile', { short: true }),
+    P(2, 'Tag a Bloomer who made your month better in a thank-you post.', 4, 'Write my thank-you', { check: 'post_with_mentions', count: 1 }),
+    P(3, 'Ask the Bloomers for advice on life, love or career.', 3, 'Ask for advice'),
+  ]),
   { day: 23, title: "Share one goal you're carrying into the new year.", points: 4, check: 'post_created', needsPost: true },
-  {
-    day: 24,
-    title: "Reply to today's pinned post with an honest review of Ease & Bloom and what you'd love to see next.",
-    points: 5,
-    check: 'pinned_reply',
-    pinnedQuestion:
-      "Day 24 of our December Challenge 🌸\n\nWe'd love your honest review of Ease & Bloom. What do you love, and what would you love to see next? Reply below.",
-  },
+  threeParts(24, [
+    P(1, 'What are your plans for the holidays?', 2, 'Share my plans', { short: true }),
+    P(2, "Reply to today's pinned post with an honest review of Ease & Bloom and what you'd love to see next.", 5, 'Answer now', {
+      check: 'pinned_reply',
+      needsPost: false,
+      pinnedQuestion:
+        "Day 24 of our December Challenge 🌸\n\nWe'd love your honest review of Ease & Bloom. What do you love, and what would you love to see next? Reply below.",
+    }),
+    P(3, 'Share a family tradition you love.', 3, 'Share my tradition'),
+  ]),
   { day: 25, title: 'Drop a heartfelt end-of-year note in the community and tag 3 women who made your year special.', points: 7, check: 'post_with_mentions', count: 3, needsPost: true },
 ];
+
+/**
+ * The parts of a day. A one-task day is a single part numbered 0; a
+ * three-part day has parts 1, 2 and 3.
+ */
+export function partsOf(task: ChallengeTask): ChallengePart[] {
+  if (task.parts?.length) return task.parts;
+  return [
+    {
+      part: 0,
+      title: task.title,
+      points: task.points,
+      check: task.check,
+      count: task.count,
+      needsPost: task.needsPost,
+      pinnedQuestion: task.pinnedQuestion,
+    },
+  ];
+}
+
+/** The pinned question for a day, if one of its parts has one. */
+export function pinnedQuestionFor(task: ChallengeTask): string | undefined {
+  return partsOf(task).find((p) => p.pinnedQuestion)?.pinnedQuestion;
+}
 
 export const TOTAL_DAYS = TASKS.length;
 export const TEAM_ROLES = ['MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN'];
@@ -132,6 +237,17 @@ export function challengeDayFrom(requested?: number | null): number {
   return requested && today && requested === today ? today : 0;
 }
 
+/**
+ * Which part of today's three-part task it was started from (1-3), or null.
+ * Only kept when the day matches too, so a post counts for one part at most.
+ */
+export function challengePartFrom(requestedDay?: number | null, requestedPart?: number | null): number | null {
+  const day = challengeDayFrom(requestedDay);
+  if (!day || !requestedPart) return null;
+  const task = taskFor(day);
+  return task?.parts?.some((p) => p.part === requestedPart) ? requestedPart : null;
+}
+
 export function taskFor(day: number): ChallengeTask | undefined {
   return TASKS.find((t) => t.day === day);
 }
@@ -145,6 +261,16 @@ export function lagosClock(now = new Date()) {
 /** Points the next invite is worth, given how many friends she has already added. */
 export function invitePointsFor(alreadyInvited: number) {
   return alreadyInvited < CHALLENGE.inviteFullPointsFor ? CHALLENGE.invitePoints : CHALLENGE.inviteExtraPoints;
+}
+
+export const MIN_SHORT_ANSWER_CHARS = 8;
+
+/** Quick questions: 2 real words are enough ("Jollof rice", "Calm Down by Rema"). */
+export function looksLikeShortAnswer(text: string) {
+  const t = (text || '').trim();
+  if (t.length < MIN_SHORT_ANSWER_CHARS) return false;
+  const words = new Set(t.toLowerCase().split(/[^a-z0-9']+/i).filter((w) => w.length >= 2));
+  return words.size >= 2;
 }
 
 /** At least 3 real words, so "aaaaaaaaaaaaaaaaaaaa" can't win points. */

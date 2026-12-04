@@ -91,6 +91,7 @@ export default function PostCard({
 
   // Ownership: the API now sends `isMine` for every post (including anonymous
   // ones), with a username fallback for older sessions.
+  const isTeam = ['MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN'].includes(user?.role || '');
   const isMyPost = Boolean(
     post.isMine ||
       (user &&
@@ -725,6 +726,23 @@ export default function PostCard({
               </>
             ) : (
               <>
+                {/* The team (founder, crisis leads, moderators) can delete any post */}
+                {isTeam && (
+                  <button
+                    type="button"
+                    onClick={handleDeletePost}
+                    className="w-full flex items-center space-x-3 p-3 hover:bg-rose-50 rounded-2xl text-left transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+                      <Trash2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-rose-600">Delete post (team)</p>
+                      <p className="text-[11px] text-stone-500">Remove this post from the app for everyone</p>
+                    </div>
+                  </button>
+                )}
+
                 {/* Add a note */}
                 <button
                   type="button"

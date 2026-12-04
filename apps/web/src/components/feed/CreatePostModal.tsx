@@ -24,7 +24,7 @@ import { uploadMediaAsset } from '../../lib/upload';
 import { EmojiPicker } from '../ui/EmojiPicker';
 import { pickAudioMimeType, buildRecordingBlob, audioExtension } from '../../lib/audio';
 import { useBodyScrollLock } from '../../lib/useBodyScrollLock';
-import { challengeDayFor } from '../../lib/challengeTask';
+import { challengeFor } from '../../lib/challengeTask';
 
 /** Matches the server limit (and the edit form). Ndidi asked for more than 500. */
 const POST_MAX_LENGTH = 2000;
@@ -36,7 +36,7 @@ interface Props {
   /** Post into this community (when the composer is opened from a community page). */
   communityId?: string;
   /** Opened from the challenge's "Write my post": this post counts for that day's task. */
-  challenge?: { day: number; title: string };
+  challenge?: { day: number; title: string; part?: number | null; partsTotal?: number | null };
 }
 
 interface MentionSister {
@@ -355,9 +355,11 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
 
       if (challenge) {
         payload.challengeDay = challenge.day;
+        // Three-part days: this post counts for this part only
+        if (challenge.part) payload.challengePart = challenge.part;
       } else if (communityId) {
         // A community post counts on Day 3 only when she came via "Find a community"
-        payload.challengeDay = challengeDayFor('communityPost');
+        Object.assign(payload, challengeFor('communityPost'));
       }
 
       if (contentWarning) {
@@ -468,7 +470,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, commun
 
         {challenge && (
           <div className="mt-2 rounded-2xl bg-[#FFF0FA] px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5B103F]">Day {challenge.day} challenge</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5B103F]">Day {challenge.day} challenge{challenge.part ? ` · Part ${challenge.part} of ${challenge.partsTotal || 3}` : ''}</p>
             <p className="mt-0.5 text-sm leading-snug text-[#330821]">{challenge.title}</p>
           </div>
         )}

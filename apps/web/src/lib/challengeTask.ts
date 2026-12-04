@@ -17,6 +17,7 @@ const KIND_FOR_CHECK: Record<string, Kind> = {
   comments_on_posts: 'comment',
   comments_on_strangers: 'comment',
   pinned_reply: 'comment',
+  like_and_comment: 'comment',
   explore_comments: 'storyComment',
   community_post: 'communityPost',
 };
@@ -27,27 +28,35 @@ function nextLagosMidnight(now = Date.now()) {
   return lagos - (lagos % DAY_MS) + DAY_MS - LAGOS_OFFSET_MS;
 }
 
-export function startChallengeTask(day: number, check: string) {
+/** `part` is the part of a three-part day (1-3) whose button she tapped. */
+export function startChallengeTask(day: number, check: string, part?: number | null) {
   if (!KIND_FOR_CHECK[check]) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ day, kind: KIND_FOR_CHECK[check], until: nextLagosMidnight() }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ day, part: part || null, kind: KIND_FOR_CHECK[check], until: nextLagosMidnight() }),
+    );
   } catch {
     // Private mode: nothing to remember
   }
 }
 
-/** The challenge day to send with this action, or undefined when it isn't for the challenge. */
-export function challengeDayFor(kind: Kind): number | undefined {
+/**
+ * What to send with this action so it counts for the challenge:
+ * { challengeDay, challengePart }, or {} when it isn't for the challenge.
+ */
+export function challengeFor(kind: Kind): { challengeDay?: number; challengePart?: number } {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return undefined;
+    if (!raw) return {};
     const t = JSON.parse(raw);
     if (!t || typeof t.day !== 'number' || Date.now() >= t.until) {
       localStorage.removeItem(KEY);
-      return undefined;
+      return {};
     }
-    return t.kind === kind ? t.day : undefined;
+    if (t.kind !== kind) return {};
+    return typeof t.part === 'number' ? { challengeDay: t.day, challengePart: t.part } : { challengeDay: t.day };
   } catch {
-    return undefined;
+    return {};
   }
 }
