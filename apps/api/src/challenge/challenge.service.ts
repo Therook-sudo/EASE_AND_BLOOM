@@ -23,6 +23,8 @@ import {
   lagosClock,
   looksLikeRealWriting,
   looksLikeShortAnswer,
+  partOpensAt,
+  partIsOpen,
   partsOf,
   phaseAt,
   pinnedQuestionFor,
@@ -137,7 +139,8 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
 
   private async isDone(userId: string, day: number, task: ChallengePart): Promise<boolean> {
     const { start, end } = dayWindow(day);
-    const inDay = { gte: start, lt: end };
+    // Only what she did after the part opened (noon for Part 2, 6pm for Part 3)
+    const inDay = { gte: partOpensAt(day, task), lt: end };
     const source = fromChallenge(day, task.part);
 
     switch (task.check) {
@@ -409,6 +412,9 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
               needsPost: Boolean(p.needsPost),
               button: p.button || null,
               done: p.done,
+              // Part 2 opens at noon and Part 3 at 6pm
+              open: partIsOpen(t.day, p, now),
+              opensAt: partOpensAt(t.day, p),
             }))
           : null,
       };
@@ -496,7 +502,13 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     if (!participant) return { live: true, joined: false, todayDone: false };
     const task = taskFor(day)!;
     if (task.check === 'invite_day') return { live: true, joined: true, todayDone: true };
-    return { live: true, joined: true, todayDone: await this.allPartsDone(userId, day) };
+    // Only parts that are open now: no pink dot at 9am for a part that opens at noon
+    const rows = await this.prisma.challengePoint.findMany({
+      where: { challengeId: CHALLENGE.id, userId, source: 'task', day },
+      select: { part: true },
+    });
+    const openParts = partsOf(task).filter((p) => partIsOpen(day, p));
+    return { live: true, joined: true, todayDone: openParts.every((p) => rows.some((r) => r.part === p.part)) };
   }
 
   /** Tasks completed since she last looked, for the "Day 7 done!" pop-up. */
@@ -520,6 +532,11 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
       _count: { _all: true },
     });
     const doneByDay = new Map(dayRows.map((d) => [d.day!, d._count._all]));
+    const doneRows = await this.prisma.challengePoint.findMany({
+      where: { challengeId: CHALLENGE.id, userId, source: 'task', day: { in: [...doneByDay.keys()] } },
+      select: { day: true, part: true },
+    });
+    const doneParts = new Set(doneRows.map((d) => partKey(d.day, d.part)));
     return {
       items: rows.map((r) => {
         const t = r.day ? taskFor(r.day) : undefined;
@@ -531,6 +548,8 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
           part: ofParts ? r.part : null,
           partsTotal: ofParts || null,
           partsDone: ofParts ? doneByDay.get(r.day!) || 0 : null,
+          // The next part still to do opens later today (e.g. "Part 2 opens at 12pm")
+          nextPart: ofParts ? this.nextPartLater(r.day!, doneParts) : null,
         };
       }),
       total: total._sum.amount || 0,
@@ -562,13 +581,13 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** Every part of that day is done (a one-task day has one part). */
-  private async allPartsDone(userId: string, day: number) {
-    const done = await this.prisma.challengePoint.count({
-      where: { challengeId: CHALLENGE.id, userId, source: 'task', day },
-    });
-    return done >= partsOf(taskFor(day)!).length;
+  /** The next part of that day she hasn't done, if it opens later than now. */
+  private nextPartLater(day: number, doneParts: Set<string>) {
+    const next = partsOf(taskFor(day)!).find((p) => !doneParts.has(partKey(day, p.part)));
+    if (!next || partIsOpen(day, next)) return null;
+    return { part: next.part, opensAt: partOpensAt(day, next) };
   }
+
 
   // ---------------------------------------------------------------------------
   // Invites

@@ -50,6 +50,8 @@ export interface ChallengePart {
   button?: string;
   /** A quick question ("your mood in three words"): a short answer counts */
   short?: boolean;
+  /** Lagos hour the part opens (0 = midnight). Open until the day ends. */
+  opensAtHour?: number;
 }
 
 export const CHALLENGE = {
@@ -87,13 +89,20 @@ const P = (part: number, title: string, points: number, button: string, extra: P
 });
 
 /** A day with three parts: each is checked and awarded on its own. */
+/**
+ * When each part opens (Lagos time), so members come back through the day:
+ * Part 1 from midnight, Part 2 from noon, Part 3 from 6pm. A part stays open
+ * until midnight, so someone who only comes on at night can still do all three.
+ */
+export const PART_OPENS_AT_HOUR: Record<number, number> = { 1: 0, 2: 12, 3: 18 };
+
 function threeParts(day: number, parts: ChallengePart[]): ChallengeTask {
   return {
     day,
     title: 'Three little tasks today. Do one, two or all three.',
     points: parts.reduce((s, p) => s + p.points, 0),
     check: 'parts',
-    parts,
+    parts: parts.map((p) => ({ ...p, opensAtHour: PART_OPENS_AT_HOUR[p.part] ?? 0 })),
   };
 }
 
@@ -244,8 +253,18 @@ export function challengeDayFrom(requested?: number | null): number {
 export function challengePartFrom(requestedDay?: number | null, requestedPart?: number | null): number | null {
   const day = challengeDayFrom(requestedDay);
   if (!day || !requestedPart) return null;
-  const task = taskFor(day);
-  return task?.parts?.some((p) => p.part === requestedPart) ? requestedPart : null;
+  const part = taskFor(day)?.parts?.find((p) => p.part === requestedPart);
+  // A part that hasn't opened yet doesn't count
+  return part && partIsOpen(day, part) ? requestedPart : null;
+}
+
+/** When a part opens (a one-task day's single part opens at midnight). */
+export function partOpensAt(day: number, part: { opensAtHour?: number }) {
+  return new Date(dayWindow(day).start.getTime() + (part.opensAtHour || 0) * 60 * 60 * 1000);
+}
+
+export function partIsOpen(day: number, part: { opensAtHour?: number }, now = new Date()) {
+  return now >= partOpensAt(day, part);
 }
 
 export function taskFor(day: number): ChallengeTask | undefined {

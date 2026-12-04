@@ -18,6 +18,15 @@ interface CelebrationItem {
   part?: number | null;
   partsTotal?: number | null;
   partsDone?: number | null;
+  /** The next part opens later today */
+  nextPart?: { part: number; opensAt: string } | null;
+}
+
+/** "12pm", "6pm" in Lagos time */
+function lagosHour(iso: string) {
+  const h = Number(new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', hour12: false }));
+  if (h === 12) return '12pm';
+  return h < 12 ? `${h}am` : `${h - 12}pm`;
 }
 
 interface Celebration {
@@ -122,7 +131,9 @@ export function ChallengeWatcher() {
           You earned <span className="font-bold text-[#E0479E]">{earned} points</span>. You now have {shown.total} in total.
         </p>
         <p className="mt-3 text-xs leading-relaxed text-stone-500">
-          {isPart && partsLeft > 0 && latest.day === shown.today
+          {isPart && partsLeft > 0 && latest.day === shown.today && latest.nextPart
+            ? `${latest.partsDone} of ${latest.partsTotal} parts done today. Part ${latest.nextPart.part} opens at ${lagosHour(latest.nextPart.opensAt)}, so come back then for more points.`
+            : isPart && partsLeft > 0 && latest.day === shown.today
             ? `${latest.partsDone} of ${latest.partsTotal} parts done today. ${
                 partsLeft === 1
                   ? 'One part is still open until midnight. Start it with its button on the challenge page.'

@@ -28,6 +28,17 @@ interface TaskPart {
   needsPost: boolean;
   button: string | null;
   done: boolean;
+  /** Part 2 opens at noon and Part 3 at 6pm (Lagos time) */
+  open: boolean;
+  opensAt: string;
+}
+
+/** "12pm", "6pm" in Lagos time */
+function lagosHour(iso: string) {
+  const h = Number(new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', hour12: false }));
+  if (h === 0) return 'midnight';
+  if (h === 12) return '12pm';
+  return h < 12 ? `${h}am` : `${h - 12}pm`;
 }
 
 interface ChallengeData {
@@ -378,7 +389,12 @@ export default function ChallengePage() {
                             </p>
                           </div>
                           <p className="mt-1.5 text-sm leading-relaxed text-[#2C2623]">{p.title}</p>
-                          {!p.done && (
+                          {!p.done && !p.open && (
+                            <p className="mt-2.5 inline-block rounded-full border border-black/[0.1] px-4 py-1.5 text-xs font-semibold text-stone-500">
+                              Opens at {lagosHour(p.opensAt)}
+                            </p>
+                          )}
+                          {!p.done && p.open && (
                             <button
                               type="button"
                               onClick={() => goDoIt(p)}
@@ -391,7 +407,11 @@ export default function ChallengePage() {
                       ))}
                     </ul>
                     <p className="mt-3 text-xs font-semibold text-stone-600">
-                      {t.parts.map((p) => `Part ${p.part} ${p.done ? 'done' : 'to go'}`).join(', ')}
+                      {t.parts
+                        .map((p) =>
+                          p.done ? `Part ${p.part} done` : p.open ? `Part ${p.part} to go` : `Part ${p.part} opens at ${lagosHour(p.opensAt)}`,
+                        )
+                        .join(', ')}
                     </p>
                   </>
                 )}
@@ -432,7 +452,9 @@ export default function ChallengePage() {
                         !t.isInviteDay && (
                           <p className="mt-3 text-xs leading-relaxed text-stone-500">
                             {t.parts
-                              ? 'Do one, two or all three parts, each with its own button, then tap Mark as done.'
+                              ? t.parts.every((p) => p.open)
+                                ? 'All three parts are open until midnight. Do each one with its own button, then tap Mark as done.'
+                                : 'Part 2 opens at 12pm and Part 3 at 6pm, and each stays open until midnight. Do each part with its own button, then tap Mark as done.'
                               : 'Do the task first, then tap Mark as done.'}
                           </p>
                         )
@@ -635,7 +657,7 @@ function HowItWorks({ data }: { data: ChallengeData }) {
             Do the task, then tap Mark as done and your points are added straight away. Often we'll notice on our own
             and cheer you on before you even tap.
           </Step>
-          <Step n={3}>Some days have three parts. Each part has its own button and its own points, so do one, two or all three. Every part needs its own post, made with that part's button.</Step>
+          <Step n={3}>Some days have three parts. Each part has its own button and its own points, so do one, two or all three. Part 1 opens at midnight, Part 2 at 12pm and Part 3 at 6pm, and each stays open until the day ends. Every part needs its own post, made with that part's button.</Step>
           <Step n={4}>Always start the day's task from the button on this page. Only what you do from there counts, and only on its own day. Missed one? No stress, just pick up again tomorrow.</Step>
           <Step n={5}>
             Invite friends to Ease & Bloom and add them on this page. You get {c.invitePoints} points for each of your
