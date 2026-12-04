@@ -1217,6 +1217,8 @@ export class PostsService {
       // For anonymous posts the authorId is NEVER exposed — this flag is the
       // only way the client knows it can offer "Delete my post".
       isMine: Boolean(currentUserId && post.authorId === currentUserId),
+      // Pinned posts say what they are: the welcome post, or today's challenge question
+      pinKind: post.isPinned ? post.pinKind || null : null,
       mediaUrls: post.mediaUrls,
       isAnonymous,
       author,

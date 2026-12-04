@@ -180,6 +180,8 @@ model Post {
   
   status            String      @default("published") // pending_scan, published, hidden_under_review, deleted
   isPinned          Boolean     @default(false)
+  /// What a pinned post is for: "welcome" (the permanent welcome from the mod) or "challenge" (a day's challenge question)
+  pinKind           String?
   /// Written from the challenge's "Write my post" button on this day (1-25); 0 = an ordinary post.
   /// null = posted before this was recorded (2 Dec 2026), judged by the old rule.
   challengeDay      Int?

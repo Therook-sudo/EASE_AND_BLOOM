@@ -891,7 +891,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
         }
         await this.once(`pin:${task.day}`, async () => {
           const post = await this.prisma.post.create({
-            data: { authorId: hostId, content: pinnedQuestionFor(task)!, status: 'published', isPinned: true },
+            data: { authorId: hostId, content: pinnedQuestionFor(task)!, status: 'published', isPinned: true, pinKind: 'challenge' },
           });
           await this.prisma.challengePin.create({
             data: { challengeId: CHALLENGE.id, day: task.day, postId: post.id },
@@ -909,7 +909,11 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async hostUserId(): Promise<string | null> {
+  /**
+   * The mod account that posts for the team (Sisi Eko). With
+   * `allowFounder: false` it returns null instead of falling back to the founder.
+   */
+  async hostUserId({ allowFounder = true } = {}): Promise<string | null> {
     if (CHALLENGE.hostUsername) {
       const p = await this.prisma.profile.findFirst({
         where: { username: { equals: CHALLENGE.hostUsername, mode: 'insensitive' } },
@@ -938,6 +942,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
       select: { id: true },
     });
     if (host) return host.id;
+    if (!allowFounder) return null;
     this.logger.warn(`No team account called ${CHALLENGE.hostName}; posting the pinned question from the founder.`);
     const founder = await this.prisma.user.findFirst({
       where: { role: 'SUPER_ADMIN', isSuspended: false, profile: { isNot: null } },

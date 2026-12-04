@@ -26,7 +26,8 @@ import {
   Volume2,
   Trash2,
   Pencil,
-  Pin
+  Pin,
+  Gift
 } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
@@ -375,8 +376,16 @@ export default function PostCard({
               <p className="text-xs text-stone-500">
                 {post.isPinned && (
                   <span className="mr-1 inline-flex items-center gap-0.5 font-semibold text-[#B5176F]">
-                    <Pin className="w-3 h-3" aria-hidden="true" />
-                    Pinned ·
+                    {post.pinKind === 'challenge' ? (
+                      <Gift className="w-3 h-3" aria-hidden="true" />
+                    ) : (
+                      <Pin className="w-3 h-3" aria-hidden="true" />
+                    )}
+                    {post.pinKind === 'challenge'
+                      ? "Today's challenge question ·"
+                      : post.pinKind === 'welcome'
+                      ? 'Pinned welcome ·'
+                      : 'Pinned ·'}
                   </span>
                 )}
                 {hiddenAuthor ? (
