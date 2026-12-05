@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'crypto';
 import { MailService, emailLayout, escapeHtml } from '../mail/mail.service';
 import { RateLimiter } from './rate-limiter';
 import { UploadsService } from '../uploads/uploads.service';
+import { EmailSenderService } from '../email/email-sender.service';
 
 const BCRYPT_ROUNDS = 12;
 const RESET_LINK_MINUTES = 30;
@@ -41,6 +42,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly mail: MailService,
     private readonly uploads: UploadsService,
+    private readonly emailSender: EmailSenderService,
   ) {}
 
   private readonly logger = new Logger(AuthService.name);
@@ -157,6 +159,9 @@ export class AuthService {
       },
       include: { profile: true },
     });
+
+    // One welcome email, never awaited: a delivery problem must not fail the sign-up.
+    this.emailSender.sendWelcome(user).catch(() => undefined);
 
     const token = this.generateToken(user);
     return {
@@ -306,8 +311,13 @@ export class AuthService {
       });
     }
 
-    // Existing members get the same sign-in alert as a password sign-in.
-    if (!isNewUser) this.sendSignInAlert(user);
+    // Only a brand-new account gets the welcome email; existing members get the
+    // same sign-in alert as a password sign-in.
+    if (isNewUser) {
+      this.emailSender.sendWelcome(user).catch(() => undefined);
+    } else {
+      this.sendSignInAlert(user);
+    }
 
     const token = this.generateToken(user);
     return {

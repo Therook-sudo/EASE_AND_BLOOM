@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MailService, emailLayout, escapeHtml } from '../mail/mail.service';
 import { appPublicUrl } from '../common/app-url';
+import { BRAND_NAME } from '../common/brand';
 import { EmailPreferencesService } from './email-preferences.service';
 
 export interface EmailMember {
@@ -34,8 +35,9 @@ const ACTIVITY_SENTENCES: Record<string, (who: string) => string> = {
 };
 
 /**
- * The two optional emails. Both carry a "Manage email preferences" link (and
- * the digest an "Unsubscribe" link) that works without signing in.
+ * The welcome email and the two optional emails. The welcome is an account
+ * email, always sent once; the other two carry a "Manage email preferences"
+ * link (and the digest an "Unsubscribe" link) that works without signing in.
  */
 @Injectable()
 export class EmailSenderService {
@@ -77,6 +79,52 @@ export class EmailSenderService {
     return lines;
   }
 
+  /**
+   * Sent once, right after an account is created by password or Google. It is
+   * an account email, so it is sent whatever her optional choices are; it says
+   * where those choices live and how quiet hours work.
+   */
+  async sendWelcome(user: EmailMember): Promise<boolean> {
+    const firstName = (user.profile?.displayName || '').trim().split(/\s+/)[0] || 'there';
+    const manage = await this.manageUrl(user.id);
+    const app = this.appUrl();
+
+    return this.mail.send({
+      to: user.email,
+      subject: `Welcome to ${BRAND_NAME}, Bloomer`,
+      text: `Hi ${firstName},
+
+Welcome to ${BRAND_NAME}! We are so happy you're here.
+
+This is a space made for women like you. A place to talk about your health, your body and your mind without shame or judgment. Whatever brought you here today, you don't have to figure it all out alone.
+
+Take your time to look around, ask your questions and connect with other Bloomers. There's no right or wrong way to start. Just come as you are.
+
+We can't wait to grow with you.
+
+With love,
+The ${BRAND_NAME} Team
+
+Open the sanctuary feed: ${app}
+
+Manage email preferences: ${manage}`,
+      html: emailLayout(
+        `Welcome to ${escapeHtml(BRAND_NAME)}`,
+        `<p>Hi ${escapeHtml(firstName)},</p>
+         <p>Welcome to ${escapeHtml(BRAND_NAME)}! We are so happy you're here.</p>
+         <p>This is a space made for women like you. A place to talk about your health, your body and your mind without shame or judgment. Whatever brought you here today, you don't have to figure it all out alone.</p>
+         <p>Take your time to look around, ask your questions and connect with other Bloomers. There's no right or wrong way to start. Just come as you are.</p>
+         <p>We can't wait to grow with you.</p>
+         <p>With love,<br>The ${escapeHtml(BRAND_NAME)} Team</p>
+         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open the sanctuary</a></p>`,
+        {
+          note: 'Notifications and optional emails wait during your quiet hours (10pm–8am by default); you can change them in Settings. This one-time welcome is part of setting up your account.',
+          links: [{ label: 'Manage email preferences', url: manage }],
+        },
+      ),
+    });
+  }
+
   async sendCommunityActivity(user: EmailMember, items: ActivityEmailItem[]): Promise<boolean> {
     const name = user.profile?.displayName || 'there';
     const lines = this.activityLines(items);
@@ -87,15 +135,15 @@ export class EmailSenderService {
 
     return this.mail.send({
       to: user.email,
-      subject: 'A little love from your sisters on Ease & Bloom',
-      text: `Hi ${name},\n\n${lines.map((line) => `• ${line}`).join('\n')}\n\nOpen Ease & Bloom: ${app}\n\nYou're getting this because you chose community activity emails.\nManage email preferences: ${manage}`,
+      subject: `A little love from your sisters on ${BRAND_NAME}`,
+      text: `Hi ${name},\n\n${lines.map((line) => `• ${line}`).join('\n')}\n\nOpen ${BRAND_NAME}: ${app}\n\nYou're getting this because you chose community activity emails.\nManage email preferences: ${manage}`,
       html: emailLayout(
         'A little love from your sisters',
         `<p>Hi ${escapeHtml(name)},</p>
          <ul style="padding-left:18px;margin:8px 0">${lines
            .map((line) => `<li style="margin:6px 0">${escapeHtml(line)}</li>`)
            .join('')}</ul>
-         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open Ease &amp; Bloom</a></p>`,
+         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open ${escapeHtml(BRAND_NAME)}</a></p>`,
         {
           note: "You're getting this because you chose community activity emails.",
           links: [{ label: 'Manage email preferences', url: manage }],
@@ -125,14 +173,14 @@ export class EmailSenderService {
 
     return this.mail.send({
       to: user.email,
-      subject: 'Your weekly Ease & Bloom digest',
-      text: `Hi ${name},\n\nA gentle look back at this week in the sanctuary:\n\n${textPosts}\n\nOpen Ease & Bloom: ${app}\n\nYou're getting the weekly digest because you chose it.\nManage email preferences: ${manage}\nUnsubscribe: ${unsubscribe}`,
+      subject: `Your weekly ${BRAND_NAME} digest`,
+      text: `Hi ${name},\n\nA gentle look back at this week in the sanctuary:\n\n${textPosts}\n\nOpen ${BRAND_NAME}: ${app}\n\nYou're getting the weekly digest because you chose it.\nManage email preferences: ${manage}\nUnsubscribe: ${unsubscribe}`,
       html: emailLayout(
         'Your week in the sanctuary',
         `<p>Hi ${escapeHtml(name)},</p>
          <p>A gentle look back at this week:</p>
          ${htmlPosts}
-         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open Ease &amp; Bloom</a></p>`,
+         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open ${escapeHtml(BRAND_NAME)}</a></p>`,
         {
           note: "You're getting the weekly digest because you chose it.",
           links: [

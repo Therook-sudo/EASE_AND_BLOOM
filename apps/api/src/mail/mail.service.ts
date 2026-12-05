@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { BRAND_NAME } from '../common/brand';
 
 interface MailMessage {
   to: string;
@@ -32,7 +33,7 @@ export class MailService {
 
   async send(message: MailMessage): Promise<boolean> {
     const apiKey = this.config.get<string>('RESEND_API_KEY');
-    const from = this.config.get<string>('MAIL_FROM') || 'Ease & Bloom <hello@easeandbloom.org>';
+    const from = this.config.get<string>('MAIL_FROM') || `${BRAND_NAME} <hello@easeandbloom.org>`;
     this.lastError = null;
 
     if (!apiKey) {
@@ -85,7 +86,7 @@ export interface EmailFooter {
 export function emailLayout(title: string, body: string, footer?: EmailFooter) {
   const note =
     footer?.note ||
-    "You're getting this because of a request on your Ease &amp; Bloom account.";
+    `You're getting this because of a request on your ${escapeHtml(BRAND_NAME)} account.`;
   const links = footer?.links?.length
     ? `<p style="font-size:12px;color:#9C918A;padding-top:6px">${footer.links
         .map(
@@ -99,7 +100,7 @@ export function emailLayout(title: string, body: string, footer?: EmailFooter) {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAF7F5;padding:32px 16px">
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #EBE5DF;border-radius:20px;padding:32px">
-        <tr><td style="font-size:20px;font-weight:700;color:#E0399B;padding-bottom:4px">Ease &amp; Bloom</td></tr>
+        <tr><td style="font-size:20px;font-weight:700;color:#E0399B;padding-bottom:4px">${escapeHtml(BRAND_NAME)}</td></tr>
         <tr><td style="font-size:18px;font-weight:700;padding:16px 0 8px">${title}</td></tr>
         <tr><td style="font-size:14px;line-height:1.6;color:#4A403B">${body}</td></tr>
       </table>
