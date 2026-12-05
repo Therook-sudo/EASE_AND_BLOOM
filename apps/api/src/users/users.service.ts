@@ -28,6 +28,8 @@ export class UsersService {
             quizVerified: true,
             quizCompletedAt: true,
             createdAt: true,
+            emailCommunityActivity: true,
+            emailWeeklyDigest: true,
           },
         },
       },
@@ -62,12 +64,16 @@ export class UsersService {
 
   async updateMyProfile(userId: string, dto: UpdateProfileDto) {
     await this.links.assertSafe((dto as any).bio, userId, 'bio');
+    // Email choices live on the account, not the profile.
+    const { emailCommunityActivity, emailWeeklyDigest, ...profileChanges } = dto;
     const updated = await this.prisma.profile.update({
       where: { userId },
       data: {
-        ...dto,
+        ...profileChanges,
         // An inline photo is stored separately so lists that show avatars stay small
-        ...(dto.avatarUrl !== undefined ? { avatarUrl: (await this.media.externalize(dto.avatarUrl)) || null } : {}),
+        ...(profileChanges.avatarUrl !== undefined
+          ? { avatarUrl: (await this.media.externalize(profileChanges.avatarUrl)) || null }
+          : {}),
       },
       include: {
         user: {
@@ -76,6 +82,8 @@ export class UsersService {
             email: true,
             role: true,
             quizVerified: true,
+            emailCommunityActivity: true,
+            emailWeeklyDigest: true,
           },
         },
       },
@@ -83,6 +91,26 @@ export class UsersService {
 
     // December Challenge Day 1: profile photo and bio
     this.challenge.onActivity(userId);
+
+    if (emailCommunityActivity !== undefined || emailWeeklyDigest !== undefined) {
+      const user = await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          ...(emailCommunityActivity !== undefined ? { emailCommunityActivity } : {}),
+          ...(emailWeeklyDigest !== undefined ? { emailWeeklyDigest } : {}),
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          quizVerified: true,
+          emailCommunityActivity: true,
+          emailWeeklyDigest: true,
+        },
+      });
+      return { ...updated, user };
+    }
+
     return updated;
   }
 

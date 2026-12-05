@@ -18,6 +18,9 @@ export interface AuthUser {
   role: 'MEMBER' | 'MODERATOR' | 'CRISIS_LEAD' | 'SUPER_ADMIN';
   quizVerified: boolean;
   quizCompletedAt?: string | null;
+  /** Optional email choices; account and safety email is always on. */
+  emailCommunityActivity?: boolean;
+  emailWeeklyDigest?: boolean;
   profile: UserProfile;
 }
 
@@ -35,6 +38,7 @@ interface AuthState {
   setAuth: (user: AuthUser, token: string) => void;
   logout: () => void;
   setQuizVerified: (verified: boolean) => void;
+  updateUser: (updates: Partial<AuthUser>) => void;
   updateProfile: (profile: Partial<UserProfile>) => void;
   openAuthModal: (tab?: 'login' | 'register') => void;
   closeAuthModal: () => void;
@@ -80,6 +84,17 @@ export const useAuthStore = create<AuthState>((set) => ({
         localStorage.setItem('ease_bloom_user', JSON.stringify(updatedUser));
       }
       return { user: updatedUser, isQuizModalOpen: false };
+    });
+  },
+
+  updateUser: (updates) => {
+    set((state) => {
+      if (!state.user) return state;
+      const updatedUser = { ...state.user, ...updates };
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ease_bloom_user', JSON.stringify(updatedUser));
+      }
+      return { user: updatedUser };
     });
   },
 

@@ -186,6 +186,9 @@ export class AuthService {
       throw new UnauthorizedException(user.suspendedReason || 'Account suspended by moderation.');
     }
 
+    // Always sent, whatever her optional email choices are.
+    this.sendSignInAlert(user);
+
     const token = this.generateToken(user);
     return {
       message: 'Welcome back to the Ease & Bloom community.',
@@ -302,6 +305,9 @@ export class AuthService {
         include: { profile: true },
       });
     }
+
+    // Existing members get the same sign-in alert as a password sign-in.
+    if (!isNewUser) this.sendSignInAlert(user);
 
     const token = this.generateToken(user);
     return {
@@ -587,6 +593,41 @@ export class AuthService {
     return { message: 'Your account has been deleted.' };
   }
 
+  /**
+   * "Someone signed in" alert. Always sent (not an optional email); repeated
+   * sign-ins within 15 minutes are treated as the same event.
+   */
+  private sendSignInAlert(user: {
+    id: string;
+    email: string;
+    lastSignInAlertAt?: Date | null;
+    profile?: { displayName?: string | null } | null;
+  }) {
+    const now = new Date();
+    if (user.lastSignInAlertAt && now.getTime() - user.lastSignInAlertAt.getTime() < 15 * MINUTE) {
+      return;
+    }
+    this.prisma.user
+      .update({ where: { id: user.id }, data: { lastSignInAlertAt: now } })
+      .catch(() => undefined);
+
+    const name = escapeHtml(user.profile?.displayName || 'there');
+    this.mail
+      .send({
+        to: user.email,
+        subject: 'New sign-in to your Ease & Bloom account',
+        text: `Hi ${user.profile?.displayName || 'there'},\n\nSomeone just signed in to your Ease & Bloom account.\n\nIf this was you, no need to do anything.\n\nIf it wasn't, reset your password straight away at ${this.appUrl()}/forgot-password and reply to this email.`,
+        html: emailLayout(
+          'New sign-in',
+          `<p>Hi ${name},</p>
+           <p>Someone just signed in to your Ease &amp; Bloom account.</p>
+           <p><b>If this was you,</b> no need to do anything.</p>
+           <p><b>If it wasn't,</b> <a href="${this.appUrl()}/forgot-password" style="color:#E0399B">reset your password</a> straight away and reply to this email.</p>`,
+        ),
+      })
+      .catch(() => undefined);
+  }
+
   private sendPasswordChangedEmail(user: { email: string; profile?: { displayName?: string | null } | null }) {
     const name = escapeHtml(user.profile?.displayName || 'there');
     this.mail
@@ -614,7 +655,7 @@ export class AuthService {
   }
 
   private sanitizeUser(user: any) {
-    const { passwordHash, passwordResetTokens, ...sanitized } = user;
+    const { passwordHash, passwordResetTokens, emailPreferencesToken, ...sanitized } = user;
     return sanitized;
   }
 }

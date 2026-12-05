@@ -1,0 +1,146 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { MailService, emailLayout, escapeHtml } from '../mail/mail.service';
+import { appPublicUrl } from '../common/app-url';
+import { EmailPreferencesService } from './email-preferences.service';
+
+export interface EmailMember {
+  id: string;
+  email: string;
+  profile?: { displayName?: string | null } | null;
+}
+
+export interface ActivityEmailItem {
+  eventType: string;
+  actorName: string;
+}
+
+export interface DigestEmailPost {
+  id: string;
+  content: string;
+  authorName: string;
+}
+
+const ACTIVITY_SENTENCES: Record<string, (who: string) => string> = {
+  like_received: (who) => `${who} sent you love`,
+  reply_received: (who) => `${who} replied to your post`,
+  note_verified: (who) => `${who} added community context to your post`,
+  mention: (who) => `${who} tagged you in a post`,
+  follow_received: (who) => `${who} started following you`,
+  follow_request: (who) => `${who} wants to follow you`,
+  follow_accepted: (who) => `${who} accepted your follow`,
+  connect_request: (who) => `${who} wants to connect with you`,
+  connect_accepted: (who) => `${who} accepted your request`,
+};
+
+/**
+ * The two optional emails. Both carry a "Manage email preferences" link (and
+ * the digest an "Unsubscribe" link) that works without signing in.
+ */
+@Injectable()
+export class EmailSenderService {
+  constructor(
+    private readonly mail: MailService,
+    private readonly config: ConfigService,
+    private readonly preferences: EmailPreferencesService,
+  ) {}
+
+  private appUrl() {
+    return appPublicUrl(this.config);
+  }
+
+  private async manageUrl(userId: string) {
+    const token = await this.preferences.ensureToken(userId);
+    return `${this.appUrl()}/email-preferences/${token}`;
+  }
+
+  private who(names: string[]) {
+    if (names.length === 0) return 'A sister';
+    if (names.length === 1) return names[0];
+    const others = names.length - 1;
+    return `${names[0]} and ${others} other${others === 1 ? '' : 's'}`;
+  }
+
+  private activityLines(items: ActivityEmailItem[]) {
+    const namesByType = new Map<string, string[]>();
+    for (const item of items) {
+      const names = namesByType.get(item.eventType) || [];
+      if (!names.includes(item.actorName)) names.push(item.actorName);
+      namesByType.set(item.eventType, names);
+    }
+
+    const lines: string[] = [];
+    for (const [eventType, names] of namesByType) {
+      const sentence = ACTIVITY_SENTENCES[eventType];
+      if (sentence) lines.push(sentence(this.who(names)));
+    }
+    return lines;
+  }
+
+  async sendCommunityActivity(user: EmailMember, items: ActivityEmailItem[]): Promise<boolean> {
+    const name = user.profile?.displayName || 'there';
+    const lines = this.activityLines(items);
+    if (!lines.length) return false;
+
+    const manage = await this.manageUrl(user.id);
+    const app = this.appUrl();
+
+    return this.mail.send({
+      to: user.email,
+      subject: 'A little love from your sisters on Ease & Bloom',
+      text: `Hi ${name},\n\n${lines.map((line) => `• ${line}`).join('\n')}\n\nOpen Ease & Bloom: ${app}\n\nYou're getting this because you chose community activity emails.\nManage email preferences: ${manage}`,
+      html: emailLayout(
+        'A little love from your sisters',
+        `<p>Hi ${escapeHtml(name)},</p>
+         <ul style="padding-left:18px;margin:8px 0">${lines
+           .map((line) => `<li style="margin:6px 0">${escapeHtml(line)}</li>`)
+           .join('')}</ul>
+         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open Ease &amp; Bloom</a></p>`,
+        {
+          note: "You're getting this because you chose community activity emails.",
+          links: [{ label: 'Manage email preferences', url: manage }],
+        },
+      ),
+    });
+  }
+
+  async sendWeeklyDigest(user: EmailMember, posts: DigestEmailPost[]): Promise<boolean> {
+    if (!posts.length) return false;
+
+    const name = user.profile?.displayName || 'there';
+    const manage = await this.manageUrl(user.id);
+    const unsubscribe = `${manage}?unsubscribe=digest`;
+    const app = this.appUrl();
+
+    const textPosts = posts
+      .map((post) => `• “${post.content}” — ${post.authorName}\n  ${app}/p/${post.id}`)
+      .join('\n\n');
+
+    const htmlPosts = posts
+      .map(
+        (post) =>
+          `<p style="margin:12px 0"><a href="${app}/p/${post.id}" style="color:#2C2623;text-decoration:none"><b>“${escapeHtml(post.content)}”</b></a><br><span style="font-size:12px;color:#9C918A">${escapeHtml(post.authorName)}</span></p>`,
+      )
+      .join('');
+
+    return this.mail.send({
+      to: user.email,
+      subject: 'Your weekly Ease & Bloom digest',
+      text: `Hi ${name},\n\nA gentle look back at this week in the sanctuary:\n\n${textPosts}\n\nOpen Ease & Bloom: ${app}\n\nYou're getting the weekly digest because you chose it.\nManage email preferences: ${manage}\nUnsubscribe: ${unsubscribe}`,
+      html: emailLayout(
+        'Your week in the sanctuary',
+        `<p>Hi ${escapeHtml(name)},</p>
+         <p>A gentle look back at this week:</p>
+         ${htmlPosts}
+         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open Ease &amp; Bloom</a></p>`,
+        {
+          note: "You're getting the weekly digest because you chose it.",
+          links: [
+            { label: 'Manage email preferences', url: manage },
+            { label: 'Unsubscribe', url: unsubscribe },
+          ],
+        },
+      ),
+    });
+  }
+}

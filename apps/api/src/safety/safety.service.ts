@@ -4,6 +4,7 @@ import { RateLimiter } from '../auth/rate-limiter';
 import { LinkSafetyService, isProtectedDomain, registrableDomain } from './link-safety.service';
 import { CreateReportDto } from './dto/safety.dto';
 import { AUTOMATIC_CHECK_MARKER } from '../common/automatic-report';
+import { MailService, emailLayout, escapeHtml } from '../mail/mail.service';
 
 const MODERATOR_ROLES = ['MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN'];
 /** This many different members reporting a post or reply hides it until a moderator looks */
@@ -17,6 +18,7 @@ export class SafetyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly links: LinkSafetyService,
+    private readonly mail: MailService,
   ) {}
 
   // ---------- Blocks and mutes ----------
@@ -334,23 +336,42 @@ export class SafetyService {
       resolution = 'No rule broken';
     } else if (action === 'remove') {
       if (report.targetType === 'post' && report.targetId) {
+        const post = await this.prisma.post.findUnique({
+          where: { id: report.targetId },
+          select: { author: { select: { email: true, profile: { select: { displayName: true } } } } },
+        });
         await this.prisma.post.updateMany({ where: { id: report.targetId }, data: { status: 'removed' } });
+        this.sendContentRemovedEmail(post?.author, 'post');
       } else if (report.targetType === 'comment' && report.targetId) {
+        const comment = await this.prisma.comment.findUnique({
+          where: { id: report.targetId },
+          select: { author: { select: { email: true, profile: { select: { displayName: true } } } } },
+        });
         await this.prisma.comment.updateMany({ where: { id: report.targetId }, data: { status: 'removed' } });
+        this.sendContentRemovedEmail(comment?.author, 'reply');
       } else if (report.targetType === 'message' && report.targetId) {
+        const message = await this.prisma.message.findUnique({
+          where: { id: report.targetId },
+          select: { sender: { select: { email: true, profile: { select: { displayName: true } } } } },
+        });
         await this.prisma.message.updateMany({ where: { id: report.targetId }, data: { content: 'This message was removed by a moderator.' } });
+        this.sendContentRemovedEmail(message?.sender, 'message');
       } else {
         throw new BadRequestException('There is no post, reply or message to remove for this report.');
       }
       resolution = 'Content removed';
     } else if (action === 'suspend') {
       if (!report.reportedUserId) throw new BadRequestException('That account no longer exists.');
-      const target = await this.prisma.user.findUnique({ where: { id: report.reportedUserId } });
+      const target = await this.prisma.user.findUnique({
+        where: { id: report.reportedUserId },
+        include: { profile: true },
+      });
       if (target && MODERATOR_ROLES.includes(target.role)) throw new BadRequestException("Team accounts can't be suspended here.");
       await this.prisma.user.update({
         where: { id: report.reportedUserId },
         data: { isSuspended: true, suspendedReason: 'Your account has been paused for breaking the Code of Conduct. Email hello@easeandbloom.org to appeal.' },
       });
+      this.sendSuspensionEmail(target);
       resolution = 'Account suspended';
     } else if (action === 'ban_website') {
       const domain = report.targetType === 'link' ? report.targetId : null;
@@ -400,5 +421,49 @@ export class SafetyService {
     await this.prisma.blockedDomain.deleteMany({ where: { domain } });
     this.links.clearBannedCache();
     return { message: `${domain} is allowed again.` };
+  }
+
+  /**
+   * Safety email, always sent whatever her optional email choices are.
+   * Best effort: never slows down or fails the moderator's action.
+   */
+  private sendSuspensionEmail(user: { email: string; profile?: { displayName?: string | null } | null } | null) {
+    if (!user) return;
+    const name = escapeHtml(user.profile?.displayName || 'there');
+    this.mail
+      .send({
+        to: user.email,
+        subject: 'Your Ease & Bloom account has been paused',
+        text: `Hi ${user.profile?.displayName || 'there'},\n\nYour Ease & Bloom account has been paused for breaking the Code of Conduct.\n\nIf you think this is a mistake, email hello@easeandbloom.org to appeal.`,
+        html: emailLayout(
+          'Your account has been paused',
+          `<p>Hi ${name},</p>
+           <p>Your Ease &amp; Bloom account has been paused for breaking the Code of Conduct.</p>
+           <p>If you think this is a mistake, email <a href="mailto:hello@easeandbloom.org" style="color:#E0399B">hello@easeandbloom.org</a> to appeal.</p>`,
+        ),
+      })
+      .catch(() => undefined);
+  }
+
+  private sendContentRemovedEmail(
+    author: { email: string; profile?: { displayName?: string | null } | null } | null | undefined,
+    what: 'post' | 'reply' | 'message',
+  ) {
+    if (!author) return;
+    const name = escapeHtml(author.profile?.displayName || 'there');
+    const label = what === 'reply' ? 'reply' : what;
+    this.mail
+      .send({
+        to: author.email,
+        subject: `Your ${label} was removed from Ease & Bloom`,
+        text: `Hi ${author.profile?.displayName || 'there'},\n\nA moderator removed your ${label} because it broke our Code of Conduct. You can read the Community Guidelines in the app.\n\nIf you think this is a mistake, email hello@easeandbloom.org.`,
+        html: emailLayout(
+          `Your ${label} was removed`,
+          `<p>Hi ${name},</p>
+           <p>A moderator removed your ${label} because it broke our Code of Conduct. You can read the Community Guidelines in the app.</p>
+           <p>If you think this is a mistake, email <a href="mailto:hello@easeandbloom.org" style="color:#E0399B">hello@easeandbloom.org</a>.</p>`,
+        ),
+      })
+      .catch(() => undefined);
   }
 }

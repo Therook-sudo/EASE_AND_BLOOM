@@ -74,8 +74,26 @@ export class MailService {
   }
 }
 
+export interface EmailFooter {
+  /** Replaces the default "You're getting this because..." line. */
+  note?: string;
+  /** Extra footer links, e.g. Manage email preferences / Unsubscribe. */
+  links?: Array<{ label: string; url: string }>;
+}
+
 /** Simple branded email layout. `body` must already be safe HTML. */
-export function emailLayout(title: string, body: string) {
+export function emailLayout(title: string, body: string, footer?: EmailFooter) {
+  const note =
+    footer?.note ||
+    "You're getting this because of a request on your Ease &amp; Bloom account.";
+  const links = footer?.links?.length
+    ? `<p style="font-size:12px;color:#9C918A;padding-top:6px">${footer.links
+        .map(
+          (link) =>
+            `<a href="${link.url}" style="color:#E0399B;text-decoration:underline">${link.label}</a>`,
+        )
+        .join(' &middot; ')}</p>`
+    : '';
   return `<!doctype html>
 <html><body style="margin:0;padding:0;background:#FAF7F5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#2C2623">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAF7F5;padding:32px 16px">
@@ -85,7 +103,8 @@ export function emailLayout(title: string, body: string) {
         <tr><td style="font-size:18px;font-weight:700;padding:16px 0 8px">${title}</td></tr>
         <tr><td style="font-size:14px;line-height:1.6;color:#4A403B">${body}</td></tr>
       </table>
-      <p style="font-size:11px;color:#9C918A;padding-top:16px">You're getting this because of a request on your Ease &amp; Bloom account.</p>
+      <p style="font-size:11px;color:#9C918A;padding-top:16px">${note}</p>
+      ${links}
     </td></tr>
   </table>
 </body></html>`;

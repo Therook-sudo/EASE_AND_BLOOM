@@ -77,6 +77,17 @@ model User {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
+  // Email choices. Account and safety email (password resets, sign-in alerts,
+  // suspension and content-removal notices) is always sent; the two below can
+  // be switched off in Settings or from the link in any activity/digest email.
+  emailCommunityActivity Boolean   @default(true)
+  emailWeeklyDigest      Boolean   @default(true)
+  // Secret in "Manage email preferences" links, so she can change her choices
+  // without signing in. Created when an optional email is first sent.
+  emailPreferencesToken  String?   @unique
+  // When the last sign-in alert was sent (a burst of sign-ins can't flood her inbox)
+  lastSignInAlertAt      DateTime?
+
   profile           Profile?
   posts             Post[]
   comments          Comment[]
@@ -475,9 +486,13 @@ model Notification {
   entityId          String
   isRead            Boolean     @default(false)
   createdAt         DateTime    @default(now())
+  // When this notification went out in a community activity email, so it is
+  // never emailed twice.
+  emailedAt         DateTime?
   recipient         User        @relation(fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@index([recipientId, isRead, createdAt])
+  @@index([recipientId, emailedAt])
 }
 
 model Community {
@@ -670,6 +685,13 @@ model ChallengePin {
 /// One row per scheduled job run (reminder, nudge, pin...), so a restart never
 /// sends the same reminder twice.
 model ChallengeJobRun {
+  key               String      @id
+  ranAt             DateTime    @default(now())
+}
+
+/// One row per scheduled email run (e.g. the weekly digest), so a restart never
+/// sends the same email twice.
+model EmailJobRun {
   key               String      @id
   ranAt             DateTime    @default(now())
 }

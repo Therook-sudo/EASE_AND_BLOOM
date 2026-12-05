@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { MailModule } from './mail/mail.module';
+import { EmailModule } from './email/email.module';
 import { SafetyModule } from './safety/safety.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
@@ -24,6 +25,7 @@ import { ChallengeModule } from './challenge/challenge.module';
     }),
     PrismaModule,
     MailModule,
+    EmailModule,
     SafetyModule,
     AuthModule,
     UsersModule,

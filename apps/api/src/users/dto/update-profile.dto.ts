@@ -43,4 +43,14 @@ export class UpdateProfileDto {
   @IsString()
   @Matches(/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/, { message: 'quietHoursEnd must be in HH:mm format (e.g. 08:00)' })
   quietHoursEnd?: string;
+
+  @ApiPropertyOptional({ example: true, description: 'Optional community activity emails' })
+  @IsOptional()
+  @IsBoolean()
+  emailCommunityActivity?: boolean;
+
+  @ApiPropertyOptional({ example: true, description: 'Optional weekly digest email' })
+  @IsOptional()
+  @IsBoolean()
+  emailWeeklyDigest?: boolean;
 }
