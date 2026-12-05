@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ChevronLeft,
@@ -64,20 +64,26 @@ export function AccountSettingsModal({
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const updateUser = useAuthStore((s) => s.updateUser);
   const [savingEmail, setSavingEmail] = useState(false);
+  // Bumped by a local change, so an older in-flight load can't overwrite it.
+  const emailLoadSeq = useRef(0);
 
   // Read the saved choices when the sheet opens, in case they changed elsewhere.
   useEffect(() => {
     if (!isOpen || !isAuthenticated) return;
+    let cancelled = false;
+    const seq = ++emailLoadSeq.current;
     apiRequest<any>('/users/profile/me')
       .then((me) => {
-        if (me?.user) {
-          updateUser({
-            emailCommunityActivity: me.user.emailCommunityActivity,
-            emailWeeklyDigest: me.user.emailWeeklyDigest,
-          });
-        }
+        if (cancelled || seq !== emailLoadSeq.current || !me?.user) return;
+        updateUser({
+          emailCommunityActivity: me.user.emailCommunityActivity,
+          emailWeeklyDigest: me.user.emailWeeklyDigest,
+        });
       })
       .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, isAuthenticated, updateUser]);
 
   const saveEmailChoice = async (
@@ -85,6 +91,7 @@ export function AccountSettingsModal({
     value: boolean,
   ) => {
     if (savingEmail) return;
+    emailLoadSeq.current += 1; // ignore any load that started before this choice
     const previous = { emailCommunityActivity, emailWeeklyDigest };
     const patch =
       key === 'emailCommunityActivity'

@@ -1,10 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
-import {
-  DigestEmailPost,
-  EmailSenderService,
-} from './email-sender.service';
+import { EmailSenderService } from './email-sender.service';
 
 /** Notifications that count as gentle community activity (never DMs). */
 const SOCIAL_EVENTS = [
@@ -31,6 +28,14 @@ const ACTIVITY_MAX_AGE = 24 * 60 * 60 * 1000;
 const DIGEST_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** Lagos is UTC+1 all year (no daylight saving), so a fixed offset is exact. */
 const LAGOS_OFFSET_MS = 60 * 60 * 1000;
+
+interface DigestCandidate {
+  id: string;
+  content: string;
+  authorId: string;
+  communityId: string | null;
+  authorName: string;
+}
 
 /**
  * Sends the two optional emails:
@@ -186,8 +191,12 @@ export class EmailJobsService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const posts = await this.digestPosts(now);
-    if (!posts.length) return;
+    const candidates = await this.digestCandidates(now);
+    if (!candidates.length) return;
+
+    // Blocks, mutes and hidden communities are per member, so each digest gets
+    // its own visible top three rather than a community-wide list.
+    const { hiddenUsers, hiddenCommunities } = await this.visibilityByMember();
 
     const members = await this.prisma.user.findMany({
       where: { emailWeeklyDigest: true, isSuspended: false },
@@ -197,6 +206,21 @@ export class EmailJobsService implements OnModuleInit, OnModuleDestroy {
     for (let i = 0; i < members.length; i += 10) {
       await Promise.all(
         members.slice(i, i + 10).map(async (member) => {
+          const posts = candidates
+            .filter((post) => !hiddenUsers.get(member.id)?.has(post.authorId))
+            .filter(
+              (post) =>
+                !post.communityId || !hiddenCommunities.get(member.id)?.has(post.communityId),
+            )
+            .slice(0, 3)
+            .map((post) => ({
+              id: post.id,
+              content: post.content,
+              authorName: post.authorName,
+            }));
+
+          if (!posts.length) return;
+
           try {
             await this.sender.sendWeeklyDigest(member, posts);
           } catch (err) {
@@ -225,19 +249,24 @@ export class EmailJobsService implements OnModuleInit, OnModuleDestroy {
     return `weekly-digest:${new Date(mondayMs).toISOString().slice(0, 10)}`;
   }
 
-  private async digestPosts(now: Date): Promise<DigestEmailPost[]> {
+  private async digestCandidates(now: Date): Promise<DigestCandidate[]> {
     const posts = await this.prisma.post.findMany({
       where: {
         status: 'published',
+        // Sensitive posts stay blurred in the app; never put their words in an inbox.
+        contentWarning: null,
         createdAt: { gte: new Date(now.getTime() - DIGEST_WINDOW_MS) },
         OR: [{ communityId: null }, { community: { keepPostsInside: false } }],
       },
       orderBy: [{ likesCount: 'desc' }, { commentsCount: 'desc' }, { createdAt: 'desc' }],
-      take: 3,
+      // Enough candidates to still have three after per-member hiding.
+      take: 40,
       select: {
         id: true,
         content: true,
         isAnonymous: true,
+        authorId: true,
+        communityId: true,
         author: { select: { profile: { select: { displayName: true } } } },
       },
     });
@@ -245,10 +274,40 @@ export class EmailJobsService implements OnModuleInit, OnModuleDestroy {
     return posts.map((post) => ({
       id: post.id,
       content: this.snippet(post.content),
+      authorId: post.authorId,
+      communityId: post.communityId,
       authorName: post.isAnonymous
         ? 'Anonymous sister'
         : post.author.profile?.displayName || 'A sister',
     }));
+  }
+
+  /** Everyone each member has hidden: blocks (both ways), mutes, and hidden communities. */
+  private async visibilityByMember() {
+    const [blocks, mutes, hides] = await Promise.all([
+      this.prisma.block.findMany({ select: { blockerId: true, blockedId: true } }),
+      this.prisma.mute.findMany({ select: { muterId: true, mutedId: true } }),
+      this.prisma.communityHide.findMany({ select: { userId: true, communityId: true } }),
+    ]);
+
+    const add = (map: Map<string, Set<string>>, key: string, value: string) => {
+      const set = map.get(key) || new Set<string>();
+      set.add(value);
+      map.set(key, set);
+    };
+
+    const hiddenUsers = new Map<string, Set<string>>();
+    for (const block of blocks) {
+      // A block hides each sister from the other.
+      add(hiddenUsers, block.blockerId, block.blockedId);
+      add(hiddenUsers, block.blockedId, block.blockerId);
+    }
+    for (const mute of mutes) add(hiddenUsers, mute.muterId, mute.mutedId);
+
+    const hiddenCommunities = new Map<string, Set<string>>();
+    for (const hide of hides) add(hiddenCommunities, hide.userId, hide.communityId);
+
+    return { hiddenUsers, hiddenCommunities };
   }
 
   private snippet(value: string) {
