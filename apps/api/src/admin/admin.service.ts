@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { NoteStatus, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { MailService } from '../mail/mail.service';
+import { MailService, emailLayout, escapeHtml } from '../mail/mail.service';
 import { lagosDay, lagosDayAgo } from '../common/activity-day';
 
 const MEMBERS_PAGE_SIZE = 25;
@@ -389,7 +389,7 @@ export class AdminService {
     }
     const target = await this.prisma.user.findUnique({
       where: { id: targetId },
-      select: { id: true, role: true },
+      select: { id: true, role: true, email: true, profile: { select: { displayName: true } } },
     });
     if (!target) throw new NotFoundException('Member not found.');
     if (suspended && target.role !== 'MEMBER') {
@@ -409,6 +409,25 @@ export class AdminService {
         : { isSuspended: false, suspendedReason: null },
       select: { id: true, isSuspended: true },
     });
+
+    // Suspension notice: always sent, whatever her optional email choices are.
+    if (suspended) {
+      const name = escapeHtml(target.profile?.displayName || 'there');
+      this.mail
+        .send({
+          to: target.email,
+          subject: 'Your Ease & Bloom account has been paused',
+          text: `Hi ${target.profile?.displayName || 'there'},\n\nYour Ease & Bloom account has been paused for breaking the Code of Conduct.${note ? ` Reason: ${note}` : ''}\n\nIf you think this is a mistake, email hello@easeandbloom.org to appeal.`,
+          html: emailLayout(
+            'Your account has been paused',
+            `<p>Hi ${name},</p>
+             <p>Your Ease &amp; Bloom account has been paused for breaking the Code of Conduct.${note ? ` Reason: ${escapeHtml(note)}` : ''}</p>
+             <p>If you think this is a mistake, email <a href="mailto:hello@easeandbloom.org" style="color:#E0399B">hello@easeandbloom.org</a> to appeal.</p>`,
+          ),
+        })
+        .catch(() => undefined);
+    }
+
     return {
       ...updated,
       message: suspended ? 'Account suspended.' : 'Account restored. She can sign in again.',

@@ -6,7 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { MailService } from '../mail/mail.service';
+import { MailService, emailLayout, escapeHtml } from '../mail/mail.service';
 import { AUTOMATIC_CHECK_MARKER } from '../common/automatic-report';
 import { encryptText, decryptText } from './encryption.util';
 import { FlagAction } from './dto/resolve-flag.dto';
@@ -333,6 +333,28 @@ export class ModerationService {
         where: { id: flag.contentId },
         data: { status: 'removed' },
       });
+
+      // Content-removal notice: always sent, whatever her optional email choices are.
+      const author = await this.prisma.user.findUnique({
+        where: { id: flag.post.authorId },
+        select: { email: true, profile: { select: { displayName: true } } },
+      });
+      if (author) {
+        const name = escapeHtml(author.profile?.displayName || 'there');
+        this.mail
+          .send({
+            to: author.email,
+            subject: 'Your post was removed from Ease & Bloom',
+            text: `Hi ${author.profile?.displayName || 'there'},\n\nA moderator removed your post because it broke our Code of Conduct. You can read the Community Guidelines in the app.\n\nIf you think this is a mistake, email hello@easeandbloom.org.`,
+            html: emailLayout(
+              'Your post was removed',
+              `<p>Hi ${name},</p>
+               <p>A moderator removed your post because it broke our Code of Conduct. You can read the Community Guidelines in the app.</p>
+               <p>If you think this is a mistake, email <a href="mailto:hello@easeandbloom.org" style="color:#E0399B">hello@easeandbloom.org</a>.</p>`,
+            ),
+          })
+          .catch(() => undefined);
+      }
     } else if (action === FlagAction.RESTORE_POST && flag.post) {
       await this.prisma.post.update({
         where: { id: flag.contentId },

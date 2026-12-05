@@ -58,6 +58,51 @@ export function AccountSettingsModal({
       setSavingQuietHours(false);
     }
   };
+  // Email choices are saved on her account, so they follow her to another device.
+  const emailCommunityActivity = useAuthStore((s) => s.user?.emailCommunityActivity ?? true);
+  const emailWeeklyDigest = useAuthStore((s) => s.user?.emailWeeklyDigest ?? true);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const updateUser = useAuthStore((s) => s.updateUser);
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  // Read the saved choices when the sheet opens, in case they changed elsewhere.
+  useEffect(() => {
+    if (!isOpen || !isAuthenticated) return;
+    apiRequest<any>('/users/profile/me')
+      .then((me) => {
+        if (me?.user) {
+          updateUser({
+            emailCommunityActivity: me.user.emailCommunityActivity,
+            emailWeeklyDigest: me.user.emailWeeklyDigest,
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, [isOpen, isAuthenticated, updateUser]);
+
+  const saveEmailChoice = async (
+    key: 'emailCommunityActivity' | 'emailWeeklyDigest',
+    value: boolean,
+  ) => {
+    if (savingEmail) return;
+    const previous = { emailCommunityActivity, emailWeeklyDigest };
+    const patch =
+      key === 'emailCommunityActivity'
+        ? { emailCommunityActivity: value }
+        : { emailWeeklyDigest: value };
+    setSavingEmail(true);
+    updateUser(patch); // show the change straight away
+    try {
+      await apiRequest('/users/profile/me', { method: 'PATCH', body: JSON.stringify(patch) });
+      toast(value ? 'Saved. You will get these emails.' : 'Saved. These emails are off.', 'success');
+    } catch (err: any) {
+      updateUser(previous);
+      toast(err?.message || 'Could not save your email choice. Please try again.', 'error');
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
   // Checked after load, so the server and phone agree on the first render
   const [installed, setInstalled] = useState(false);
   useEffect(() => setInstalled(isInstalled()), []);
@@ -192,6 +237,85 @@ export function AccountSettingsModal({
                   <div
                     className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
                       soundsVibration ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Email notifications Card */}
+          <div className="bg-white rounded-2xl p-5 border border-[#EBE5DF] space-y-4 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-[#2C2623]">Email notifications</h2>
+              <p className="text-xs text-stone-500">
+                Choose what lands in your inbox. Account and safety email is always on.
+              </p>
+            </div>
+
+            <div className="space-y-4 pt-1">
+              {/* Always on */}
+              <div className="flex items-start justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Account and safety email</p>
+                  <p className="text-[11px] text-stone-500">
+                    Password resets, sign-in alerts, suspension and content-removal notices.
+                  </p>
+                </div>
+                <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B8E78] bg-[#EEF4EF] px-2 py-1 rounded-full shrink-0">
+                  Always on
+                </span>
+              </div>
+
+              {/* Community activity */}
+              <div className="flex items-center justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Community activity</p>
+                  <p className="text-[11px] text-stone-500">
+                    Likes, replies, hugs and new followers, bundled into one gentle email.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => saveEmailChoice('emailCommunityActivity', !emailCommunityActivity)}
+                  disabled={savingEmail}
+                  role="switch"
+                  aria-checked={emailCommunityActivity}
+                  aria-label="Community activity emails"
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 disabled:opacity-60 ${
+                    emailCommunityActivity ? 'bg-[#6D2AA1]' : 'bg-stone-300'
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                      emailCommunityActivity ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Weekly digest */}
+              <div className="flex items-center justify-between">
+                <div className="pr-3">
+                  <p className="text-xs font-semibold text-[#2C2623]">Weekly digest</p>
+                  <p className="text-[11px] text-stone-500">
+                    A short look back at the week in the sanctuary, every Monday.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => saveEmailChoice('emailWeeklyDigest', !emailWeeklyDigest)}
+                  disabled={savingEmail}
+                  role="switch"
+                  aria-checked={emailWeeklyDigest}
+                  aria-label="Weekly digest email"
+                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out shrink-0 disabled:opacity-60 ${
+                    emailWeeklyDigest ? 'bg-[#6D2AA1]' : 'bg-stone-300'
+                  }`}
+                >
+                  <div
+                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                      emailWeeklyDigest ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
                 </button>
