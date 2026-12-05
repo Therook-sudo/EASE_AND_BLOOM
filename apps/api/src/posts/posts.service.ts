@@ -12,7 +12,7 @@ import { LinkSafetyService } from '../safety/link-safety.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { MediaService } from '../media/media.service';
 import { ChallengeService } from '../challenge/challenge.service';
-import { challengeDayFrom } from '../challenge/challenge-config';
+import { challengeDayFrom, challengePartFrom } from '../challenge/challenge-config';
 
 /** How many posts a signed-out visitor can see before being asked to sign up */
 export const GUEST_PREVIEW_LIMIT = 5;
@@ -115,6 +115,7 @@ export class PostsService {
         communityId,
         // Only a post written from the challenge, on that same day, counts for the challenge
         challengeDay: challengeDayFrom(dto.challengeDay),
+        challengePart: challengePartFrom(dto.challengeDay, dto.challengePart),
         tags: {
           create: tagConnects.map((t) => ({ tagId: t.tagId })),
         },
@@ -854,6 +855,8 @@ export class PostsService {
     });
 
     const reactionTypes = userReactions.map((r) => r.reactionType);
+    // Day 9: liking a post (as well as commenting on it) counts for the challenge
+    if (reactionType === 'like') this.challenge.onActivity(userId);
 
     return {
       status,
@@ -911,6 +914,7 @@ export class PostsService {
         // A photo sent inline (upload unavailable) is stored separately
         mediaUrl: rawMedia ? ((await this.media.externalize(rawMedia)) as string) : null,
         challengeDay: challengeDayFrom(dto.challengeDay),
+        challengePart: challengePartFrom(dto.challengeDay, dto.challengePart),
       },
       include: {
         author: {
@@ -1213,6 +1217,8 @@ export class PostsService {
       // For anonymous posts the authorId is NEVER exposed — this flag is the
       // only way the client knows it can offer "Delete my post".
       isMine: Boolean(currentUserId && post.authorId === currentUserId),
+      // Pinned posts say what they are: the welcome post, or today's challenge question
+      pinKind: post.isPinned ? post.pinKind || null : null,
       mediaUrls: post.mediaUrls,
       isAnonymous,
       author,

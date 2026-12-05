@@ -109,6 +109,9 @@ jobs:
             echo "⚡ [Ease & Bloom Migrate] Pulling the new API image..."
             docker compose -f docker-compose.prod.yml pull api
 
+            echo "🧩 [Ease & Bloom Migrate] Applying safe one-off SQL steps (each can run any number of times)..."
+            docker compose -f docker-compose.prod.yml run --rm --no-deps -T api npx prisma db execute --file apps/api/prisma/sql/challenge-parts.sql --schema=apps/api/prisma/schema.prisma
+
             echo "🗄️ [Ease & Bloom Migrate] Applying Prisma schema changes..."
             docker compose -f docker-compose.prod.yml run --rm --no-deps -T api npx prisma db push --schema=apps/api/prisma/schema.prisma --skip-generate
 

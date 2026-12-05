@@ -75,6 +75,14 @@ export class CreatePostDto {
   @Max(25)
   challengeDay?: number;
 
+  /** Which part of a three-part challenge day its button was for (1-3) */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(3)
+  challengePart?: number;
+
   @ApiPropertyOptional({ example: ['https://images.unsplash.com/photo-1506126613408-eca07ce68773'] })
   @IsOptional()
   @IsArray()

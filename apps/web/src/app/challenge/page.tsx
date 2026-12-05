@@ -18,7 +18,28 @@ import { ChallengeBanner } from '../../components/challenge/ChallengeBanner';
 import { useRefreshOnReturn } from '../../lib/useRefreshOnReturn';
 import { startChallengeTask } from '../../lib/challengeTask';
 
-type DayState = 'done' | 'missed' | 'today' | 'upcoming' | 'invite';
+type DayState = 'done' | 'partial' | 'missed' | 'today' | 'upcoming' | 'invite';
+
+interface TaskPart {
+  part: number;
+  title: string;
+  points: number;
+  check: string;
+  needsPost: boolean;
+  button: string | null;
+  done: boolean;
+  /** Part 2 opens at noon and Part 3 at 6pm (Lagos time) */
+  open: boolean;
+  opensAt: string;
+}
+
+/** "12pm", "6pm" in Lagos time */
+function lagosHour(iso: string) {
+  const h = Number(new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', hour12: false }));
+  if (h === 0) return 'midnight';
+  if (h === 12) return '12pm';
+  return h < 12 ? `${h}am` : `${h - 12}pm`;
+}
 
 interface ChallengeData {
   challenge: {
@@ -43,10 +64,18 @@ interface ChallengeData {
     needsPost: boolean;
     done: boolean;
     pinnedPostId: string | null;
+    /** Three-part days: each part has its own button and points */
+    parts: TaskPart[] | null;
   } | null;
   day19: { replies: number; needed: number } | null;
   totals: { total: number; tasks: number; invites: number };
-  tracker: { day: number; state: DayState; title: string | null; points: number | null }[];
+  tracker: {
+    day: number;
+    state: DayState;
+    title: string | null;
+    points: number | null;
+    parts: { part: number; title: string; points: number; done: boolean }[] | null;
+  }[];
   invites: { userId: string; username: string | null; displayName: string; avatarUrl: string | null; points: number }[];
   nextInvitePoints: number;
 }
@@ -64,6 +93,7 @@ const GO_LABEL: Record<string, string> = {
   comments_on_posts: 'Comment now',
   comments_on_strangers: 'Comment now',
   explore_comments: 'Comment on stories',
+  like_and_comment: 'Go to Explore',
   pinned_reply: 'Answer now',
 };
 
@@ -95,6 +125,7 @@ const NOT_YET: Record<string, string> = {
   comments_on_strangers: "Almost! Tap Comment now here first, then comment on 3 different posts from women you don't follow yet.",
   comments_on_posts: 'Almost! Tap Comment now here first, then leave kind comments on 5 different posts by other Bloomers.',
   explore_comments: 'Almost! Tap Comment on stories here first, then comment on 2 different stories in Explore.',
+  like_and_comment: 'Almost! Tap Go to Explore here first, then like 2 posts there and leave a comment on each.',
   pinned_reply: "We can't see your answer yet. Tap Answer now here, reply to the question with a few words, then try again.",
   post_with_mentions: "We can't see your challenge post that tags your friend yet. Tap the button above and type @ and her username.",
   post_gets_replies:
@@ -123,6 +154,8 @@ export default function ChallengePage() {
   const [checking, setChecking] = useState(false);
   const [notYet, setNotYet] = useState('');
   const [composeOpen, setComposeOpen] = useState(false);
+  // The part of a three-part day she is writing for (null on one-task days)
+  const [composePart, setComposePart] = useState<TaskPart | null>(null);
   const [openDay, setOpenDay] = useState<number | null>(null);
   const inviteRef = useRef<HTMLDivElement>(null);
 
@@ -164,17 +197,22 @@ export default function ChallengePage() {
     }
   };
 
-  const goDoIt = () => {
+  /** `part` is the part of a three-part day whose button she tapped. */
+  const goDoIt = (part?: TaskPart) => {
     const t = data?.today;
     if (!t) return;
     setNotYet('');
-    // From here, what she does for today's task counts (until midnight)
-    startChallengeTask(t.day, t.check);
+    const check = part?.check || t.check;
+    // From here, what she does for today's task (or this part of it) counts, until midnight
+    startChallengeTask(t.day, check, part?.part);
     if (t.isInviteDay) return inviteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (t.needsPost) return setComposeOpen(true);
-    if (t.check === 'community_post') return router.push('/communities');
-    if (t.check === 'explore_comments') return router.push('/explore');
-    if (t.check === 'pinned_reply' && t.pinnedPostId) return router.push(`/p/${t.pinnedPostId}`);
+    if (part ? part.needsPost : t.needsPost) {
+      setComposePart(part || null);
+      return setComposeOpen(true);
+    }
+    if (check === 'community_post') return router.push('/communities');
+    if (check === 'explore_comments' || check === 'like_and_comment') return router.push('/explore');
+    if (check === 'pinned_reply' && t.pinnedPostId) return router.push(`/p/${t.pinnedPostId}`);
     if (t.check === 'profile_complete') return useAuthStore.getState().openProfileModal();
     router.push('/');
   };
@@ -184,11 +222,22 @@ export default function ChallengePage() {
     setChecking(true);
     setNotYet('');
     try {
-      const res = await apiRequest<{ done: boolean }>('/challenge/check', { method: 'POST' });
+      const res = await apiRequest<{ done: boolean; partsDone?: number; partsTotal?: number }>('/challenge/check', {
+        method: 'POST',
+      });
+      const parts = data.today.parts;
       if (res.done) {
         // The "Day done!" pop-up shares the good news
         window.dispatchEvent(new Event(CHALLENGE_CHECK_NOW_EVENT));
         await load();
+      } else if (parts) {
+        window.dispatchEvent(new Event(CHALLENGE_CHECK_NOW_EVENT));
+        await load();
+        setNotYet(
+          res.partsDone
+            ? `${res.partsDone} of ${res.partsTotal} parts count so far. Start each part you still want to do with its own button above, then tap Mark as done again.`
+            : "We can't see any part yet. Start each part with its own button above (every post needs its own part's button), then tap Mark as done again.",
+        );
       } else {
         setNotYet(NOT_YET[data.today.check] || "We can't see it yet. Give it another go, then try again.");
       }
@@ -210,7 +259,13 @@ export default function ChallengePage() {
       <CreatePostModal
         isOpen={composeOpen}
         onClose={() => setComposeOpen(false)}
-        challenge={t?.needsPost ? { day: t.day, title: t.title } : undefined}
+        challenge={
+          t && composePart
+            ? { day: t.day, title: composePart.title, part: composePart.part, partsTotal: t.parts?.length }
+            : t?.needsPost
+            ? { day: t.day, title: t.title }
+            : undefined
+        }
         onPostCreated={() => {
           setComposeOpen(false);
           // Her post is on the feed straight away, and the "Day done!" pop-up follows
@@ -308,25 +363,77 @@ export default function ChallengePage() {
                 <p className="mt-1.5 text-xs text-stone-500">
                   {t.isInviteDay
                     ? 'Points for every friend you add'
+                    : t.parts
+                    ? `Each part counts on its own · up to ${t.points} points · only counts today`
                     : `Worth ${t.points} points · only counts today`}
                 </p>
+
+                {t.parts && (
+                  <>
+                    <ul className="mt-4 space-y-3">
+                      {t.parts.map((p) => (
+                        <li key={p.part} className="rounded-2xl border border-black/[0.07] px-4 py-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="flex items-center gap-1.5 text-xs font-bold text-[#2C2623]">
+                              {p.done ? (
+                                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#FE6CC5]">
+                                  <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />
+                                </span>
+                              ) : (
+                                <span className="h-4 w-4 rounded-full border-2 border-stone-300" aria-hidden />
+                              )}
+                              Part {p.part}
+                            </p>
+                            <p className={`text-xs ${p.done ? 'font-semibold text-[#E0479E]' : 'text-stone-500'}`}>
+                              {p.done ? `+${p.points} points` : `${p.points} points`}
+                            </p>
+                          </div>
+                          <p className="mt-1.5 text-sm leading-relaxed text-[#2C2623]">{p.title}</p>
+                          {!p.done && !p.open && (
+                            <p className="mt-2.5 inline-block rounded-full border border-black/[0.1] px-4 py-1.5 text-xs font-semibold text-stone-500">
+                              Opens at {lagosHour(p.opensAt)}
+                            </p>
+                          )}
+                          {!p.done && p.open && (
+                            <button
+                              type="button"
+                              onClick={() => goDoIt(p)}
+                              className="mt-2.5 rounded-full bg-[#FE6CC5] px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#E02885] transition-colors"
+                            >
+                              {p.button || (p.needsPost ? 'Write my post' : GO_LABEL[p.check] || 'Start')}
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-3 text-xs font-semibold text-stone-600">
+                      {t.parts
+                        .map((p) =>
+                          p.done ? `Part ${p.part} done` : p.open ? `Part ${p.part} to go` : `Part ${p.part} opens at ${lagosHour(p.opensAt)}`,
+                        )
+                        .join(', ')}
+                    </p>
+                  </>
+                )}
 
                 <div className="mt-4 border-t border-black/[0.06] pt-3">
                   {t.done ? (
                     <p className="flex items-center gap-1.5 text-sm font-semibold text-[#E0479E]">
                       <Check className="w-4 h-4" />
-                      Done! {t.points} points added. See you tomorrow.
+                      {t.parts ? `All three parts done! ${t.points} points added. See you tomorrow.` : `Done! ${t.points} points added. See you tomorrow.`}
                     </p>
                   ) : (
                     <>
                       <div className="flex items-center gap-2">
+                        {!t.parts && (
                         <button
                           type="button"
-                          onClick={goDoIt}
+                          onClick={() => goDoIt()}
                           className="rounded-full bg-[#FE6CC5] px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#E02885] transition-colors"
                         >
                           {t.isInviteDay ? 'Add a friend' : t.needsPost ? POST_LABEL[t.day] || 'Write my post' : GO_LABEL[t.check] || 'Start'}
                         </button>
+                        )}
                         {!t.isInviteDay && (
                           <button
                             type="button"
@@ -344,7 +451,11 @@ export default function ChallengePage() {
                       ) : (
                         !t.isInviteDay && (
                           <p className="mt-3 text-xs leading-relaxed text-stone-500">
-                            Do the task first, then tap Mark as done.
+                            {t.parts
+                              ? t.parts.every((p) => p.open)
+                                ? 'All three parts are open until midnight. Do each one with its own button, then tap Mark as done.'
+                                : 'Part 2 opens at 12pm and Part 3 at 6pm, and each stays open until midnight. Do each part with its own button, then tap Mark as done.'
+                              : 'Do the task first, then tap Mark as done.'}
                           </p>
                         )
                       )}
@@ -394,10 +505,12 @@ export default function ChallengePage() {
                         type="button"
                         disabled={!canOpen}
                         onClick={() => setOpenDay(openDay === d.day ? null : d.day)}
-                        aria-label={`${d.day} December${d.state === 'done' ? ', done' : d.state === 'today' ? ', today' : ''}`}
+                        aria-label={`${d.day} December${d.state === 'done' ? ', done' : d.state === 'partial' ? ', some parts done' : d.state === 'today' ? ', today' : ''}`}
                         className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-xs transition-colors ${
                           d.state === 'done'
                             ? 'bg-[#FE6CC5] font-bold text-white'
+                            : d.state === 'partial'
+                            ? 'bg-[#FFD6EE] font-bold text-[#B5176F]'
                             : d.state === 'today'
                             ? 'bg-white font-bold text-[#E0479E] ring-2 ring-[#FE6CC5]'
                             : d.state === 'upcoming'
@@ -410,14 +523,10 @@ export default function ChallengePage() {
                     );
                   })}
                 </div>
-                {openDay && (
-                  <p className="mt-4 border-t border-black/[0.06] pt-3 text-xs leading-relaxed text-stone-600">
-                    <span className="font-bold text-[#2C2623]">{openDay} December: </span>
-                    {data.tracker.find((d) => d.day === openDay)?.title}
-                  </p>
-                )}
+                {openDay && <DayDetail day={data.tracker.find((d) => d.day === openDay)!} />}
                 <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-stone-500">
                   <Legend dot="bg-[#FE6CC5]" label="Done" />
+                  <Legend dot="bg-[#FFD6EE]" label="Some parts done" />
                   <Legend dot="ring-2 ring-[#FE6CC5]" label="Today" />
                   <Legend dot="bg-stone-200" label="Missed" />
                 </div>
@@ -441,6 +550,34 @@ export default function ChallengePage() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function DayDetail({ day }: { day: ChallengeData['tracker'][number] }) {
+  if (!day) return null;
+  return (
+    <div className="mt-4 border-t border-black/[0.06] pt-3 text-xs leading-relaxed text-stone-600">
+      {day.parts ? (
+        <>
+          <p className="font-bold text-[#2C2623]">{day.day} December</p>
+          <ul className="mt-1.5 space-y-1.5">
+            {day.parts.map((p) => (
+              <li key={p.part} className="flex gap-2">
+                <span className={`shrink-0 font-semibold ${p.done ? 'text-[#E0479E]' : 'text-stone-400'}`}>
+                  Part {p.part} {p.done ? `done · +${p.points}` : 'missed'}
+                </span>
+                <span>{p.title}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>
+          <span className="font-bold text-[#2C2623]">{day.day} December: </span>
+          {day.title}
+        </p>
+      )}
     </div>
   );
 }
@@ -520,17 +657,18 @@ function HowItWorks({ data }: { data: ChallengeData }) {
             Do the task, then tap Mark as done and your points are added straight away. Often we'll notice on our own
             and cheer you on before you even tap.
           </Step>
-          <Step n={3}>Always start the day's task from the button on this page. Only what you do from there counts, and only on its own day. Missed one? No stress, just pick up again tomorrow.</Step>
-          <Step n={4}>
+          <Step n={3}>Some days have three parts. Each part has its own button and its own points, so do one, two or all three. Part 1 opens at midnight, Part 2 at 12pm and Part 3 at 6pm, and each stays open until the day ends. Every part needs its own post, made with that part's button.</Step>
+          <Step n={4}>Always start the day's task from the button on this page. Only what you do from there counts, and only on its own day. Missed one? No stress, just pick up again tomorrow.</Step>
+          <Step n={5}>
             Invite friends to Ease & Bloom and add them on this page. You get {c.invitePoints} points for each of your
             first {c.inviteFullPointsFor} friends, then {c.inviteExtraPoints} point for every friend after that. Your
             friend just needs to be new to Ease & Bloom. She doesn't have to take part in the challenge.
           </Step>
-          <Step n={5}>
+          <Step n={6}>
             The five Bloomers with the most points win gifts from us. If two of you have the same points, whoever got
             there first wins.
           </Step>
-          <Step n={6}>We'll reveal the winners on {c.winnersRevealed}.</Step>
+          <Step n={7}>We'll reveal the winners on {c.winnersRevealed}.</Step>
         </ol>
       )}
     </section>

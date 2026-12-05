@@ -99,6 +99,8 @@ export interface Post {
   editedAt?: string | null;
   /** Pinned to the top of the home feed (e.g. the December Challenge question) */
   isPinned?: boolean;
+  /** What a pinned post is for: the welcome post, or today's challenge question */
+  pinKind?: 'welcome' | 'challenge' | null;
 }
 
 /** A short editorial story in Explore — "Trends for you". */

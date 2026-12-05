@@ -26,7 +26,8 @@ import {
   Volume2,
   Trash2,
   Pencil,
-  Pin
+  Pin,
+  Gift
 } from 'lucide-react';
 import { Post, CommunityNote } from '../../lib/types';
 import { apiRequest } from '../../lib/api';
@@ -91,6 +92,7 @@ export default function PostCard({
 
   // Ownership: the API now sends `isMine` for every post (including anonymous
   // ones), with a username fallback for older sessions.
+  const isTeam = ['MODERATOR', 'CRISIS_LEAD', 'SUPER_ADMIN'].includes(user?.role || '');
   const isMyPost = Boolean(
     post.isMine ||
       (user &&
@@ -374,8 +376,16 @@ export default function PostCard({
               <p className="text-xs text-stone-500">
                 {post.isPinned && (
                   <span className="mr-1 inline-flex items-center gap-0.5 font-semibold text-[#B5176F]">
-                    <Pin className="w-3 h-3" aria-hidden="true" />
-                    Pinned ·
+                    {post.pinKind === 'challenge' ? (
+                      <Gift className="w-3 h-3" aria-hidden="true" />
+                    ) : (
+                      <Pin className="w-3 h-3" aria-hidden="true" />
+                    )}
+                    {post.pinKind === 'challenge'
+                      ? "Today's challenge question ·"
+                      : post.pinKind === 'welcome'
+                      ? 'Pinned welcome ·'
+                      : 'Pinned ·'}
                   </span>
                 )}
                 {hiddenAuthor ? (
@@ -725,6 +735,23 @@ export default function PostCard({
               </>
             ) : (
               <>
+                {/* The team (founder, crisis leads, moderators) can delete any post */}
+                {isTeam && (
+                  <button
+                    type="button"
+                    onClick={handleDeletePost}
+                    className="w-full flex items-center space-x-3 p-3 hover:bg-rose-50 rounded-2xl text-left transition-colors"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+                      <Trash2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-rose-600">Delete post (team)</p>
+                      <p className="text-[11px] text-stone-500">Remove this post from the app for everyone</p>
+                    </div>
+                  </button>
+                )}
+
                 {/* Add a note */}
                 <button
                   type="button"

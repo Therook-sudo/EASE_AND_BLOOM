@@ -10,7 +10,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CHALLENGE,
-  ChallengeTask,
+  ChallengePart,
   MIN_COMMENT_CHARS,
   MIN_IMAGE_POST_CHARS,
   MIN_POST_CHARS,
@@ -22,7 +22,12 @@ import {
   invitePointsFor,
   lagosClock,
   looksLikeRealWriting,
+  looksLikeShortAnswer,
+  partOpensAt,
+  partIsOpen,
+  partsOf,
   phaseAt,
+  pinnedQuestionFor,
   taskFor,
 } from './challenge-config';
 
@@ -47,9 +52,13 @@ const isUniqueClash = (err: unknown) =>
  * Posts and comments started from the challenge page for this day. Ones made
  * before this was recorded (challengeDay empty) keep the old rule.
  */
-function fromChallenge(day: number) {
+function fromChallenge(day: number, part = 0) {
+  // A part of a three-part day: only what was started from that part's own button
+  if (part > 0) return { challengeDay: day, challengePart: part };
   return { OR: [{ challengeDay: day }, { challengeDay: null }] };
 }
+
+const partKey = (day: number | null, part: number) => `${day}:${part}`;
 
 @Injectable()
 export class ChallengeService implements OnModuleInit, OnModuleDestroy {
@@ -102,32 +111,37 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     if (day > POST_GETS_REPLIES_DAY) await this.syncDay(userId, POST_GETS_REPLIES_DAY, false);
   }
 
+  /** Each part of the day is checked and awarded on its own (one-task days have one part). */
   private async syncDay(userId: string, day: number, mayRemove: boolean) {
     const task = taskFor(day);
     if (!task || task.check === 'invite_day') return;
 
-    const done = await this.isDone(userId, task);
-    const existing = await this.prisma.challengePoint.findUnique({
-      where: { challengeId_userId_day: { challengeId: CHALLENGE.id, userId, day } },
-    });
+    for (const part of partsOf(task)) {
+      const done = await this.isDone(userId, day, part);
+      const existing = await this.prisma.challengePoint.findUnique({
+        where: { challengeId_userId_day_part: { challengeId: CHALLENGE.id, userId, day, part: part.part } },
+      });
 
-    if (done && !existing) {
-      if (phaseAt() !== 'live') return;
-      try {
-        await this.prisma.challengePoint.create({
-          data: { challengeId: CHALLENGE.id, userId, amount: task.points, source: 'task', day },
-        });
-      } catch (err) {
-        if (!isUniqueClash(err)) throw err; // already awarded by a parallel check
+      if (done && !existing) {
+        if (phaseAt() !== 'live') return;
+        try {
+          await this.prisma.challengePoint.create({
+            data: { challengeId: CHALLENGE.id, userId, amount: part.points, source: 'task', day, part: part.part },
+          });
+        } catch (err) {
+          if (!isUniqueClash(err)) throw err; // already awarded by a parallel check
+        }
+      } else if (!done && existing && mayRemove) {
+        await this.prisma.challengePoint.deleteMany({ where: { id: existing.id } });
       }
-    } else if (!done && existing && mayRemove) {
-      await this.prisma.challengePoint.deleteMany({ where: { id: existing.id } });
     }
   }
 
-  private async isDone(userId: string, task: ChallengeTask): Promise<boolean> {
-    const { start, end } = dayWindow(task.day);
-    const inDay = { gte: start, lt: end };
+  private async isDone(userId: string, day: number, task: ChallengePart): Promise<boolean> {
+    const { start, end } = dayWindow(day);
+    // Only what she did after the part opened (noon for Part 2, 6pm for Part 3)
+    const inDay = { gte: partOpensAt(day, task), lt: end };
+    const source = fromChallenge(day, task.part);
 
     switch (task.check) {
       case 'profile_complete': {
@@ -144,11 +158,13 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
       case 'post_with_mentions': {
         // Only posts started from the challenge page count ("Write my post", "Find a community")
         const posts = await this.prisma.post.findMany({
-          where: { authorId: userId, status: 'published', createdAt: inDay, ...fromChallenge(task.day) },
+          where: { authorId: userId, status: 'published', createdAt: inDay, ...source },
           select: { content: true, communityId: true, mediaUrls: true, isAnonymous: true },
         });
         if (task.check === 'post_created') {
-          return posts.some((p) => looksLikeRealWriting(p.content, MIN_POST_CHARS));
+          return posts.some((p) =>
+            task.short ? looksLikeShortAnswer(p.content) : looksLikeRealWriting(p.content, MIN_POST_CHARS),
+          );
         }
         if (task.check === 'post_with_image') {
           return posts.some(
@@ -183,7 +199,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
             authorId: userId,
             status: 'visible',
             createdAt: inDay,
-            ...fromChallenge(task.day),
+            ...source,
             post: { authorId: { not: userId }, status: 'published' },
           },
           select: { postId: true, content: true, post: { select: { authorId: true } } },
@@ -207,20 +223,42 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
 
       case 'explore_comments': {
         const comments = await this.prisma.trendComment.findMany({
-          where: { authorId: userId, status: 'visible', createdAt: inDay, ...fromChallenge(task.day) },
+          where: { authorId: userId, status: 'visible', createdAt: inDay, ...source },
           select: { trendId: true, content: true },
         });
         const valid = comments.filter((c) => looksLikeRealWriting(c.content, MIN_COMMENT_CHARS));
         return new Set(valid.map((c) => c.trendId)).size >= (task.count || 1);
       }
 
+      case 'like_and_comment': {
+        // Posts by others that she liked today AND commented on from the challenge button
+        const comments = await this.prisma.comment.findMany({
+          where: {
+            authorId: userId,
+            status: 'visible',
+            createdAt: inDay,
+            ...source,
+            post: { authorId: { not: userId }, status: 'published' },
+          },
+          select: { postId: true, content: true },
+        });
+        const commented = [
+          ...new Set(comments.filter((c) => looksLikeRealWriting(c.content, MIN_COMMENT_CHARS)).map((c) => c.postId)),
+        ];
+        if (commented.length < (task.count || 1)) return false;
+        const liked = await this.prisma.reaction.count({
+          where: { userId, reactionType: 'like', postId: { in: commented }, createdAt: inDay },
+        });
+        return liked >= (task.count || 1);
+      }
+
       case 'pinned_reply': {
         const pin = await this.prisma.challengePin.findUnique({
-          where: { challengeId_day: { challengeId: CHALLENGE.id, day: task.day } },
+          where: { challengeId_day: { challengeId: CHALLENGE.id, day } },
         });
         if (!pin) return false;
         const replies = await this.prisma.comment.findMany({
-          where: { postId: pin.postId, authorId: userId, status: 'visible', createdAt: inDay, ...fromChallenge(task.day) },
+          where: { postId: pin.postId, authorId: userId, status: 'visible', createdAt: inDay, ...source },
           select: { content: true },
         });
         return replies.some((r) => looksLikeRealWriting(r.content, MIN_COMMENT_CHARS));
@@ -228,7 +266,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
 
       case 'post_gets_replies': {
         const posts = await this.prisma.post.findMany({
-          where: { authorId: userId, status: 'published', createdAt: inDay, ...fromChallenge(task.day) },
+          where: { authorId: userId, status: 'published', createdAt: inDay, ...source },
           select: { id: true, content: true },
         });
         for (const p of posts) {
@@ -309,7 +347,12 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
       : [];
     const taskPoints = points.filter((p) => p.source === 'task');
     const invitePoints = points.filter((p) => p.source === 'invite');
-    const doneDays = new Set(taskPoints.map((p) => p.day));
+    const doneParts = new Set(taskPoints.map((p) => partKey(p.day, p.part)));
+    const partsFor = (day: number) =>
+      partsOf(taskFor(day)!).map((p) => ({ ...p, done: doneParts.has(partKey(day, p.part)) }));
+    // A day is done when every part is; a three-part day with some parts done is "partial"
+    const doneDays = new Set(TASKS.filter((t) => partsFor(t.day).every((p) => p.done)).map((t) => t.day));
+    const partialDays = new Set(taskPoints.map((p) => p.day).filter((d) => d !== null && !doneDays.has(d)));
     const inviteDays = new Set(
       invitePoints.map((p) => {
         const d = Math.floor((p.createdAt.getTime() - CHALLENGE.startsAt.getTime()) / 86_400_000) + 1;
@@ -318,9 +361,10 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     );
 
     const tracker = TASKS.map((t) => {
-      let state: 'done' | 'missed' | 'today' | 'upcoming' | 'invite';
+      let state: 'done' | 'partial' | 'missed' | 'today' | 'upcoming' | 'invite';
       const isPast = phase === 'closed' || (today !== null && t.day < today);
       if (doneDays.has(t.day)) state = 'done';
+      else if (partialDays.has(t.day) && today !== t.day) state = 'partial';
       else if (t.check === 'invite_day') {
         state = inviteDays.has(t.day) ? 'done' : today === t.day ? 'today' : isPast ? 'invite' : 'upcoming';
       } else if (today === t.day) state = 'today';
@@ -333,6 +377,10 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
         state,
         title: revealed ? t.title : null,
         points: revealed ? t.points : null,
+        parts:
+          revealed && t.parts
+            ? partsFor(t.day).map((p) => ({ part: p.part, title: p.title, points: p.points, done: p.done }))
+            : null,
       };
     });
 
@@ -340,7 +388,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     if (today) {
       const t = taskFor(today)!;
       const pin =
-        t.check === 'pinned_reply'
+        pinnedQuestionFor(t)
           ? await this.prisma.challengePin.findUnique({
               where: { challengeId_day: { challengeId: CHALLENGE.id, day: t.day } },
             })
@@ -354,12 +402,27 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
         needsPost: Boolean(t.needsPost),
         done: doneDays.has(t.day),
         pinnedPostId: pin?.postId || null,
+        // Three-part days: each part with its own button, points and tick
+        parts: t.parts
+          ? partsFor(t.day).map((p) => ({
+              part: p.part,
+              title: p.title,
+              points: p.points,
+              check: p.check,
+              needsPost: Boolean(p.needsPost),
+              button: p.button || null,
+              done: p.done,
+              // Part 2 opens at noon and Part 3 at 6pm
+              open: partIsOpen(t.day, p, now),
+              opensAt: partOpensAt(t.day, p),
+            }))
+          : null,
       };
     }
 
     // Day 19's post keeps collecting replies after the day itself
     let day19: { replies: number; needed: number } | null = null;
-    if (participant && today && today >= POST_GETS_REPLIES_DAY && !doneDays.has(POST_GETS_REPLIES_DAY)) {
+    if (participant && today && today >= POST_GETS_REPLIES_DAY && !doneParts.has(partKey(POST_GETS_REPLIES_DAY, 0))) {
       day19 = { replies: await this.bestReplyCount(userId), needed: 5 };
     }
 
@@ -439,10 +502,13 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     if (!participant) return { live: true, joined: false, todayDone: false };
     const task = taskFor(day)!;
     if (task.check === 'invite_day') return { live: true, joined: true, todayDone: true };
-    const row = await this.prisma.challengePoint.findUnique({
-      where: { challengeId_userId_day: { challengeId: CHALLENGE.id, userId, day } },
+    // Only parts that are open now: no pink dot at 9am for a part that opens at noon
+    const rows = await this.prisma.challengePoint.findMany({
+      where: { challengeId: CHALLENGE.id, userId, source: 'task', day },
+      select: { part: true },
     });
-    return { live: true, joined: true, todayDone: Boolean(row) };
+    const openParts = partsOf(task).filter((p) => partIsOpen(day, p));
+    return { live: true, joined: true, todayDone: openParts.every((p) => rows.some((r) => r.part === p.part)) };
   }
 
   /** Tasks completed since she last looked, for the "Day 7 done!" pop-up. */
@@ -460,8 +526,32 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
       where: { challengeId: CHALLENGE.id, userId },
       _sum: { amount: true },
     });
+    const dayRows = await this.prisma.challengePoint.groupBy({
+      by: ['day'],
+      where: { challengeId: CHALLENGE.id, userId, source: 'task', day: { in: [...new Set(rows.map((r) => r.day!))] } },
+      _count: { _all: true },
+    });
+    const doneByDay = new Map(dayRows.map((d) => [d.day!, d._count._all]));
+    const doneRows = await this.prisma.challengePoint.findMany({
+      where: { challengeId: CHALLENGE.id, userId, source: 'task', day: { in: [...doneByDay.keys()] } },
+      select: { day: true, part: true },
+    });
+    const doneParts = new Set(doneRows.map((d) => partKey(d.day, d.part)));
     return {
-      items: rows.map((r) => ({ day: r.day, points: r.amount })),
+      items: rows.map((r) => {
+        const t = r.day ? taskFor(r.day) : undefined;
+        const ofParts = t?.parts?.length || 0;
+        return {
+          day: r.day,
+          points: r.amount,
+          // Three-part days: which part, and how many of the day's parts are done now
+          part: ofParts ? r.part : null,
+          partsTotal: ofParts || null,
+          partsDone: ofParts ? doneByDay.get(r.day!) || 0 : null,
+          // The next part still to do opens later today (e.g. "Part 2 opens at 12pm")
+          nextPart: ofParts ? this.nextPartLater(r.day!, doneParts) : null,
+        };
+      }),
       total: total._sum.amount || 0,
       today: dayAt(),
       totalDays: TOTAL_DAYS,
@@ -477,11 +567,27 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     });
     if (!joined) throw new BadRequestException('Join the challenge first.');
     await this.evaluateChallenge(userId);
-    const row = await this.prisma.challengePoint.findUnique({
-      where: { challengeId_userId_day: { challengeId: CHALLENGE.id, userId, day } },
+    const rows = await this.prisma.challengePoint.findMany({
+      where: { challengeId: CHALLENGE.id, userId, source: 'task', day },
+      select: { part: true },
     });
-    return { done: Boolean(row), day };
+    const parts = partsOf(taskFor(day)!);
+    return {
+      done: parts.every((p) => rows.some((r) => r.part === p.part)),
+      // Three-part days: how many parts count so far
+      partsDone: rows.length,
+      partsTotal: parts.length,
+      day,
+    };
   }
+
+  /** The next part of that day she hasn't done, if it opens later than now. */
+  private nextPartLater(day: number, doneParts: Set<string>) {
+    const next = partsOf(taskFor(day)!).find((p) => !doneParts.has(partKey(day, p.part)));
+    if (!next || partIsOpen(day, next)) return null;
+    return { part: next.part, opensAt: partOpensAt(day, next) };
+  }
+
 
   // ---------------------------------------------------------------------------
   // Invites
@@ -657,11 +763,12 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
         avatarUrl: part.user.profile?.avatarUrl || null,
         joinedAt: part.joinedAt,
         total,
-        tasksDone: tasks.length,
+        tasksDone: new Set(tasks.map((t) => t.day)).size,
+        partsDone: tasks.length,
         taskPoints: tasks.reduce((s, p) => s + p.amount, 0),
         invitePoints: invites.reduce((s, p) => s + p.amount, 0),
         reachedScoreAt: last,
-        daysDone: tasks.map((t) => t.day).sort((a, b) => (a || 0) - (b || 0)),
+        daysDone: [...new Set(tasks.map((t) => t.day))].sort((a, b) => (a || 0) - (b || 0)),
         // Team members and suspended accounts can't win
         eligible: !isTeam && !part.user.isSuspended,
         notEligibleReason: isTeam ? 'Team account' : part.user.isSuspended ? 'Suspended' : null,
@@ -766,11 +873,13 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     });
     let recipients = people.map((p) => p.userId);
     if (onlyNotDone) {
-      const done = await this.prisma.challengePoint.findMany({
-        where: { challengeId: CHALLENGE.id, day, userId: { in: recipients } },
-        select: { userId: true },
+      const done = await this.prisma.challengePoint.groupBy({
+        by: ['userId'],
+        where: { challengeId: CHALLENGE.id, source: 'task', day, userId: { in: recipients } },
+        _count: { _all: true },
       });
-      const doneIds = new Set(done.map((d) => d.userId));
+      const needed = partsOf(taskFor(day)!).length;
+      const doneIds = new Set(done.filter((d) => d._count._all >= needed).map((d) => d.userId));
       recipients = recipients.filter((id) => !doneIds.has(id));
     }
     // One write for everyone, so a failure can be retried without sending twice
@@ -789,7 +898,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
   /** Pins the Day 7 and Day 24 questions at midnight and unpins them when the day ends. */
   private async syncPins(now: Date) {
     const day = dayAt(now);
-    for (const task of TASKS.filter((t) => t.pinnedQuestion)) {
+    for (const task of TASKS.filter((t) => pinnedQuestionFor(t))) {
       const pin = await this.prisma.challengePin.findUnique({
         where: { challengeId_day: { challengeId: CHALLENGE.id, day: task.day } },
       });
@@ -801,7 +910,7 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
         }
         await this.once(`pin:${task.day}`, async () => {
           const post = await this.prisma.post.create({
-            data: { authorId: hostId, content: task.pinnedQuestion!, status: 'published', isPinned: true },
+            data: { authorId: hostId, content: pinnedQuestionFor(task)!, status: 'published', isPinned: true, pinKind: 'challenge' },
           });
           await this.prisma.challengePin.create({
             data: { challengeId: CHALLENGE.id, day: task.day, postId: post.id },
@@ -819,15 +928,41 @@ export class ChallengeService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async hostUserId(): Promise<string | null> {
+  /**
+   * The mod account that posts for the team (Sisi Eko). With
+   * `allowFounder: false` it returns null instead of falling back to the founder.
+   */
+  async hostUserId({ allowFounder = true } = {}): Promise<string | null> {
     if (CHALLENGE.hostUsername) {
       const p = await this.prisma.profile.findFirst({
         where: { username: { equals: CHALLENGE.hostUsername, mode: 'insensitive' } },
         select: { userId: true, user: { select: { role: true } } },
       });
       if (p && TEAM_ROLES.includes(p.user.role)) return p.userId;
-      this.logger.warn(`CHALLENGE_HOST_USERNAME @${CHALLENGE.hostUsername} is not a team account; using the founder.`);
+      this.logger.warn(`CHALLENGE_HOST_USERNAME @${CHALLENGE.hostUsername} is not a team account; looking for ${CHALLENGE.hostName}.`);
     }
+    // The pinned questions come from the mod, Sisi Eko (by her name or her username)
+    const compact = CHALLENGE.hostName.replace(/\s+/g, '');
+    const host = await this.prisma.user.findFirst({
+      where: {
+        role: { in: TEAM_ROLES as any },
+        isSuspended: false,
+        profile: {
+          is: {
+            OR: [
+              { displayName: { equals: CHALLENGE.hostName, mode: 'insensitive' } },
+              { username: { equals: compact, mode: 'insensitive' } },
+              { username: { equals: CHALLENGE.hostName.replace(/\s+/g, '_'), mode: 'insensitive' } },
+            ],
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (host) return host.id;
+    if (!allowFounder) return null;
+    this.logger.warn(`No team account called ${CHALLENGE.hostName}; posting the pinned question from the founder.`);
     const founder = await this.prisma.user.findFirst({
       where: { role: 'SUPER_ADMIN', isSuspended: false, profile: { isNot: null } },
       orderBy: { createdAt: 'asc' },
