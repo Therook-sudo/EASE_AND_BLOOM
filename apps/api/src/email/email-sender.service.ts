@@ -84,22 +84,40 @@ export class EmailSenderService {
    * where those choices live and how quiet hours work.
    */
   async sendWelcome(user: EmailMember): Promise<boolean> {
-    const name = user.profile?.displayName || 'there';
+    const firstName = (user.profile?.displayName || '').trim().split(/\s+/)[0] || 'there';
     const manage = await this.manageUrl(user.id);
     const app = this.appUrl();
 
     return this.mail.send({
       to: user.email,
-      subject: 'Welcome to Ease & Bloom',
-      text: `Hi ${name},\n\nYour Ease & Bloom account is ready. Welcome, sister.\n\nOpen the sanctuary feed: ${app}\n\nA gentle note on hearing from us: notifications and optional emails wait during your quiet hours (10pm–8am by default), so nothing pings you while you rest. You can change your quiet hours in Settings, and turn optional emails on or off any time from the link below.\n\nManage email preferences: ${manage}`,
+      subject: 'Welcome to Ease & Bloom, Bloomer',
+      text: `Hi ${firstName},
+
+Welcome to Ease & Bloom! We are so happy you're here.
+
+This is a space made for women like you. A place to talk about your health, your body and your mind without shame or judgment. Whatever brought you here today, you don't have to figure it all out alone.
+
+Take your time to look around, ask your questions and connect with other Bloomers. There's no right or wrong way to start. Just come as you are.
+
+We can't wait to grow with you.
+
+With love,
+The Ease & Bloom Team
+
+Open the sanctuary feed: ${app}
+
+Manage email preferences: ${manage}`,
       html: emailLayout(
-        'Your account is ready',
-        `<p>Hi ${escapeHtml(name)},</p>
-         <p>Your Ease &amp; Bloom account is ready. Welcome, sister.</p>
-         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open the sanctuary feed</a></p>
-         <p>A gentle note on hearing from us: notifications and optional emails wait during your quiet hours (10pm–8am by default), so nothing pings you while you rest. You can change your quiet hours in Settings, and turn optional emails on or off any time from the link below.</p>`,
+        'Welcome to Ease &amp; Bloom',
+        `<p>Hi ${escapeHtml(firstName)},</p>
+         <p>Welcome to Ease &amp; Bloom! We are so happy you're here.</p>
+         <p>This is a space made for women like you. A place to talk about your health, your body and your mind without shame or judgment. Whatever brought you here today, you don't have to figure it all out alone.</p>
+         <p>Take your time to look around, ask your questions and connect with other Bloomers. There's no right or wrong way to start. Just come as you are.</p>
+         <p>We can't wait to grow with you.</p>
+         <p>With love,<br>The Ease &amp; Bloom Team</p>
+         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open the sanctuary</a></p>`,
         {
-          note: 'This one-time welcome is part of setting up your account.',
+          note: 'Notifications and optional emails wait during your quiet hours (10pm–8am by default); you can change them in Settings. This one-time welcome is part of setting up your account.',
           links: [{ label: 'Manage email preferences', url: manage }],
         },
       ),
