@@ -7,6 +7,6 @@ import { EmailJobsService } from './email-jobs.service';
 @Module({
   controllers: [EmailPreferencesController],
   providers: [EmailPreferencesService, EmailSenderService, EmailJobsService],
-  exports: [EmailPreferencesService],
+  exports: [EmailPreferencesService, EmailSenderService],
 })
 export class EmailModule {}

@@ -34,8 +34,9 @@ const ACTIVITY_SENTENCES: Record<string, (who: string) => string> = {
 };
 
 /**
- * The two optional emails. Both carry a "Manage email preferences" link (and
- * the digest an "Unsubscribe" link) that works without signing in.
+ * The welcome email and the two optional emails. The welcome is an account
+ * email, always sent once; the other two carry a "Manage email preferences"
+ * link (and the digest an "Unsubscribe" link) that works without signing in.
  */
 @Injectable()
 export class EmailSenderService {
@@ -75,6 +76,34 @@ export class EmailSenderService {
       if (sentence) lines.push(sentence(this.who(names)));
     }
     return lines;
+  }
+
+  /**
+   * Sent once, right after an account is created by password or Google. It is
+   * an account email, so it is sent whatever her optional choices are; it says
+   * where those choices live and how quiet hours work.
+   */
+  async sendWelcome(user: EmailMember): Promise<boolean> {
+    const name = user.profile?.displayName || 'there';
+    const manage = await this.manageUrl(user.id);
+    const app = this.appUrl();
+
+    return this.mail.send({
+      to: user.email,
+      subject: 'Welcome to Ease & Bloom',
+      text: `Hi ${name},\n\nYour Ease & Bloom account is ready. Welcome, sister.\n\nOpen the sanctuary feed: ${app}\n\nA gentle note on hearing from us: notifications and optional emails wait during your quiet hours (10pm–8am by default), so nothing pings you while you rest. You can change your quiet hours in Settings, and turn optional emails on or off any time from the link below.\n\nManage email preferences: ${manage}`,
+      html: emailLayout(
+        'Your account is ready',
+        `<p>Hi ${escapeHtml(name)},</p>
+         <p>Your Ease &amp; Bloom account is ready. Welcome, sister.</p>
+         <p style="padding:8px 0"><a href="${app}" style="display:inline-block;background:#FE6CC5;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px">Open the sanctuary feed</a></p>
+         <p>A gentle note on hearing from us: notifications and optional emails wait during your quiet hours (10pm–8am by default), so nothing pings you while you rest. You can change your quiet hours in Settings, and turn optional emails on or off any time from the link below.</p>`,
+        {
+          note: 'This one-time welcome is part of setting up your account.',
+          links: [{ label: 'Manage email preferences', url: manage }],
+        },
+      ),
+    });
   }
 
   async sendCommunityActivity(user: EmailMember, items: ActivityEmailItem[]): Promise<boolean> {

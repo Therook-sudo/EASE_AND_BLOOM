@@ -8,6 +8,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 import { QuizVerifiedGuard } from './guards/quiz-verified.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { UploadsModule } from '../uploads/uploads.module';
+import { EmailModule } from '../email/email.module';
 import { jwtSecret } from '../common/secrets';
 import { SeedAccountGuard } from './seed-account-guard.service';
 
@@ -15,6 +16,7 @@ import { SeedAccountGuard } from './seed-account-guard.service';
   imports: [
     PassportModule.register({ defaultStrategy: 'jwt' }),
     UploadsModule,
+    EmailModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
